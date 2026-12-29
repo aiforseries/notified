@@ -17,8 +17,6 @@ from __future__ import annotations
 import re
 from datetime import date
 
-import requests
-
 from .. import http
 from ..dates import parse_date
 from .base import Source
@@ -99,10 +97,17 @@ class _CbicFeed(Source):
         return self.item(title=title, date=d, url=url, doc_type=self.doc_type, ref_no=ref, pdf_url=""), cat
 
     def fetch(self, since: date) -> list:
-        out, seen = [], set()
+        out, seen, read = [], set(), 0
+        last = None
         for year in range(date.today().year, since.year - 1, -1):
             for page in range(MAX_PAGES):
-                recs = self._page(year, page)
+                try:
+                    recs = self._page(year, page)
+                except Exception as e:  # noqa: BLE001 - keep the pages already read
+                    self.problem(f"{year} page {page + 1}", e)
+                    last = e
+                    break
+                read += 1
                 if not recs:
                     break
                 past = False
@@ -119,6 +124,10 @@ class _CbicFeed(Source):
                     out.append(it)
                 if past or len(recs) < PAGE_SIZE:
                     break
+            else:
+                self.problem(f"{year}: more than {MAX_PAGES} pages; the oldest were not read")
+        if not read:
+            raise last
         return out
 
 
@@ -187,12 +196,14 @@ class GstnAdvisories(Source):
 
     def fetch(self, since: date) -> list:
         # Plain requests on purpose: the gst.gov.in WAF rejects the curl_cffi impersonated client.
-        r = requests.get(GSTN + "/fomessage/newsupdates", headers=_GSTN_UA, timeout=http.DEFAULT_TIMEOUT)
+        r = http.plain_get(GSTN + "/fomessage/newsupdates", headers=_GSTN_UA)
         r.raise_for_status()
         data = r.json()
         rows = data.get("data", []) if isinstance(data, dict) else data
+        if not rows:   # the feed always carries its latest ~20 items
+            raise RuntimeError("GSTN news feed is empty (feed changed?)")
         out = []
-        for row in rows or []:
+        for row in rows:
             title = _fix_text(row.get("title"))
             if not title:
                 continue

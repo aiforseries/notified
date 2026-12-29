@@ -1,15 +1,22 @@
 name: Source health
+# GitHub pauses scheduled workflows in a public repository after 60 days without repository activity, and says so only
+# by email. The last step warns by issue ten days ahead; after a pause, re-enable it under Actions > Source health.
 on:
   schedule:
     - cron: "30 1 * * *"   # 07:00 IST daily
   workflow_dispatch:
 permissions:
+  actions: read            # to read yesterday's report
   contents: read
   issues: write
+concurrency:
+  group: source-health
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -17,29 +24,60 @@ jobs:
           python-version: "3.12"
       - name: Install (engine only)
         run: pip install "curl_cffi>=0.7" "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0" "openpyxl>=3.1"
+      - name: Fetch the previous report
+        continue-on-error: true   # none yet, or expired: every failure then counts as its first day
+        run: |
+          RUN=$(gh run list --workflow health.yml --status completed --limit 1 --json databaseId --jq '.[0].databaseId')
+          [ -z "$RUN" ] || gh run download "$RUN" --name health-report --dir previous
       - name: Check every source
         id: check
-        continue-on-error: true
-        run: python tools/health.py --days 30 --report health.md --outside-india
-      - name: Open, update or close the health issue
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          TITLE="Source health: some regulator sources are failing"
-          NUM=$(gh issue list --state open --label source-health --json number --jq '.[0].number')
-          if [ "${{ steps.check.outcome }}" = "failure" ]; then
-            gh label create source-health --color B60205 --description "Daily source check" 2>/dev/null || true
-            if [ -n "$NUM" ]; then
-              gh issue comment "$NUM" --body-file health.md
-            else
-              gh issue create --title "$TITLE" --label source-health --body-file health.md
-            fi
-          elif [ -n "$NUM" ]; then
-            gh issue comment "$NUM" --body "All sources are working again. $(head -1 health.md)"
-            gh issue close "$NUM"
-          fi
+          # exit 1 means "bad for 2 days in a row" and is handled below; anything else is a broken check
+          python tools/health.py --days 30 --outside-india --min-days 2 \
+            --report health.md --json health.json --previous previous/health.json || [ $? -eq 1 ]
+          test -s health.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: health-report
-          path: health.md
+          path: |
+            health.md
+            health.json
+      - name: Open, update or close the health issue
+        env:
+          STATE: ${{ steps.check.outputs.state }}      # ok | new (first bad day: wait) | lasting
+          CHANGED: ${{ steps.check.outputs.changed }}  # the set of lasting failures differs from the last report
+        run: |
+          TITLE="Source health: some regulator sources need a look"
+          NUM=$(gh issue list --state open --label source-health --json number --jq '.[0].number')
+          if [ "$STATE" = "lasting" ]; then
+            gh label create source-health --color B60205 --description "Daily source check" 2>/dev/null || true
+            if [ -z "$NUM" ]; then
+              gh issue create --title "$TITLE" --label source-health --body-file health.md
+            else
+              gh issue edit "$NUM" --body-file health.md
+              if [ "$CHANGED" = "true" ]; then gh issue comment "$NUM" --body-file health.md; fi
+            fi
+          elif [ "$STATE" = "ok" ] && [ -n "$NUM" ]; then
+            gh issue comment "$NUM" --body "All sources are working again. $(head -1 health.md)"
+            gh issue close "$NUM"
+          fi
+      - name: Warn before GitHub pauses this schedule
+        run: |
+          LAST=$(git log -1 --format=%ct)
+          IDLE=$(( ($(date +%s) - LAST) / 86400 ))
+          echo "Last commit $IDLE days ago"
+          TITLE="The daily source check pauses around $(date -u -d "@$((LAST + 60 * 86400))" '+%d %b %Y')"
+          BODY="GitHub disables scheduled workflows after 60 days without repository activity. Push a commit, or re-enable it afterwards under Actions > Source health. Until then nobody is told when a source breaks."
+          NUM=$(gh issue list --state open --label health-schedule --json number --jq '.[0].number')
+          if [ "$IDLE" -lt 50 ]; then
+            if [ -n "$NUM" ]; then   # closed again, or it would silence the next warning
+              gh issue close "$NUM" --comment "The repository is active again; the daily check keeps running."
+            fi
+          elif [ -z "$NUM" ]; then
+            gh label create health-schedule --color FBCA04 --description "Daily source check is about to pause" 2>/dev/null || true
+            gh issue create --label health-schedule --title "$TITLE" --body "$BODY"
+          elif [ "$(gh issue view "$NUM" --json title --jq .title)" != "$TITLE" ]; then
+            gh issue edit "$NUM" --title "$TITLE"
+            gh issue comment "$NUM" --body "$TITLE. $BODY"
+          fi

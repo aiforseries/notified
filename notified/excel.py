@@ -2,16 +2,20 @@
 
 Sheets: 'Latest fetch' (what the last fetch found), 'All updates' (history), 'Events & notices' (events,
 courses, student and admin notices kept out of the main sheets), 'Sources' (per-source status) and 'About'.
-The team's own columns (Status / Owner / Notes) are read back from the previous file by item UID and kept."""
+The team's own columns (Status / Owner / Due / Notes) are read back by item UID; usercols decides what was edited."""
 from __future__ import annotations
 
-from datetime import datetime
+import os
+import re
+from datetime import date, datetime
 from pathlib import Path
 
 from openpyxl import Workbook, load_workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from openpyxl.utils.datetime import from_excel
 from openpyxl.worksheet.datavalidation import DataValidation
 
 from .dedupe import merge_duplicates
@@ -21,7 +25,7 @@ RUN_SHEET = "Latest fetch"
 HISTORY_SHEET = "All updates"
 NOISE_SHEET = "Events & notices"
 LEGACY_SHEETS = ("Updates", "This run")  # names used by earlier versions, still read for notes
-USER_COLS = ["Status", "Owner", "Notes"]
+USER_COLS = ["Status", "Owner", "Due", "Notes"]
 STATUS_CHOICES = ["To review", "Relevant - action needed", "Reviewed / noted", "Not relevant"]
 NOISE_TAGS = ("Students / Exams", "Internal / Admin", "Enforcement news", "Events & CPE")
 KEY_TAG = "Key change"
@@ -29,7 +33,7 @@ FLAG_TAGS = ("Deadline / Extension", "Posted late", KEY_TAG)
 
 COLUMNS = [  # (header, width)
     ("New", 7), ("Date", 11), ("Regulator", 10), ("Type", 15), ("Reference", 26), ("Title", 62),
-    ("Topic", 26), ("Key change", 11), ("PDF", 6), ("Status", 21), ("Owner", 12), ("Notes", 38),
+    ("Topic", 26), ("Key change", 11), ("PDF", 6), ("Status", 21), ("Owner", 12), ("Due", 11), ("Notes", 38),
     ("Also at", 13), ("UID", 18),
 ]
 COL = {h: i for i, (h, _) in enumerate(COLUMNS, 1)}
@@ -53,48 +57,121 @@ WRAP_TOP = Alignment(wrap_text=True, vertical="top")
 TOP = Alignment(vertical="top")
 
 
-def _read_user_columns(path: Path) -> dict[str, dict[str, str]]:
-    if not path.exists():
-        return {}
+class TrackerChanged(Exception):
+    """The tracker was saved by someone else while a new version was being prepared."""
+
+
+def signature(path: Path) -> str:
+    """Changes whenever the file does; "" if it isn't there."""
     try:
-        wb = load_workbook(path, read_only=True)
-    except Exception:  # noqa: BLE001 - corrupt/locked file: start fresh rather than fail
+        st = path.stat()
+    except OSError:
+        return ""
+    return f"{st.st_mtime_ns}:{st.st_size}"
+
+
+def norm(v) -> str:
+    """A text value as it survives a round trip through Excel."""
+    return ILLEGAL_CHARACTERS_RE.sub("", str(v or "")).replace("\r\n", "\n").replace("\r", "\n").strip()[:32767]
+
+
+def is_iso(s: str) -> bool:
+    """A real date, not just the look of one (2027-02-29)."""
+    try:
+        return bool(re.fullmatch(r"\d{4}-\d\d-\d\d", s) and date.fromisoformat(s))
+    except ValueError:
+        return False
+
+
+def _due_text(v) -> str:
+    """A Due cell as an ISO date; text that isn't a date comes back as typed."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 30000 < v < 80000:  # a date shown as a number
+        v = from_excel(v)
+    if isinstance(v, date):
+        return (v.date() if isinstance(v, datetime) else v).isoformat()
+    s = norm(v)
+    t = re.sub(r"(?<=\d)(st|nd|rd|th)\b", "", s, flags=re.I).replace(",", " ")
+    t = " ".join(re.sub(r"[-/.\s]+", " ", t).split())
+    for fmt in ("%d %m %Y", "%Y %m %d", "%d %m %y", "%d %b %Y", "%d %B %Y", "%d %b %y", "%d %B %y"):  # day first
+        try:
+            return datetime.strptime(t, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return s
+
+
+def _cell_text(col: str, v) -> str:
+    if col == "Due":
+        return _due_text(v)
+    if isinstance(v, datetime) and not (v.hour or v.minute):
+        return f"{v:%d-%b-%Y}"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return norm("0" if v == 0 and v is not False else v)
+
+
+def read_sheets(path: Path) -> dict[str, dict[str, dict[str, str]]]:
+    """{sheet: {uid: {column: text}}} for the team's columns that the file has; blank cells are "". Sheets from older
+    versions come first and the latest fetch last. Raises if the file can't be read or isn't a tracker."""
+    wb = load_workbook(path, read_only=True)
+    out: dict[str, dict[str, dict[str, str]]] = {}
+    try:
+        for name in (*LEGACY_SHEETS, NOISE_SHEET, HISTORY_SHEET, RUN_SHEET):
+            if name not in wb.sheetnames:
+                continue
+            rows = wb[name].iter_rows(values_only=True)
+            header = None
+            for _ in range(12):  # the header row is a few rows down below the sheet heading
+                r = next(rows, None)
+                if r is None:
+                    break
+                cells = [str(h) if h is not None else "" for h in r]
+                if "UID" in cells:
+                    header = cells
+                    break
+            if not header:
+                continue
+            iu = header.index("UID")
+            idx = {c: header.index(c) for c in USER_COLS if c in header}
+            sheet = out[name] = {}
+            for r in rows:
+                if r and iu < len(r) and r[iu]:
+                    sheet[str(r[iu])] = {c: _cell_text(c, r[i] if i < len(r) else None) for c, i in idx.items()}
+    finally:
+        wb.close()
+    if not out:
+        raise ValueError("no sheet with a UID column")
+    return out
+
+
+def _read_user_columns(path: Path) -> dict[str, dict[str, str]]:
+    """{uid: {column: text}} without the blanks, all sheets together (empty if the file can't be read). A real status
+    on one sheet beats "To review" on another."""
+    try:
+        sheets = read_sheets(path)
+    except Exception:  # noqa: BLE001 - missing, damaged or locked
         return {}
     out: dict[str, dict[str, str]] = {}
-    # older sheets first, then history, then the latest-fetch sheet on top: an edit there wins
-    for name in (*LEGACY_SHEETS, NOISE_SHEET, HISTORY_SHEET, RUN_SHEET):
-        if name not in wb.sheetnames:
-            continue
-        rows = wb[name].iter_rows(values_only=True)
-        header = None
-        for _ in range(12):  # the header row is a few rows down below the sheet heading
-            r = next(rows, None)
-            if r is None:
-                break
-            cells = [str(h) if h is not None else "" for h in r]
-            if "UID" in cells:
-                header = cells
-                break
-        if not header:
-            continue
-        iu = header.index("UID")
-        idx = {c: header.index(c) for c in USER_COLS if c in header}
-        for r in rows:
-            if not r or iu >= len(r) or not r[iu]:
-                continue
-            vals = {c: r[i] for c, i in idx.items() if i < len(r) and r[i] not in (None, "")}
-            if vals:
-                out.setdefault(str(r[iu]), {}).update(vals)
-    wb.close()
+    for rows in sheets.values():
+        for uid, vals in rows.items():
+            for c, v in vals.items():
+                if v and not (v == STATUS_CHOICES[0] and out.get(uid, {}).get(c)):
+                    out.setdefault(uid, {})[c] = v
     return out
 
 
 def write_tracker(path: Path, rows: list[dict], new_uids: set[str], run_log: list[dict], sources_by_id: dict,
-                  run_uids: set[str] | None = None, user_cols: dict | None = None) -> Path:
-    """Write the workbook; if the file is open in Excel, write a timestamped copy instead. Returns the path."""
+                  run_uids: set[str] | None = None, user_cols: dict | None = None, *, premerged: bool = False,
+                  expect: str | None = None, written: dict | None = None,
+                  copy: tuple[Path, str] | None = None) -> Path:
+    """Write the workbook; if the file is open in Excel, write a timestamped copy instead. Returns the path.
+    premerged: `rows` already went through merge_duplicates. expect: signature() the existing file must still have, else
+    TrackerChanged. copy: (path, signature) of an earlier copy to replace instead of adding another. `written` is filled with the team's columns as written: {sheet: {uid: {column: text}}}."""
     keep = user_cols if user_cols is not None else _read_user_columns(path)  # usercols.merged() adds in-app edits
-    rows = merge_duplicates(rows)  # one row per document; the primary keeps its UID
-    keep = {r["uid"]: _merged_user_values(r, keep) for r in rows if any(u in keep for u in _members(r))}
+    if not premerged:
+        rows = merge_duplicates(rows)  # one row per document; the primary keeps its UID
+    from .usercols import combined
+    keep = {r["uid"]: combined(_members(r), keep) for r in rows if any(u in keep for u in _members(r))}
 
     def noise(r):
         return bool(set(r.get("tags") or []) & set(NOISE_TAGS))
@@ -116,14 +193,59 @@ def write_tracker(path: Path, rows: list[dict], new_uids: set[str], run_log: lis
               tab=INK3)
     _sources_sheet(wb.create_sheet("Sources"), run_log, when)
     _about(wb.create_sheet("About"))
+    if written is not None:
+        written.update((name, _written(wb[name])) for name in (NOISE_SHEET, HISTORY_SHEET, RUN_SHEET))
     path.parent.mkdir(parents=True, exist_ok=True)
+    return _save(wb, path, expect, copy)
+
+
+def _written(ws) -> dict[str, dict[str, str]]:
+    return {ws.cell(n, COL["UID"]).value: {c: _cell_text(c, ws.cell(n, COL[c]).value) for c in USER_COLS}
+            for n in range(HEADER_ROW + 1, ws.max_row + 1) if ws.cell(n, COL["UID"]).value}
+
+
+def _save(wb: Workbook, path: Path, expect: str | None, copy: tuple[Path, str] | None) -> Path:
+    """Write next to the target and swap it in, so a crash or a full disk never leaves half a tracker."""
+    tmp = path.with_name(f"~{path.stem}.{os.getpid()}.part")
     try:
-        wb.save(path)
-        return path
+        wb.save(tmp)
+        if expect is not None and signature(path) != expect:
+            raise TrackerChanged(path)
+        try:
+            os.replace(tmp, path)
+            return path
+        except PermissionError:  # open in Excel
+            if copy and signature(copy[0]) == copy[1]:
+                try:
+                    os.replace(tmp, copy[0])
+                    return copy[0]
+                except PermissionError:  # that one too
+                    pass
+            alt = copy_path(path)
+            os.replace(tmp, alt)
+            return alt
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def copy_path(path: Path, note: str = "") -> Path:
+    """A free, dated name next to `path`."""
+    stem = f"{path.stem} {note + ' ' if note else ''}{datetime.now():%Y-%m-%d %H%M}"
+    alt, n = path.with_name(stem + path.suffix), 2
+    while alt.exists():
+        alt, n = path.with_name(f"{stem} ({n}){path.suffix}"), n + 1
+    return alt
+
+
+def is_locked(path: Path) -> bool:
+    """True if the file is open in Excel."""
+    try:
+        with open(path, "r+b"):
+            return False
     except PermissionError:
-        alt = path.with_name(f"{path.stem} {datetime.now():%Y-%m-%d %H%M}{path.suffix}")
-        wb.save(alt)
-        return alt
+        return True
+    except OSError:
+        return False
 
 
 def _count(n: int, word: str) -> str:
@@ -139,20 +261,8 @@ def _is_new(r: dict, new_uids: set[str]) -> bool:
     return all(u in new_uids for u in _members(r))
 
 
-def _merged_user_values(r: dict, keep: dict) -> dict:
-    """Status/Owner from the first member that has one (primary first); distinct Notes are joined."""
-    out, notes = {}, []
-    for u in _members(r):
-        vals = keep.get(u, {})
-        for c in ("Status", "Owner"):
-            if c in vals and (c not in out or out[c] == STATUS_CHOICES[0]):
-                out[c] = vals[c]
-        n = vals.get("Notes")
-        if n not in (None, "") and str(n) not in notes:
-            notes.append(str(n))
-    if notes:
-        out["Notes"] = " | ".join(notes)
-    return out
+def _as_date(iso: str) -> date | str:
+    return date.fromisoformat(iso) if is_iso(iso) else iso
 
 
 def _source_label(source_id: str, sources_by_id: dict) -> str:
@@ -201,7 +311,7 @@ def _heading(ws, heading: str, context: str, ncols: int):
     c.alignment = Alignment(vertical="bottom")
     c = ws.cell(2, 1, context)
     c.font = Font(name=SANS, size=10, color=INK2)
-    c = ws.cell(3, 1, "Status, Owner and Notes are yours and are kept every time the tracker refreshes. "
+    c = ws.cell(3, 1, "Status, Owner, Due and Notes are yours and are kept every time the tracker refreshes. "
                       "Click a title to open it on the regulator's site.")
     c.font = Font(name=SANS, size=9, color=INK3)
     for col in range(1, ncols + 1):
@@ -238,13 +348,15 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
             "Reference": r["ref_no"], "Title": r["title"], "Topic": _topic(tags),
             "Key change": "Key change" if KEY_TAG in tags else ("Deadline" if "Deadline / Extension" in tags else ""),
             "PDF": "", "Status": user.get("Status", "To review" if is_new else ""), "Owner": user.get("Owner", ""),
-            "Notes": user.get("Notes", ""), "Also at": ", ".join(also), "UID": r["uid"],
+            "Due": _as_date(user.get("Due", "")), "Notes": norm(user.get("Notes", "")), "Also at": ", ".join(also), "UID": r["uid"],
         }
         for h, v in values.items():
-            c = ws.cell(n, COL[h], v)
+            c = ws.cell(n, COL[h], norm(v) if isinstance(v, str) else v)
+            if c.data_type == "f":  # a title or note that starts with "=" is text, not a formula
+                c.data_type = "s"
             c.font, c.alignment, c.border = BODY, TOP, ROW_BORDER
         # column-specific styling
-        ws.cell(n, COL["Date"]).number_format = "DD-MMM-YY"
+        ws.cell(n, COL["Date"]).number_format = ws.cell(n, COL["Due"]).number_format = "DD-MMM-YY"
         tab_hex = FILE_TABS.get(r["regulator"], ("#" + INK2,))[0].lstrip("#")
         ws.cell(n, COL["Regulator"]).font = Font(name="Segoe UI Semibold", size=10, color=tab_hex)
         for h in ("Type", "Reference", "Topic", "Also at"):
@@ -290,8 +402,17 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
     }
     for val, (fill, font) in styles.items():
         ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=[f'"{val}"'], fill=fill, font=font))
-    # dim rows marked "Not relevant"
     first = HEADER_ROW + 1
+    due = get_column_letter(COL["Due"])
+    rng = f"{due}{first}:{due}{max(last, 2000)}"
+    dates = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True, showErrorMessage=True,
+                           errorTitle="Due", error="Please enter a date, for example 31-Jan-2027.")
+    ws.add_data_validation(dates)
+    dates.add(rng)
+    ws.conditional_formatting.add(rng, FormulaRule(  # overdue and still open
+        formula=[f'AND(ISNUMBER(${due}{first}),${due}{first}<TODAY(),${st}{first}<>"Not relevant",'
+                 f'${st}{first}<>"Reviewed / noted")'], font=Font(color=DANGER, bold=True)))
+    # dim rows marked "Not relevant"
     ws.conditional_formatting.add(
         f"A{first}:{get_column_letter(n_cols - 1)}{max(last, 2000)}",
         FormulaRule(formula=[f'${st}{first}="Not relevant"'], font=Font(color=INK3)))
@@ -306,6 +427,9 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
         c.font = Font(name=SANS, size=10, color=INK3, italic=True)
 
 
+SOURCE_STATUS = {"OK": "OK", "PARTIAL": "Partial"}
+
+
 def _sources_sheet(ws, run_log, when: datetime):
     ws.sheet_properties.tabColor = INK3
     cols = [("Group", 22), ("Source", 46), ("Status", 10), ("In period", 10), ("New", 8), ("Message", 50),
@@ -313,7 +437,7 @@ def _sources_sheet(ws, run_log, when: datetime):
     _heading(ws, "Sources", f"Checked {when:%d %b %Y, %H:%M}.  "
                             f"{sum(1 for e in run_log if e['status'] == 'OK')} of {len(run_log)} read successfully.",
              len(cols))
-    ws.cell(3, 1).value = "If a source shows Error, its website may have changed. Use the link to check it by hand."
+    ws.cell(3, 1).value = "If a source shows Error or Partial, its website may have changed. Use the link to check it by hand."
     for i, (h, w) in enumerate(cols, 1):
         ws.column_dimensions[get_column_letter(i)].width = w
         c = ws.cell(HEADER_ROW, i, h)
@@ -321,7 +445,7 @@ def _sources_sheet(ws, run_log, when: datetime):
     ws.row_dimensions[HEADER_ROW].height = 22
     ws.freeze_panes = ws.cell(HEADER_ROW + 1, 1)
     for n, e in enumerate(sorted(run_log, key=lambda e: (e["status"] == "OK", e["group"], e["name"])), HEADER_ROW + 1):
-        vals = [e["group"], e["name"], "OK" if e["status"] == "OK" else "Error", e["count"], e["new"], e["message"],
+        vals = [e["group"], e["name"], SOURCE_STATUS.get(e["status"], "Error"), e["count"], e["new"], e["message"],
                 "Open" if e["homepage"] else ""]
         for i, v in enumerate(vals, 1):
             c = ws.cell(n, i, v)
@@ -329,7 +453,7 @@ def _sources_sheet(ws, run_log, when: datetime):
         ws.cell(n, 1).font = MUTED
         ws.cell(n, 6).font, ws.cell(n, 6).alignment = Font(name=SANS, size=9.5, color=DANGER), WRAP_TOP
         ok = e["status"] == "OK"
-        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=GREEN if ok else DANGER)
+        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=GREEN if ok else AMBER if e["status"] == "PARTIAL" else DANGER)
         if e["homepage"]:
             ws.cell(n, 7).hyperlink, ws.cell(n, 7).font = e["homepage"], LINK
 
@@ -347,8 +471,8 @@ def _about(ws):
         ("New", "first seen in the latest fetch.  Late: published after its date had already been checked."),
         ("Key change", "new or amended rules, regulations, master directions, frameworks and standards, or "
                        "requirements taking effect.  Deadline: a due date or timeline change."),
-        ("Status, Owner, Notes", "yours. They are kept every time the tracker refreshes, whether you edit them "
-                                 "here or in the app."),
+        ("Status, Owner, Due, Notes", "yours. They are kept every time the tracker refreshes, whether you edit them "
+                                      "here or in the app; if both changed, the later edit counts. Type Due as a date."),
         ("Also at", "the same document published by another source (e.g. e-Gazette, PIB); click for the first one."),
         ("Topics", "keyword-based. Edit tag_rules.json in the output folder to tune them."),
         ("Accuracy", "titles and dates are as published on the regulator's website. Rely on the official document "

@@ -3,23 +3,31 @@
 JS calls `window.pywebview.api.<method>()`; Python pushes events with `RW.emit(name, payload)`."""
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import logging
 import os
+import sqlite3
 import subprocess
 import threading
+import time
 import webbrowser
+from collections import Counter
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import webview
 
-from . import __version__, background, updater
+from . import __version__, background, duedates, updater, watch
 from .excel import STATUS_CHOICES
-from .paths import resource
+from .paths import config_dir, resource
 from .runner import TRACKER_NAME, Settings, migrate_tracker, rewrite_tracker, run, selected_sources
 from .sources import all_sources
 from .store import Store
+from .usercols import _join, combined, merged
 
 log = logging.getLogger("notified.web")
 
@@ -27,8 +35,67 @@ from .palette import FILE_TABS  # noqa: E402
 from .tagger import NOISE_TAGS as NOISE  # noqa: E402
 
 
-def _fy_start(t: date) -> date:
-    return date(t.year if t.month >= 4 else t.year - 1, 4, 1)
+ACTION, NOTED, IRRELEVANT = STATUS_CHOICES[1:4]
+OPEN = ("", STATUS_CHOICES[0])   # not decided yet
+CLOSED = (NOTED, IRRELEVANT)     # nothing left to do, so no deadline to chase
+
+
+def _iso_or_none(v) -> str | None:
+    """A due date from the page: "" clears it, an ISO date sets it, anything else (None) leaves it alone."""
+    if v == "":
+        return ""
+    try:
+        return date.fromisoformat(v).isoformat()
+    except (TypeError, ValueError):
+        return None
+
+
+def _plain(note: str) -> str:
+    return note.replace("\r\n", "\n").strip()
+
+
+def _day(iso: str, what: str, latest: date | None = None) -> date:
+    """A date typed on the page. ValueError with words for the user when it can't be meant: "01/12/26" arrives as the
+    year 26, and would ask every site for (or put in a digest) everything there ever was."""
+    try:
+        d = date.fromisoformat(iso)
+    except (TypeError, ValueError):
+        raise ValueError(f"Enter a {what} date.") from None
+    if d.year < 2000:
+        raise ValueError(f"Check the year of the {what} date: it reads {d.year:04d}.")
+    if latest and d > latest:
+        raise ValueError(f"The {what} date is in the future.")
+    return d
+
+
+def _writes(fn):
+    """Marks an Api call that saves something, so that finish() lets it end before the process does."""
+    @functools.wraps(fn)
+    def call(self, *a, **k):
+        with self._writing():
+            return fn(self, *a, **k)
+    call.__signature__ = inspect.signature(fn)  # pywebview reads the parameters without following __wrapped__
+    return call
+
+
+@dataclass
+class _Catalog:
+    """The register as fetched: tagged, de-duplicated and matched, without the team's own columns."""
+    key: tuple
+    rows: list[dict]
+    member: dict[str, dict]        # any copy's uid -> the row it is shown as
+    last_uids: set[str]
+    last_ts: str
+    watch: dict[str, list[str]]    # row uid -> watchlist terms found
+    suggested: dict[str, str]      # row uid -> deadline read from the title (ISO)
+
+    def is_new(self, r: dict) -> bool:
+        fs = r.get("first_seen")
+        return bool(fs and self.last_ts and fs.isoformat(timespec="seconds") == self.last_ts)
+
+
+def _members(r: dict) -> list[str]:
+    return r.get("member_uids") or [r["uid"]]
 
 
 class Api:
@@ -41,11 +108,27 @@ class Api:
         self._window: webview.Window | None = None
         self._tray: background.Tray | None = None
         self._running = False
+        self._run_lock = threading.Lock()
         self._cancel = False
+        self._attempts = background.Attempts(config_dir() / "auto_check.json")
+        self._cat: _Catalog | None = None
+        self._cat_lock = threading.Lock()
         self._release: updater.Release | None = None
         self._quitting = False
+        self._saves = 0  # calls that are saving something right now
+        self._saves_lock = threading.Lock()
 
     # ---------- plumbing ----------
+    @contextmanager
+    def _writing(self):
+        with self._saves_lock:
+            self._saves += 1
+        try:
+            yield
+        finally:
+            with self._saves_lock:
+                self._saves -= 1
+
     def _emit(self, name: str, payload=None):
         if self._window:
             try:
@@ -70,17 +153,21 @@ class Api:
                 g["regulators"].append(src.regulator)
             g["sources"].append({"id": src.id, "name": src.name, "regulator": src.regulator,
                                  "on": src.id in enabled, "highVolume": not src.enabled_by_default,
-                                 "homepage": src.homepage})
+                                 "homepage": src.homepage, "note": getattr(src, "note", "")})
         last = self._last_run_info()
         return {
             "version": __version__, "groups": list(groups.values()), "pdfRegulators": s.pdf_regulators,
             "fileTabs": FILE_TABS, "statuses": STATUS_CHOICES,
             "settings": {"outputDir": s.output_dir, "days": s.days, "theme": s.theme, "autoCheck": s.auto_check,
                          "autoTime": s.auto_time, "autoWeekday": s.auto_weekday, "trayOnClose": s.tray_on_close,
-                         "notify": s.notify, "checkUpdates": s.check_updates, "startWithWindows": self._autostart()},
+                         "notify": s.notify, "checkUpdates": s.check_updates, "startWithWindows": self._autostart(),
+                         "watchTerms": s.watch_terms},
             "schedule": self._schedule_text(), "lastRun": last, "today": date.today().isoformat(),
-            "fyStart": _fy_start(date.today()).isoformat(),
+            "fyStart": background.fy_start(date.today()).isoformat(),
         }
+
+    def today(self) -> str:
+        return date.today().isoformat()
 
     def _autostart(self) -> bool:
         try:
@@ -125,18 +212,23 @@ class Api:
             pass
 
     # ---------- settings ----------
+    @_writes
     def save_selection(self, enabled: list[str], pdf_regulators: list[str]):
         s = self._s
         s.enabled, s.pdf_regulators, s.known_ids = enabled, pdf_regulators, list(self._by_id)
         s.save()
         return True
 
+    @_writes
     def set_setting(self, key: str, value):
         s = self._s
         mapping = {"outputDir": "output_dir", "theme": "theme", "autoCheck": "auto_check", "autoTime": "auto_time",
                    "autoWeekday": "auto_weekday", "trayOnClose": "tray_on_close", "notify": "notify",
                    "checkUpdates": "check_updates", "days": "days"}
-        if key == "startWithWindows":
+        if key == "watchTerms":
+            s.watch_terms, dropped = watch.clean_terms(value)
+            s.save()
+        elif key == "startWithWindows":
             background.set_autostart(bool(value))
         elif key in mapping:
             setattr(s, mapping[key], value)
@@ -149,7 +241,7 @@ class Api:
             self._ensure_tray()
         if self._tray:
             self._tray.refresh()
-        return {"schedule": self._schedule_text()}
+        return {"schedule": self._schedule_text(), **({"watchTerms": s.watch_terms, "dropped": dropped} if key == "watchTerms" else {})}
 
     def pick_folder(self):
         res = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=self._s.output_dir)
@@ -159,15 +251,21 @@ class Api:
         return None
 
     # ---------- fetch ----------
-    def fetch(self, since_iso: str, auto: bool = False):
-        if self._running:
-            return False
+    def fetch(self, since_iso: str, auto: bool = False, asked: bool = True):
+        """auto: a background check (notifies through the tray). asked: a person started it just now."""
         ids = sorted(self._enabled())
         if not ids:
             self._emit("fetch:error", "No sources are switched on. Turn some on under Sources.")
             return False
-        since = date.fromisoformat(since_iso)
-        self._running, self._cancel = True, False
+        try:
+            since = _day(since_iso, "From", latest=date.today())
+        except ValueError as e:
+            self._emit("fetch:error", str(e))
+            return False
+        with self._run_lock:  # the scheduler, the tray and the page can all ask at the same moment
+            if self._running:
+                return False
+            self._running, self._cancel = True, False
         total = len(ids)
         state = {"done": 0}
 
@@ -183,20 +281,30 @@ class Api:
             try:
                 res = run(since, ids, self._s.pdf_regulators, self._out(), progress=progress,
                           cancel=lambda: self._cancel)
-                payload = {"new": res.new_count, "total": res.total_in_period, "pdfs": res.pdfs_saved,
+                failed = res.all_failed and not self._cancel
+                summary, watched, shown, noise = self._new_summary(res.new_count)
+                payload = {"new": shown, "newHidden": noise, "total": res.total_in_period, "pdfs": res.pdfs_saved,
                            "failures": res.failures, "tracker": str(res.tracker),
                            "trackerCopy": res.tracker.name != TRACKER_NAME, "stopped": self._cancel,
-                           "auto": auto, "summary": self._new_summary(res.new_count)}
-                if auto:
+                           "auto": auto, "summary": summary, "watch": watched, "allFailed": res.all_failed,
+                           "trackerBackup": Path(res.tracker_backup).name if res.tracker_backup else ""}
+                stopped_by_user = self._cancel and not self._quitting
+                if failed:
+                    if auto:
+                        self._auto_failed(asked)
+                elif (not self._cancel and (auto or self._attempts.count)) or (auto and stopped_by_user):
+                    # Settled: a check that got through, one by hand after checks that failed, or a check the user
+                    # stopped (it must not start again by itself). Not one cut short by quitting.
                     self._s.last_auto_run = datetime.now().isoformat(timespec="seconds")
                     self._s.save()
-                    if self._s.notify and res.new_count:
-                        self._ensure_tray()
-                        if self._tray:
-                            self._tray.notify("Notified", payload["summary"])
+                    self._attempts.clear()
+                if auto and shown:
+                    self._notify("Notified", summary)
                 self._emit("fetch:done", payload)
             except Exception as e:  # noqa: BLE001
                 log.exception("fetch failed")
+                if auto and not self._quitting:
+                    self._auto_failed(asked)
                 self._emit("fetch:error", f"{type(e).__name__}: {e}")
             finally:
                 self._running = False
@@ -208,104 +316,299 @@ class Api:
         self._cancel = True
         return True
 
-    def _new_summary(self, n: int) -> str:
+    def _notify(self, title: str, msg: str):
+        if self._s.notify:
+            self._ensure_tray()
+            if self._tray:
+                self._tray.notify(title, msg)
+
+    def _new_summary(self, n: int) -> tuple[str, int, int, int]:
+        """(one-line summary of the last fetch, watchlist entries first; new entries on the watchlist, new entries the
+        register shows, new events and notices it hides). `n` counts every source's copy, so it is only a fallback."""
         if not n:
-            return "Nothing new."
+            return "Nothing new.", 0, 0, 0
+        text = f"{n} new update{'s' if n != 1 else ''}"
         try:
-            from collections import Counter
-            st = Store(self._out() / "history.db")
+            st = self._store()
             try:
-                _, _, ts = st.last_run()
-                c = Counter(r["regulator"] for r in st.all_rows()
-                            if r["first_seen"] and r["first_seen"].isoformat(timespec="seconds") == ts)
+                cat = self._catalog(st)
             finally:
                 st.close()
-            return f"{n} new update{'s' if n != 1 else ''}: " + ", ".join(f"{k} {v}" for k, v in c.most_common(4))
+            every = [r for r in cat.rows if cat.is_new(r)]
+            new = [r for r in every if r["uid"] in cat.watch or not set(r["tags"]) & set(NOISE)]  # as results() shows them
+            noise = len(every) - len(new)
+            if not new:
+                return "Only events and notices are new.", 0, 0, noise
+            text = f"{len(new)} new update{'s' if len(new) != 1 else ''}"
+            c = Counter(r["regulator"] for r in new)
+            text += ": " + ", ".join(f"{k} {v}" for k, v in c.most_common(4)) if c else ""
+            hits = [r for r in new if r["uid"] in cat.watch]  # enforcement news naming a client counts too
+            if hits:
+                hits.sort(key=lambda r: r["date"] or date.min, reverse=True)
+                t = hits[0]["title"]
+                more = f" and {len(hits) - 1} more" if len(hits) > 1 else ""
+                text = f"On your watchlist: {t if len(t) <= 110 else t[:109].rstrip() + '…'}{more}. {text}"
+            return text, len(hits), len(new), noise
         except Exception:  # noqa: BLE001
-            return f"{n} new updates"
+            log.exception("summary failed")
+            return text, 0, n, 0
 
-    # ---------- register (results) ----------
-    def results(self, q: str = "", regulator: str = "", topic: str = "", scope: str = "run", show_noise: bool = False):
+    # ---------- register ----------
+    def _store(self) -> Store | None:
+        """The history, or None before the first fetch. The caller closes it."""
         db = self._out() / "history.db"
-        if not db.exists():
-            return {"rows": [], "regulators": [], "topics": [], "hasHistory": False, "lastRunCount": 0}
-        migrate_tracker(self._out())
-        st = Store(db)
-        try:
-            rows = st.all_rows()
+        return Store(db) if db.exists() else None
+
+    def _catalog(self, st: Store) -> _Catalog:
+        """Tagging, merging duplicates and matching are slow at a few thousand rows and only change with a fetch,
+        the rules or the watchlist, so they are kept between calls (results() runs on every search keystroke)."""
+        from .dedupe import merge_duplicates
+        from .tagger import Tagger, ensure_rules
+        db, rules = self._out() / "history.db", ensure_rules(self._out())
+        terms, _ = watch.clean_terms(self._s.watch_terms)
+        with self._cat_lock:
             last_uids, _, last_ts = st.last_run()
-            from .usercols import merged
-            user = merged(st, self._out() / TRACKER_NAME)
+            size = st.db.execute("SELECT COUNT(*), MAX(first_seen), SUM(local_pdf<>'') FROM items").fetchone()
+            try:
+                indexed = st.db.execute("SELECT COUNT(*), MAX(indexed_at) FROM pdf_text").fetchone()
+            except sqlite3.OperationalError:  # no PDF has been indexed yet
+                indexed = (0, None)
+            key = (str(db), last_ts, size, indexed, rules.stat().st_mtime_ns, tuple(terms))
+            if self._cat is None or self._cat.key != key:
+                rows = merge_duplicates(Tagger(rules).retag(st.all_rows()))
+                due = {r["uid"]: duedates.suggest(r["title"], r["date"]) for r in rows}
+                self._cat = _Catalog(key, rows, {u: r for r in rows for u in _members(r)}, last_uids, last_ts,
+                                     watch.match_rows(rows, terms, db), {u: d.isoformat() for u, d in due.items() if d})
+            return self._cat
+
+    def _user_cols(self, st: Store) -> dict[str, dict]:
+        migrate_tracker(self._out())
+        return merged(st, self._out() / TRACKER_NAME)
+
+    def _source_name(self, sid: str) -> str:
+        return self._by_id[sid].name if sid in self._by_id else sid
+
+    @staticmethod
+    def _suggested(r: dict, cat: _Catalog, dismissed: dict[str, str]) -> str:
+        """The deadline read from the title, unless that very date was turned down."""
+        d = cat.suggested.get(r["uid"], "")
+        return "" if any(dismissed.get(m) == d for m in _members(r)) else d
+
+    def _row(self, r: dict, cat: _Catalog, u: dict[str, str], suggested: str, snippet: str = "") -> dict:
+        """One entry as the page sees it."""
+        return {
+            "uid": r["uid"], "date": r["date"].isoformat() if r["date"] else None, "regulator": r["regulator"],
+            "type": r["doc_type"], "ref": r["ref_no"], "title": r["title"], "url": r["url"],
+            "pdf": bool(r.get("pdf_url")) or bool(r.get("local_pdf") and Path(r["local_pdf"]).exists()),
+            "tags": [t for t in r["tags"] if t != "Posted late"], "late": "Posted late" in r["tags"],
+            "new": cat.is_new(r),
+            "status": u["Status"], "owner": u["Owner"], "due": u["Due"], "notes": u["Notes"],
+            "suggestedDue": suggested, "watch": cat.watch.get(r["uid"], []),
+            "source": self._source_name(r["source_id"]),
+            "also": [{"regulator": a.get("regulator", ""), "source": self._source_name(a.get("source_id", "")),
+                      "url": a.get("pdf_url") or a.get("url", "")} for a in r.get("also", [])],
+            "snippet": snippet,
+        }
+
+    def _search(self, q: str) -> dict[str, str]:
+        """{uid: snippet} for a full-text query; the snippet is "" when only the title matched."""
+        try:
+            from .search import PdfIndex
+            idx = PdfIndex(self._out() / "history.db")
+            try:
+                return {h["uid"]: h.get("snippet", "") if h.get("in_pdf") else "" for h in idx.search(q, limit=1000)}
+            finally:
+                idx.close()
+        except Exception:  # noqa: BLE001 - search index optional
+            return {}
+
+    def results(self, q: str = "", regulator: str = "", topic: str = "", scope: str = "run", show_noise: bool = False,
+                status: str = "", owner: str = "", watch_only: bool = False):
+        st = self._store()
+        if not st:
+            return {"rows": [], "regulators": [], "topics": [], "hasHistory": False, "hidden": 0, "lastRunCount": 0,
+                    "owners": [], "counts": dict.fromkeys(("all", "open", "action", "noted", "irrelevant", "watch"), 0)}
+        try:
+            cat, user, dismissed = self._catalog(st), self._user_cols(st), st.dismissed_due()
         finally:
             st.close()
-        from .tagger import Tagger, ensure_rules
-        Tagger(ensure_rules(self._out())).retag(rows)  # current rules, also for items fetched earlier
-        try:
-            from .dedupe import merge_duplicates
-            rows = merge_duplicates(rows)
-        except ImportError:
-            pass
+        rows, q = cat.rows, q.strip()
         regs = sorted({r["regulator"] for r in rows})
         topics = sorted({t for r in rows for t in r["tags"] if t != "Posted late"})
+        mine = {r["uid"]: combined(_members(r), user) for r in rows}
+        owners = {}
+        for u in mine.values():
+            if u["Owner"]:
+                owners.setdefault(u["Owner"].casefold(), u["Owner"])
 
-        def members(r):
-            return r.get("member_uids") or [r["uid"]]
-
-        if scope == "run" and last_uids:
-            rows = [r for r in rows if any(u in last_uids for u in members(r))]
+        if scope == "run" and cat.last_uids:
+            rows = [r for r in rows if any(u in cat.last_uids for u in _members(r))]
         if regulator:
             rows = [r for r in rows if r["regulator"] == regulator]
         if topic:
             rows = [r for r in rows if topic in r["tags"]]
+        if owner:
+            rows = [r for r in rows if mine[r["uid"]]["Owner"].casefold() == owner.strip().casefold()]
         hidden = 0
         if not show_noise and not topic and not q:
-            keep = [r for r in rows if not set(r["tags"]) & set(NOISE)]
+            keep = [r for r in rows if r["uid"] in cat.watch or not set(r["tags"]) & set(NOISE)]
             hidden, rows = len(rows) - len(keep), keep
-        snippets: dict[str, str] = {}
-        if q.strip():
-            try:
-                from .search import PdfIndex
-                idx = PdfIndex(db)
-                try:
-                    for h in idx.search(q, limit=1000):
-                        snippets[h["uid"]] = h.get("snippet", "") if h.get("in_pdf") else ""
-                finally:
-                    idx.close()
-            except Exception:  # noqa: BLE001 - search index optional
-                pass
+        snippets = self._search(q) if q else {}
+        if q:
             ql = q.lower()
-            rows = [r for r in rows if any(u in snippets for u in members(r)) or ql in f"{r['title']} {r['ref_no']}".lower()]
-        out = []
-        for r in rows:
-            u = next((user[m] for m in members(r) if user.get(m)), {})
-            fs = r.get("first_seen")
-            snip = next((snippets[m] for m in members(r) if snippets.get(m)), "")
-            out.append({
-                "uid": r["uid"], "date": r["date"].isoformat() if r["date"] else None, "regulator": r["regulator"],
-                "type": r["doc_type"], "ref": r["ref_no"], "title": r["title"], "url": r["url"],
-                "pdf": bool(r.get("local_pdf") and Path(r["local_pdf"]).exists()) or bool(r.get("pdf_url")),
-                "tags": [t for t in r["tags"] if t not in ("Posted late",)], "late": "Posted late" in r["tags"],
-                "new": bool(fs and last_ts and fs.isoformat(timespec="seconds") == last_ts),
-                "status": u.get("Status", ""), "owner": u.get("Owner", ""), "notes": u.get("Notes", ""),
-                "source": self._by_id[r["source_id"]].name if r["source_id"] in self._by_id else r["source_id"],
-                "also": [{"regulator": a.get("regulator", ""), "source": self._by_id[a["source_id"]].name
-                          if a.get("source_id") in self._by_id else a.get("source_id", ""),
-                          "url": a.get("pdf_url") or a.get("url", "")} for a in r.get("also", [])],
-                "snippet": snip,
-            })
-        out.sort(key=lambda r: (r["date"] or "", r["new"]), reverse=True)
-        return {"rows": out, "regulators": regs, "topics": topics, "hasHistory": True, "hidden": hidden,
-                "lastRunCount": len(last_uids)}
+            rows = [r for r in rows if any(u in snippets for u in _members(r)) or ql in f"{r['title']} {r['ref_no']}".lower()]
 
-    def save_meta(self, uid: str, status: str, owner: str, notes: str):
-        if status and status not in STATUS_CHOICES:
-            status = ""
-        st = Store(self._out() / "history.db")
+        by_status = Counter(mine[r["uid"]]["Status"] for r in rows)
+        counts = {"all": len(rows), "open": sum(by_status[s] for s in OPEN), "action": by_status[ACTION],
+                  "noted": by_status[NOTED], "irrelevant": by_status[IRRELEVANT],
+                  "watch": sum(r["uid"] in cat.watch for r in rows)}
+        if status:
+            want = OPEN if status == "open" else (status,)
+            rows = [r for r in rows if mine[r["uid"]]["Status"] in want]
+        if watch_only:
+            rows = [r for r in rows if r["uid"] in cat.watch]
+        out = [self._row(r, cat, mine[r["uid"]], self._suggested(r, cat, dismissed),
+                         next((snippets[m] for m in _members(r) if snippets.get(m)), ""))
+               for r in rows]
+        out.sort(key=lambda r: (r["date"] or "", r["new"]), reverse=True)
+        return {"rows": out, "regulators": regs, "topics": topics, "hasHistory": bool(cat.rows), "hidden": hidden,
+                "lastRunCount": len(cat.last_uids), "counts": counts,
+                "owners": sorted(owners.values(), key=str.casefold)}
+
+    def deadlines(self):
+        """Entries with a due date that still need work, and dates read from titles that nobody has accepted yet."""
+        st = self._store()
+        if not st:
+            return {"rows": [], "suggested": []}
         try:
-            st.set_user_meta(uid, status=status, owner=owner.strip(), notes=notes.strip())
+            cat, user, dismissed = self._catalog(st), self._user_cols(st), st.dismissed_due()
+        finally:
+            st.close()
+        due, suggested, now = [], [], self.today()
+        for r in cat.rows:
+            u = combined(_members(r), user)
+            if u["Status"] in CLOSED:
+                continue
+            if u["Due"]:
+                due.append(self._row(r, cat, u, self._suggested(r, cat, dismissed)))
+            elif (d := self._suggested(r, cat, dismissed)) >= now and (
+                    r["uid"] in cat.watch or not set(r["tags"]) & set(NOISE)):
+                suggested.append(self._row(r, cat, u, d))
+        due.sort(key=lambda r: r["due"])
+        suggested.sort(key=lambda r: r["suggestedDue"])
+        return {"rows": due, "suggested": suggested}
+
+    def _save(self, uids: list[str], changes: dict, notes_base: str | None = None) -> str | None:
+        """Write changes (status / owner / notes / due) for each entry, and for any other copy of the same document
+        that already carries a stamp: otherwise clearing a field here would only uncover the copy's value.
+        Returns the note that was saved instead, when it had to be joined with one the page hadn't seen."""
+        st = self._store()
+        if not st or not changes:
+            return None
+        joined = None
+        try:
+            cat, user = self._catalog(st), self._user_cols(st)
+            targets = set(uids)
+            for uid in uids:
+                for m in _members(cat.member.get(uid, {"uid": uid})):
+                    if any((user.get(m) or {}).values()):
+                        targets.add(m)
+            if notes_base is not None and "notes" in changes:
+                stored = combined(_members(cat.member.get(uids[0], {"uid": uids[0]})), user)["Notes"]
+                if _plain(stored) not in (_plain(notes_base), _plain(changes["notes"])):
+                    joined = changes["notes"] = _join(stored, changes["notes"])
+            st.set_user_meta_many(sorted(targets), **changes)
+        finally:
+            st.close()
+        return joined
+
+    @staticmethod
+    def _clean_changes(status=None, owner=None, notes=None, due=None) -> dict:
+        """Only what is valid; a status or date the app doesn't know leaves the stored value alone."""
+        out = {"status": status if status == "" or status in STATUS_CHOICES else None,
+               "owner": owner.strip() if isinstance(owner, str) else None,
+               "notes": notes.strip() if isinstance(notes, str) else None, "due": _iso_or_none(due)}
+        return {k: v for k, v in out.items() if v is not None}
+
+    @_writes
+    def save_meta(self, uid: str, status: str | None, owner: str | None, notes: str | None, due: str | None = None,
+                  notes_base: str | None = None):
+        """None for any of them leaves the stored value alone; "" clears it. due is an ISO date. notes_base: the note the
+        edit started from. If the stored one has changed since (in Excel, say), both are kept: {"notes": <joined>}."""
+        joined = self._save([uid], self._clean_changes(status, owner, notes, due), notes_base)
+        return True if joined is None else {"notes": joined}
+
+    @_writes
+    def save_meta_bulk(self, uids: list[str], changes: dict):
+        """changes: any of {status, owner, due}; what is missing or None stays as it is on each entry."""
+        self._save(list(uids), self._clean_changes(**{k: changes[k] for k in ("status", "owner", "due") if k in changes}))
+        return True
+
+    @_writes
+    def dismiss_suggestion(self, uids: list[str], on: bool = True):
+        """Turn down the dates suggested for these entries (on=False: bring them back). A different date, should the
+        regulator change the title, is suggested again."""
+        st = self._store()
+        if not st:
+            return True
+        try:
+            cat = self._catalog(st)
+            dates = {}
+            for uid in uids:
+                r = cat.member.get(uid)
+                if r:
+                    dates.update(dict.fromkeys(_members(r), cat.suggested.get(r["uid"], "")))
+            st.set_dismissed_due(list(dates), dates if on else None)
         finally:
             st.close()
         return True
+
+    def share_text(self, uids: list[str]) -> str:
+        """Entries as plain text for an email or a WhatsApp message. The team's notes and owner stay out of it."""
+        st = self._store()
+        if not st:
+            return ""
+        try:
+            cat, user = self._catalog(st), self._user_cols(st)
+        finally:
+            st.close()
+        blocks, seen = [], set()
+        for uid in uids:
+            r = cat.member.get(uid)
+            if not r or r["uid"] in seen:
+                continue
+            seen.add(r["uid"])
+            due = combined(_members(r), user)["Due"]
+            day = f"{r['date'].day} {r['date']:%b %Y}" if r["date"] else ""
+            kind = " ".join(x for x in (r["regulator"], r["doc_type"]) if x)
+            lines = [r["title"], ", ".join(x for x in (kind, r["ref_no"], day) if x)]
+            if due:
+                d = date.fromisoformat(due)
+                lines.append(f"Due: {d.day} {d:%b %Y}")
+            lines.append(r.get("pdf_url") or r["url"])
+            blocks.append([x for x in lines if x])
+        if len(blocks) == 1:
+            return "\n".join(blocks[0])
+        return "\n\n".join("\n".join([f"{n}. {b[0]}", *b[1:]]) for n, b in enumerate(blocks, 1))
+
+    def source_health(self):
+        """How each source did when it was last checked. "partial": some of its pages failed, the rest was kept."""
+        st = self._store()
+        try:
+            states = st.source_state() if st else {}
+        finally:
+            if st:
+                st.close()
+        out = {}
+        for sid in self._by_id:
+            s = states.get(sid) or {}
+            ok, err = s.get("last_ok") or "", s.get("last_error_at") or ""
+            failing = bool(err) and err > ok
+            state = "partial" if s.get("partial") else "error" if failing else "ok" if ok else "never"
+            out[sid] = {"state": state, "lastOk": ok,
+                        "lastError": s.get("last_error") or "" if state in ("partial", "error") else "", "lastErrorAt": err,
+                        "lastItem": s.get("last_item_date") or "", "count": s.get("last_count") or 0}
+        return out
 
     # ---------- open things ----------
     def open_url(self, url: str):
@@ -314,9 +617,11 @@ class Api:
         return True
 
     def open_pdf(self, uid: str):
-        st = Store(self._out() / "history.db")
+        st = self._store()
+        if not st:
+            return False
         try:
-            r = next((x for x in st.all_rows() if x["uid"] == uid), None)
+            r = self._catalog(st).member.get(uid)
         finally:
             st.close()
         if not r:
@@ -344,11 +649,33 @@ class Api:
         return True
 
     # ---------- digest ----------
-    def make_digest(self, since_iso: str, until_iso: str, title: str, subtitle: str, regulators: list[str]):
+    def digest_preview(self, since_iso: str, until_iso: str, regulators: list[str] | None = None, only: str = "all"):
+        """What make_digest would put in the PDF, as counts; with "error" when the dates can't be right."""
+        none = {"total": 0, "key": 0, "deadlines": 0, "topics": []}
+        try:
+            since, until = _day(since_iso, "start", latest=date.today()), _day(until_iso, "end")
+        except ValueError as e:
+            return {**none, "error": str(e)}
+        st = self._store()
+        if not st:
+            return none
+        from .digest import preview
+        from .tagger import ensure_rules
+        try:
+            rows, user_cols = st.all_rows(), self._user_cols(st)
+        finally:
+            st.close()
+        return preview(rows, since, until, regulators or None, only, user_cols, ensure_rules(self._out()))
+
+    def make_digest(self, since_iso: str, until_iso: str, title: str, subtitle: str, regulators: list[str],
+                    only: str = "all", notes: bool = False):
         db = self._out() / "history.db"
         if not db.exists():
             return {"ok": False, "error": "Fetch updates first, then create a digest."}
-        since, until = date.fromisoformat(since_iso), date.fromisoformat(until_iso)
+        try:
+            since, until = _day(since_iso, "start", latest=date.today()), _day(until_iso, "end")
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
         name = f"Notified Digest {since:%d %b} - {until:%d %b %Y}.pdf"
         res = self._window.create_file_dialog(webview.FileDialog.SAVE, directory=str(self._out()), save_filename=name,
                                              file_types=("PDF (*.pdf)",))
@@ -360,16 +687,15 @@ class Api:
         try:
             from .digest import build_digest
             from .tagger import ensure_rules
-            from .usercols import merged
             st = Store(db)
             try:
-                rows = st.all_rows()
-                user_cols = merged(st, self._out() / TRACKER_NAME)
+                rows, user_cols = st.all_rows(), self._user_cols(st)
             finally:
                 st.close()
-            out = build_digest(rows, since, until, path, title=title or "Regulatory Update", subtitle=subtitle or "",
-                               include_regulators=regulators or None, user_cols=user_cols,
-                               rules_file=ensure_rules(self._out()))
+            with self._writing():
+                out = build_digest(rows, since, until, path, title=title or "Regulatory Update", subtitle=subtitle or "",
+                                   include_regulators=regulators or None, user_cols=user_cols, only=only, notes=bool(notes),
+                                   rules_file=ensure_rules(self._out()))
             os.startfile(str(out))  # noqa: S606 - file we just wrote
             return {"ok": True, "path": str(out)}
         except Exception as e:  # noqa: BLE001
@@ -395,13 +721,44 @@ class Api:
             return {"ok": False, "error": str(e)}
 
     # ---------- tray & schedule ----------
-    def _schedule_text(self) -> str:
+    def _last_auto(self) -> datetime | None:
+        try:
+            last = datetime.fromisoformat(self._s.last_auto_run)
+        except ValueError:  # never ran, or a hand-edited settings file
+            return None
+        return last if last <= datetime.now() else None  # the clock was wrong then
+
+    def _next_due(self) -> datetime | None:
         s = self._s
-        nd = background.next_due(s.auto_check, s.auto_time, s.auto_weekday,
-                                 datetime.fromisoformat(s.last_auto_run) if s.last_auto_run else None)
+        return background.next_due(s.auto_check, s.auto_time, s.auto_weekday, self._last_auto())
+
+    def _schedule_text(self) -> str:
+        nd, now = self._next_due(), datetime.now()
         if not nd:
             return "Automatic checks are off"
-        return f"Next check {nd:%a %d %b at %H:%M}" if nd > datetime.now() else "A check is due now"
+        if nd > now:
+            return f"Next check {nd:%a %d %b at %H:%M}"
+        if not self._enabled():
+            return "No sources are switched on"
+        retry = self._attempts.next_try(self._s.auto_time, now)
+        if self._running or retry <= now:
+            return "Checking now" if self._running else "A check is due now"
+        if self._attempts.used_up(self._s.auto_time, now):
+            return f"Today's check didn't get through. Next try {retry:%a %d %b at %H:%M}"
+        return f"The last check didn't get through. Trying again at {retry:%H:%M}"
+
+    def _auto_failed(self, asked: bool):
+        """No site answered (usually the PC has just woken and has no network yet), or the run broke."""
+        now = datetime.now()
+        if asked:
+            self._notify("Couldn't check for updates", "None of the sites could be reached. Check the internet connection.")
+            return
+        self._attempts.failed(now)
+        if self._attempts.used_up(self._s.auto_time, now) and self._attempts.tell_once():
+            retry = self._attempts.next_try(self._s.auto_time, now)
+            self._notify("Today's check didn't get through",
+                         f"None of the sites could be reached. Notified will try again on {retry:%A at %H:%M}. "
+                         "To check sooner, open Notified and fetch updates.")
 
     def _ensure_tray(self):
         if self._tray is None:
@@ -415,25 +772,28 @@ class Api:
             self._window.show()
             self._window.restore()
         elif action == "check":
-            self._scheduled_fetch()
+            self._scheduled_fetch(asked=True)
         elif action == "quit":
             self.quit()
 
-    def _scheduled_fetch(self):
-        s = self._s
-        last = datetime.fromisoformat(s.last_auto_run) if s.last_auto_run else None
+    def _scheduled_fetch(self, asked: bool = False):
+        s, last = self._s, self._last_auto()
         since = (last.date() - timedelta(days=2)) if last else date.today() - timedelta(days=s.days if s.days > 0 else 7)
-        if self.fetch(since.isoformat(), auto=True):
+        if self.fetch(since.isoformat(), auto=True, asked=asked):
             self._emit("fetch:started", {"auto": True, "since": since.isoformat()})
+
+    def _tick(self):
+        """Start the scheduled check when it is due. The attempt is counted before anything can go wrong, so
+        neither an error here nor one inside the run can hit every site again a minute later."""
+        nd, now, at = self._next_due(), datetime.now(), self._s.auto_time
+        if nd and nd <= now and not self._running and self._enabled() and self._attempts.next_try(at, now) <= now:
+            self._attempts.start(at, now)
+            self._scheduled_fetch()
 
     def scheduler_loop(self):
         while not self._quitting:
             try:
-                s = self._s
-                last = datetime.fromisoformat(s.last_auto_run) if s.last_auto_run else None
-                nd = background.next_due(s.auto_check, s.auto_time, s.auto_weekday, last)
-                if nd and nd <= datetime.now() and not self._running:
-                    self._scheduled_fetch()
+                self._tick()
                 if self._tray:
                     self._tray.refresh()
             except Exception:  # noqa: BLE001
@@ -456,13 +816,25 @@ class Api:
                     self._tray.notify("Notified is still running", "It keeps checking on schedule. Right-click the tray icon to quit.")
                     self._hinted = True
                 return False  # cancel the close
-        self._quitting = True
+        self._quitting = self._cancel = True
         if self._tray:
             self._tray.stop()
         return True
 
+    def finish(self, grace: float = 5.0, save_grace: float = 35.0):
+        """The window is gone: let what is being saved be saved, and a fetch finish what it is writing. The caller then
+        ends the process outright, as Python would otherwise first wait for every source still being read, holding the
+        instance lock. A fetch can be cut off safely (the history is transactional, the tracker is swapped in whole);
+        somebody's note can't, so that gets longer than the 30 s the database may take to become free."""
+        self._quitting = self._cancel = True
+        t = time.monotonic()
+        # the page sends an unsaved note as it closes: 0.3 s for that call to arrive
+        while (time.monotonic() - t < 0.3 or self._saves and time.monotonic() - t < save_grace
+               or self._running and time.monotonic() - t < grace):
+            time.sleep(0.02)
+
     def quit(self):
-        self._quitting = True
+        self._quitting = self._cancel = True
         if self._tray:
             self._tray.stop()
         if self._window:
@@ -470,6 +842,11 @@ class Api:
 
 
 def main(start_hidden: bool = False):
+    instance = background.single_instance(__version__, config_dir() / "running.txt", show=not start_hidden)
+    if instance is None:
+        return  # Notified is already open (or in the tray) and has been asked to show itself
+    if not background.old_copy_gone():
+        return
     try:  # own taskbar identity so Windows shows Notified's icon
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Notified.Desktop")
@@ -490,4 +867,8 @@ def main(start_hidden: bool = False):
     if start_hidden:
         api._ensure_tray()
     threading.Thread(target=api.scheduler_loop, daemon=True).start()
+    instance.listen(api._tray_action)
     webview.start(gui="edgechromium", icon=str(resource("assets/notified.ico")), private_mode=True)
+    api.finish()
+    logging.shutdown()
+    os._exit(0)

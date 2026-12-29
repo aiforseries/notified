@@ -86,32 +86,46 @@ class _CciTable(Source):
             rows = j.get("data") or []
             yield from rows
             total = int(j.get("recordsFiltered") or 0)
+            if not rows and page * PAGE_SIZE < total:
+                raise RuntimeError(f"page {page + 1} is empty though the list has {total} rows")
             if not rows or (page + 1) * PAGE_SIZE >= total:
                 return
             ds = [parse_date(_text(x.get(self.date_field))) for x in rows]
             ds = [d for d in ds if d]
             if ds and min(ds) < since:
                 return
+        raise RuntimeError(f"more than {MAX_PAGES} pages; the oldest were not read")
 
     def fetch(self, since: date):
-        items, seen = [], set()
+        items, seen, rows, errors = [], set(), [], []
         for ajax, page_url in self.endpoints:
-            for x in self._rows(ajax, page_url, since):
-                title = _text(x.get("title"))
-                if not title or not self.keep(title):
-                    continue
-                d = parse_date(_text(x.get(self.date_field))) or find_date(title)
-                if d and d < since:
-                    continue
-                pdf = _first_file(x.get("file_content"))
-                link = _href(x.get("files")) or _href(x.get("file_name")) or _href(x.get("title")) or pdf or page_url
-                if not pdf and link.lower().endswith(".pdf"):
-                    pdf = link
-                key = (title.lower(), pdf or link)
-                if key in seen:
-                    continue
-                seen.add(key)
-                items.append(self.item(title=title, date=d, url=link, doc_type=self.doc_type, pdf_url=pdf))
+            got = 0
+            try:
+                for x in self._rows(ajax, page_url, since):
+                    rows.append((page_url, x))
+                    got += 1
+            except Exception as e:  # noqa: BLE001 - keep what the other lists and earlier pages gave
+                self.problem(f"{page_url.split('/', 3)[-1]}{f' after {got} rows' if got else ''}", e)
+                if not got:
+                    errors.append(e)
+        if len(errors) == len(self.endpoints):
+            raise errors[0]
+        for page_url, x in rows:
+            title = _text(x.get("title"))
+            if not title or not self.keep(title):
+                continue
+            d = parse_date(_text(x.get(self.date_field))) or find_date(title)
+            if d and d < since:
+                continue
+            pdf = _first_file(x.get("file_content"))
+            link = _href(x.get("files")) or _href(x.get("file_name")) or _href(x.get("title")) or pdf or page_url
+            if not pdf and link.lower().endswith(".pdf"):
+                pdf = link
+            key = (title.lower(), pdf or link)
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(self.item(title=title, date=d, url=link, doc_type=self.doc_type, pdf_url=pdf))
         return items
 
 

@@ -25,11 +25,6 @@ def _clean(s: str) -> str:
     return " ".join(s.split()).strip(" -|")
 
 
-def _date(s: str):
-    # dates.parse_date turns "September" into "Sepember" (its Sept->Sep fix); pre-shorten it here.
-    return parse_date(re.sub(r"\bSept(ember)?\b", "Sep", s or "", flags=re.I))
-
-
 def _abs(href: str) -> str:
     return re.sub(r"(?<!:)/{2,}", "/", http.absolute(IBBI + "/", href))
 
@@ -62,21 +57,20 @@ class _IbbiTable(Source):
             url = self.homepage if page == 1 else f"{self.homepage}?page={page}"
             try:
                 b, _ = http.soup(url)
-            except Exception:
+                rows = [tr for tr in b.find_all("tr") if tr.find("td")]
+                if not rows:   # page N is only asked for when page N-1 links to it
+                    raise RuntimeError(f"IBBI listing has no table rows: {url}")
+            except Exception as e:  # noqa: BLE001
                 if page == 1:
                     raise
-                break
-            rows = [tr for tr in b.find_all("tr") if tr.find("td")]
-            if not rows:
-                if page == 1:
-                    raise RuntimeError(f"IBBI listing has no table rows: {url}")
+                self.problem(f"page {page}", e)
                 break
             oldest, new = None, 0
             for tr in rows:
                 tds = tr.find_all("td")
                 d, di = None, -1
                 for i, td in enumerate(tds):
-                    d = _date(_clean(td.get_text(" ")))
+                    d = parse_date(_clean(td.get_text(" ")))
                     if d:
                         di = i
                         break
@@ -104,6 +98,8 @@ class _IbbiTable(Source):
                 break
             if not b.find("a", href=re.compile(rf"[?&]page={page + 1}\b")):
                 break
+        else:
+            self.problem(f"more than {self.max_pages} pages; the oldest were not read")
         return items
 
 

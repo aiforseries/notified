@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import threading
+import time
 from datetime import date
 
 from bs4 import BeautifulSoup
@@ -28,9 +29,10 @@ P = "ctl00$ContentPlaceHolder1$"
 MAX_MONTHS = 24
 
 _lock = threading.Lock()
-_cache: dict[tuple[str, int, int], list[tuple[date | None, str, str]]] = {}
+CACHE_SECONDS = 600     # one run; the app can sit in the tray for weeks, so nothing may be kept for the process's life
+_cache: dict[tuple[str, int, int], tuple[float, list[tuple[date | None, str, str]]]] = {}
 _month_locks: dict[tuple[str, int, int], threading.Lock] = {}
-_form_cache: dict[str, tuple[str, dict]] = {}
+_form_cache: dict[str, tuple[float, str, dict]] = {}
 
 
 def _form(b: BeautifulSoup) -> dict:
@@ -50,13 +52,14 @@ def _month_rows(ministry_id: str, ministry_name: str, y: int, m: int) -> list[tu
     with _lock:
         ml = _month_locks.setdefault(key, threading.Lock())
     with ml:
-        if key in _cache:
-            return _cache[key]
+        if key in _cache and time.monotonic() - _cache[key][0] < CACHE_SECONDS:
+            return _cache[key][1]
         with _lock:
-            if "f" not in _form_cache:  # the blank page's form state is valid for any postback
+            # the blank page's form state is valid for any postback
+            if "f" not in _form_cache or time.monotonic() - _form_cache["f"][0] >= CACHE_SECONDS:
                 b, r = http.soup(LISTING)
-                _form_cache["f"] = (r.url, _form(b))
-            post_url, form = _form_cache["f"]
+                _form_cache["f"] = (time.monotonic(), r.url, _form(b))
+            _, post_url, form = _form_cache["f"]
         data = dict(form)
         data.update({"__EVENTTARGET": P + "ddlMinistry", "__EVENTARGUMENT": "",
                      P + "ddlMinistry": ministry_id, P + "ddlday": "0",
@@ -69,7 +72,10 @@ def _month_rows(ministry_id: str, ministry_name: str, y: int, m: int) -> list[tu
             raise RuntimeError("PIB listing layout changed (no .content-area)")
         rows: list[tuple[date | None, str, str]] = []
         want = " ".join(ministry_name.lower().split())
-        for h in area.find_all("h3"):
+        heads = area.find_all("h3")
+        if heads and not any(" ".join(h.get_text(" ", strip=True).lower().split()) == want for h in heads):
+            raise RuntimeError(f"PIB: no '{ministry_name}' heading on its own listing (ministry renamed?)")
+        for h in heads:
             if " ".join(h.get_text(" ", strip=True).lower().split()) != want:
                 continue
             ul = h.find_next_sibling("ul")
@@ -84,7 +90,7 @@ def _month_rows(ministry_id: str, ministry_name: str, y: int, m: int) -> list[tu
                 title = " ".join((a.get("title") or a.get_text(" ", strip=True)).split())
                 prid = re.search(r"PRID=(\d+)", a["href"], re.I).group(1)
                 rows.append((d, title, f"{BASE}PressReleaseDetail.aspx?PRID={prid}"))
-        _cache[key] = rows
+        _cache[key] = (time.monotonic(), rows)
         return rows
 
 
@@ -106,9 +112,16 @@ class _PibMinistry(Source):
     exclude_rx: re.Pattern | None = None
 
     def fetch(self, since: date):
-        items, seen = [], set()
+        items, seen, read, last = [], set(), 0, None
         for y, m in _months(since):
-            for d, title, url in _month_rows(self.ministry_id, self.ministry_name, y, m):
+            try:
+                rows = _month_rows(self.ministry_id, self.ministry_name, y, m)
+            except Exception as e:  # noqa: BLE001 - keep the months that could be read
+                self.problem(f"{m:02d}/{y}", e)
+                last = e
+                continue
+            read += 1
+            for d, title, url in rows:
                 if url in seen or (d and d < since):
                     continue
                 if self.title_rx and not self.title_rx.search(title):
@@ -117,6 +130,8 @@ class _PibMinistry(Source):
                     continue
                 seen.add(url)
                 items.append(self.item(title=title, date=d, url=url, doc_type=self.doc_type))
+        if not read:
+            raise last
         return items
 
 

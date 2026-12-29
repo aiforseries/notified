@@ -25,6 +25,31 @@ NOISE_TAGS = ("Internal / Admin", "Enforcement news", "Students / Exams", "Event
 FLAG_TAGS = ("Deadline / Extension", "Posted late", "Key change")
 # Regulators whose posts span many subjects: their home topic applies only when nothing more specific matches.
 WEAK_DEFAULT = {"ICAI", "ICSI"}
+# A noise tag hides the entry, so it must never rest on one stray word in a formal document ("Competition Commission
+# ... Regulations", "Export Promotion Mission", "TDS on procurement"). This is code rather than tag_rules.json so that
+# it also holds for users who have edited their copy of the rules.
+FORMAL_TYPES = {"Regulation", "Gazette Notification", "Notification", "Circular", "General Circular", "Master Circular",
+                "Master Direction", "Directions", "FEMA Notification", "Instruction", "Public Notice", "Trade Notice",
+                "Guideline", "Guidelines", "Guidance Note", "Order", "Discussion Paper", "Consultation Paper",
+                "Exposure Draft", "Advisory", "FAQ", "Inspection Report", "AQR Report", "FRQR Report"}
+# These bodies also publish their exams, courses and staff matters as notifications and circulars.
+_LABOUR = {"MoLE", "EPFO", "ESIC"}
+_HOUSEKEEPING = {"ICAI", "ICSI"} | _LABOUR
+# What does make a formal document a staff matter.
+_STAFF_RX = re.compile(
+    r"seniority list|departmental promotion committee|on deputation basis|recruitment (?:rules|regulations|to|for|of)\b"
+    r"|transfers? (?:and|&) postings?|filling[- ]up of (?:(?:the|an?|one|various|vacant|\d+) )*(?:vacanc|posts?\b)(?!.*\b(?:independent|auditor))"
+    r"|expression of interest for (?:the )?(?:empanel|engag|hiring|appoint|select|conduct|provid)", re.I)
+# What makes a labour body's document a professional matter although it also names a staff word.
+_LABOUR_LAW_RX = re.compile(
+    r"minimum wages?|variable dearness allowance|\bcode on\b|labour codes?|wage ceiling|contribution|\bgratuity\b"
+    r"|(?:rules|regulations|scheme|act|code),? (?:19|20)\d\d", re.I)
+# Written for the pages of the housekeeping bodies; elsewhere they are ordinary words ("User manual for Form 10B").
+_COMMITTEE_PAGE_RX = re.compile(r"\b(?:user manuals?|register on|archives|newsletters?)\b|https?://\S+", re.I)
+_DEVANAGARI = re.compile(r"[\u0900-\u097F]+")
+_RAJBHASHA = "राजभाषा"             # Rajbhasha: official-language notices, housekeeping from anyone
+_HINDI_NOTICES = {"ESIC", "EPFO"}  # whose Hindi-only posts are mostly that; elsewhere Hindi may be the only version
+_LATIN_WORD = re.compile(r"[A-Za-z]{3,}")
 RULES_FILE = "tag_rules.json"
 _SHIPPED_NOTE = ".tag_rules.shipped"  # hash of the rules version we last copied in
 
@@ -44,8 +69,13 @@ class Tagger:
                 continue
 
     def tags_for(self, title: str, ref_no: str, doc_type: str, regulator: str) -> list[str]:
-        text = f"{title} {ref_no} {doc_type}"
-        tags = [t for t, rx in self.rules if rx.search(text)]
+        if len(_LATIN_WORD.findall(title)) >= 3 or regulator not in _HINDI_NOTICES:
+            # bilingual titles are judged by their English; a Hindi title alone is no reason to hide a document
+            title = _DEVANAGARI.sub(lambda m: m.group(0) if m.group(0) == _RAJBHASHA else " ", title)
+        text = f"{title} {_DEVANAGARI.sub(' ', ref_no)} {doc_type}"
+        admin = text if regulator in _HOUSEKEEPING else _COMMITTEE_PAGE_RX.sub(" ", text)
+        tags = [t for t, rx in self.rules if rx.search(admin if t == "Internal / Admin" else text)
+                and not self._shielded(t, title, doc_type, regulator)]
         if "Customs & Foreign Trade" in tags and regulator in ("CBDT", "GSTN"):
             tags.remove("Customs & Foreign Trade")
         d = REGULATOR_DEFAULT.get(regulator)
@@ -63,6 +93,19 @@ class Tagger:
                 return [noise] + (["Deadline / Extension"] if noise == "Students / Exams" and
                                   "Deadline / Extension" in tags else [])
         return tags
+
+    @staticmethod
+    def _shielded(tag: str, title: str, doc_type: str, regulator: str) -> bool:
+        """True if this noise tag must not apply to this document, whatever stray word in the title matched."""
+        if tag not in NOISE_TAGS:
+            return False
+        if regulator in _HOUSEKEEPING:
+            return (tag == "Internal / Admin" and regulator in _LABOUR and doc_type in FORMAL_TYPES | {"What's New"}
+                    and bool(_LABOUR_LAW_RX.search(title)) and not _STAFF_RX.search(title))
+        if tag == "Internal / Admin":  # CCI releases name hospitals, sports teams and rigged tenders as parties
+            return (doc_type in FORMAL_TYPES or (regulator == "CCI" and doc_type == "Press Release")
+                    ) and not _STAFF_RX.search(title)
+        return doc_type in FORMAL_TYPES
 
     def tag(self, item: Item) -> list[str]:
         return self.tags_for(item.title, item.ref_no, item.doc_type, item.regulator)
@@ -102,10 +145,11 @@ def ensure_rules(output_dir: Path) -> Path:
     return user
 
 
-# Hashes of rules files shipped before ensure_rules() existed, so those untouched copies can be upgraded too.
+# Hashes of shipped rules files, so that untouched copies without the note can be upgraded too.
 _OLD_SHIPPED = {
     "40c54fb324114672080822cb41c2e3c4d9cc127af755b660ed97775180d85b4d",
     "538d1202d1b9ed1717ee6bd52a38265830a190ceef688850bb6b112b8213dd4a",
+    "88ad1cd33fd863d029407710c5facea3f473f5e0cf63dba31d3740df2b914729",  # v0.5.2
 }
 
 

@@ -55,6 +55,8 @@ class IcsiLatestUpdates(Source):
     def fetch(self, since: date):
         data = _api("/api/home/latest-updates/")
         rows = ((data.get("announcements") or {}).get("items")) or []
+        if not rows:
+            raise RuntimeError("ICSI latest-updates API returned no entries")
         items = []
         for x in rows:
             title = _clean(x.get("text"))
@@ -129,7 +131,7 @@ class IcsiPressReleases(Source):
     def fetch(self, since: date):
         data = _api("/api/media-centre/press-releases/")
         rows = data.get("releases")
-        if rows is None:
+        if not rows:
             raise RuntimeError("ICSI press-release API returned an unexpected payload")
         items = []
         for x in rows:

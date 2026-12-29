@@ -47,7 +47,13 @@ class _SebiListing(Source):
         items, seen = [], set()
         total = None
         for page in range(MAX_PAGES):
-            html = self._page(since, page)
+            try:
+                html = self._page(since, page)
+            except Exception as e:  # noqa: BLE001
+                if page == 0:
+                    raise
+                self.problem(f"page {page + 1}", e)
+                break
             if total is None:
                 m = re.search(r"of\s+(\d+)\s+records", html)
                 total = int(m.group(1)) if m else None
@@ -76,6 +82,8 @@ class _SebiListing(Source):
                                        pdf_url=url if url.lower().endswith(".pdf") else ""))
             if not new or (total is not None and len(seen) >= total):
                 break
+        else:
+            self.problem(f"more than {MAX_PAGES} pages; the oldest were not read")
         return items
 
     def resolve_pdf(self, item):

@@ -13,21 +13,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Tests
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tools/run_tests.py
       - name: Build
         shell: pwsh
         run: ./build.ps1
-      - name: Unit tests
-        shell: pwsh
-        run: python tests/test_dedupe.py
       - name: Smoke test (list sources)
         shell: pwsh
         run: ./dist/Notified.exe --list
+      - name: SHA-256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash dist/Notified.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  Notified.exe" | Set-Content -Encoding ascii dist/Notified.exe.sha256
+          "SHA-256 of ``Notified.exe``: ``$hash``" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         with:
           name: Notified
-          path: dist/Notified.exe
+          path: |
+            dist/Notified.exe
+            dist/Notified.exe.sha256
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/Notified.exe
+          files: |
+            dist/Notified.exe
+            dist/Notified.exe.sha256

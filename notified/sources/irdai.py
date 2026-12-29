@@ -62,11 +62,15 @@ class _IrdaiListing(Source):
     def fetch(self, since: date):
         items, seen = [], set()
         for cur in range(1, MAX_PAGES + 1):
-            b = self._page(cur)
-            tbody = b.find("tbody", class_="table-data")
-            if tbody is None:
-                if cur == 1:
+            try:
+                b = self._page(cur)
+                tbody = b.find("tbody", class_="table-data")
+                if tbody is None:   # even a page past the end has the table
                     raise RuntimeError(f"IRDAI {self.path}: listing table not found (page layout changed?)")
+            except Exception as e:  # noqa: BLE001
+                if cur == 1:
+                    raise
+                self.problem(f"page {cur}", e)
                 break
             heads = [_clean(th.get_text(" ")).lower() for th in tbody.find_parent("table").find_all("th")]
 
@@ -96,7 +100,7 @@ class _IrdaiListing(Source):
                     oldest = d if oldest is None else min(oldest, d)
                 if d and d < since:
                     continue
-                ref = col(i_ref)
+                ref = _english(col(i_ref))
                 sub = _english(col(i_sub))
                 if ref and (ref.lower() == title.lower() or not re.search(r"\d", ref)):
                     ref = ""  # column often just repeats the title or the doc type
@@ -109,6 +113,8 @@ class _IrdaiListing(Source):
                                        pdf_url=http.absolute(IRDAI + "/", pdf) if pdf else ""))
             if not new or (oldest and oldest < since):
                 break
+        else:
+            self.problem(f"more than {MAX_PAGES} pages; the oldest were not read")
         return items
 
     def resolve_pdf(self, item):

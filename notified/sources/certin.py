@@ -22,6 +22,10 @@ def _clean(s: str) -> str:
     return " ".join((s or "").replace("\xa0", " ").split())
 
 
+class _NoListYet(RuntimeError):
+    """CERT-In's answer for a year it has no list for."""
+
+
 class CertInAdvisories(Source):
     id = "certin_advisories"
     regulator = "CERT-In"
@@ -31,6 +35,8 @@ class CertInAdvisories(Source):
 
     def _year(self, year: int) -> list:
         r = http.get(f"{BASE}/s2cMainServlet?pageid=PUBADVLIST02&year={year}", timeout=TIMEOUT, retries=0)
+        if r.status_code == 500:
+            raise _NoListYet(f"HTTP 500 for {year}")
         r.raise_for_status()
         b = BeautifulSoup(http.text(r), "lxml")
         out = []
@@ -45,12 +51,24 @@ class CertInAdvisories(Source):
         return out
 
     def fetch(self, since: date):
-        rows = []
-        for year in range(date.today().year, since.year - 1, -1):
-            got = self._year(year)
-            if not got and year == date.today().year:
-                raise RuntimeError("no advisories found on CERT-In's list (layout changed?)")
+        today, rows, read, last = date.today(), [], 0, None
+        # A year without advisories yet answers HTTP 500. In January that is expected for a while, as long as last
+        # year's list still reads; every other failure leaves a gap and is reported.
+        january = today.month == 1
+        for year in range(today.year, min(since.year, today.year - january) - 1, -1):
+            try:
+                got = self._year(year)
+                if not got:
+                    raise RuntimeError("no advisories found on the list (layout changed?)")
+            except Exception as e:  # noqa: BLE001
+                last = e
+                if not (isinstance(e, _NoListYet) and january and today.day <= 15 and year == today.year):
+                    self.problem(f"{year} advisories", e)
+                continue
+            read += 1
             rows += got
+        if not read:
+            raise last
         return [self.item(title=t, date=d, url=u, doc_type="Advisory", ref_no=code)
                 for code, d, t, u in rows if not d or d >= since]
 

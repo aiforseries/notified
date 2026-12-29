@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Notified</title>
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="panels.css">
 </head>
 <body>
 <div class="app">
@@ -21,6 +22,7 @@
 
     <nav class="nav" aria-label="Main">
       <button class="nav-item is-active" data-view="register"><span>Register</span><span class="nav-count" id="navRegister"></span></button>
+      <button class="nav-item" data-view="deadlines"><span>Deadlines</span><span class="nav-count is-bad" id="navDeadlines"></span></button>
       <button class="nav-item" data-view="sources"><span>Sources</span><span class="nav-count" id="navSources"></span></button>
       <button class="nav-item" data-view="digest"><span>Digest</span></button>
       <button class="nav-item" data-view="settings"><span>Settings</span></button>
@@ -75,21 +77,54 @@
       <div class="filters">
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-          <input id="q" type="search" placeholder="Search titles, reference numbers and PDF text" autocomplete="off">
+          <input id="q" type="search" aria-label="Search the register" placeholder="Search titles, reference numbers and PDF text" autocomplete="off">
         </div>
         <select id="fReg" aria-label="Regulator"><option value="">All regulators</option></select>
         <select id="fTopic" aria-label="Topic"><option value="">All topics</option></select>
-        <div class="seg" role="radiogroup" aria-label="Which entries">
+        <select id="fOwner" aria-label="Owner" hidden></select>
+        <div class="seg" role="radiogroup" aria-label="Which entries" id="scopeSeg">
           <button role="radio" data-scope="run" aria-checked="true">Latest fetch</button>
           <button role="radio" data-scope="all" aria-checked="false">Everything</button>
         </div>
       </div>
+      <div class="tabs" id="tabs" role="radiogroup" aria-label="Status"></div>
 
       <div class="list-wrap">
-        <div class="list" id="list" tabindex="0" aria-label="Entries"></div>
+        <div class="list" id="list" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="Entries"></div>
         <div class="empty" id="empty" hidden></div>
       </div>
-      <p class="foot-note" id="noiseNote" hidden></p>
+
+      <div class="bulk" id="bulk" role="group" aria-label="Selected entries" hidden>
+        <div class="bulk-row">
+          <b id="bulkCount" role="status"></b>
+          <button class="linkish" id="bulkAll"></button>
+          <button class="linkish" id="bulkClear">Clear</button>
+          <button class="btn btn-quiet btn-small bulk-end" id="bulkCopy">Copy summary</button>
+        </div>
+        <div class="bulk-row">
+          <div class="stamps" id="bulkStamps" role="group" aria-label="Mark as"></div>
+          <form class="bulk-form" id="bulkForm">
+            <input id="bulkOwner" list="ownerList" aria-label="Owner" placeholder="Owner" autocomplete="off">
+            <label class="bulk-due"><span>Due</span><input type="date" id="bulkDue"></label>
+            <button class="btn btn-quiet btn-small" id="bulkSet">Set</button>
+          </form>
+        </div>
+      </div>
+      <div class="foot-note"><span id="noiseNote"></span><button class="linkish" id="keysBtn">Keyboard shortcuts</button></div>
+    </section>
+
+    <!-- Deadlines -->
+    <section class="view" id="view-deadlines" aria-label="Deadlines">
+      <header class="head">
+        <div>
+          <h1>Deadlines</h1>
+          <p class="head-sub" id="dlSub"></p>
+        </div>
+      </header>
+      <div class="list-wrap is-ruled">
+        <div class="list" id="dlList" tabindex="0" role="list" aria-label="Deadlines"></div>
+        <div class="empty" id="dlEmpty" hidden><h3>No deadlines yet</h3><p>Open an entry in the register and give it a due date. Dates found in titles are suggested here.</p></div>
+      </div>
     </section>
 
     <!-- Sources -->
@@ -100,14 +135,21 @@
           <p class="head-sub" id="srcSub"></p>
         </div>
         <div class="head-tools">
-          <div class="search search-small">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-            <input id="srcQ" type="search" placeholder="Find a source" autocomplete="off">
-          </div>
           <button class="btn btn-quiet" id="srcAll">All on</button>
           <button class="btn btn-quiet" id="srcNone">All off</button>
         </div>
       </header>
+      <div class="src-filters">
+        <div class="search">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+          <input id="srcQ" type="search" placeholder="Find a source" aria-label="Find a source" autocomplete="off">
+        </div>
+        <div class="seg" role="radiogroup" aria-label="Which sources" id="srcSeg">
+          <button role="radio" data-show="all" aria-checked="true">All</button>
+          <button role="radio" data-show="failing" aria-checked="false" id="srcFailing">Needs attention</button>
+        </div>
+      </div>
+      <div class="src-cols" id="srcCols" aria-hidden="true"><span></span><span></span><span>Last read</span><span>Latest entry</span><span></span><span>On</span></div>
       <div class="sources" id="sources"></div>
     </section>
 
@@ -119,91 +161,147 @@
           <p class="head-sub">A short PDF of the period's updates, grouped by topic, to send to a partner or client.</p>
         </div>
       </header>
-      <form class="form" id="digestForm">
-        <div class="row2">
-          <label class="field"><span>From</span><input type="date" id="dFrom" required></label>
-          <label class="field"><span>To</span><input type="date" id="dTo" required></label>
-        </div>
-        <label class="field"><span>Title</span><input id="dTitle" value="Regulatory Update"></label>
-        <label class="field"><span>Subtitle <em>optional</em></span><input id="dSub" placeholder="e.g. Prepared for the audit team"></label>
-        <fieldset class="field">
-          <legend>Regulators</legend>
-          <div class="chips" id="dRegs"></div>
-          <p class="hint">Leave all unselected to include every regulator. Student, exam and internal admin notices are always left out.</p>
-        </fieldset>
-        <div class="form-actions">
-          <button class="btn" type="submit" id="dGo">Create digest PDF</button>
-          <span class="form-status" id="dStatus" role="status"></span>
-        </div>
-      </form>
+      <div class="digest">
+        <form class="digest-form" id="digestForm">
+          <div class="field">
+            <span id="dPresetLabel">Period</span>
+            <div class="seg" role="radiogroup" aria-labelledby="dPresetLabel" id="dPreset">
+              <button type="button" role="radio" data-p="week" aria-checked="false">Last 7 days</button>
+              <button type="button" role="radio" data-p="month" aria-checked="false">This month</button>
+              <button type="button" role="radio" data-p="lastMonth" aria-checked="false">Last month</button>
+              <button type="button" role="radio" data-p="fy" aria-checked="false">This FY</button>
+            </div>
+          </div>
+          <div class="row2">
+            <label class="field"><span>From</span><input type="date" id="dFrom" required></label>
+            <label class="field"><span>To</span><input type="date" id="dTo" required></label>
+          </div>
+          <div class="field">
+            <span id="dOnlyLabel">Include</span>
+            <div class="seg" role="radiogroup" aria-labelledby="dOnlyLabel" id="dOnly">
+              <button type="button" role="radio" data-only="all" aria-checked="true">Everything</button>
+              <button type="button" role="radio" data-only="key" aria-checked="false">Key changes and deadlines</button>
+              <button type="button" role="radio" data-only="action" aria-checked="false">Marked Action</button>
+            </div>
+          </div>
+          <fieldset class="field">
+            <legend>Regulators</legend>
+            <div class="chips" id="dRegs"></div>
+            <p class="hint">Leave all unselected to include every regulator. Entries marked Not relevant, and student, exam and internal admin notices, are always left out.</p>
+          </fieldset>
+          <label class="digest-notes" for="dWithNotes">
+            <span><b>Include team notes</b><small>Prints owners and notes in the PDF. Leave off when it goes to a client.</small></span>
+            <input type="checkbox" class="switch" id="dWithNotes">
+          </label>
+          <label class="field"><span>Title</span><input id="dTitle" value="Regulatory Update"></label>
+          <label class="field"><span>Subtitle <em>optional</em></span><input id="dSub" placeholder="e.g. Prepared for the audit team"></label>
+          <div class="form-actions">
+            <button class="btn" type="submit" id="dGo" disabled>Create digest PDF</button>
+            <span class="form-status" id="dStatus" role="status"></span>
+          </div>
+        </form>
+        <aside class="digest-preview" id="dPreview" aria-label="What the digest will contain" aria-live="polite"></aside>
+      </div>
     </section>
 
     <!-- Settings -->
     <section class="view" id="view-settings" aria-label="Settings">
       <header class="head"><div><h1>Settings</h1></div></header>
-      <div class="form">
-        <div class="setting">
-          <div class="setting-text"><h3>Output folder</h3><p id="outDir" class="path"></p></div>
-          <div class="setting-ctl"><button class="btn btn-quiet" id="outChange">Change</button><button class="btn btn-quiet" id="outOpen">Open</button></div>
-        </div>
-        <div class="setting">
-          <div class="setting-text"><h3>Appearance</h3></div>
-          <div class="setting-ctl">
-            <div class="seg" role="radiogroup" aria-label="Theme" id="themeSeg">
-              <button role="radio" data-theme="light">Light</button>
-              <button role="radio" data-theme="dark">Dark</button>
-              <button role="radio" data-theme="system">System</button>
+      <div class="form settings">
+        <section class="set-group" aria-labelledby="sgWatch">
+          <h2 id="sgWatch">Watchlist</h2>
+          <div class="watch">
+            <p>Client names, sections, forms or standards you follow, such as CARO, related party or GSTR-9C. Entries that mention one in the title, reference or saved PDF are marked, and lead your notifications.</p>
+            <div class="watch-head" id="watchHead" hidden>
+              <span class="hint" id="watchCount" role="status"></span>
+              <div class="search search-small">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+                <input id="watchFind" type="search" placeholder="Find a term" aria-label="Find a term on the watchlist" autocomplete="off">
+              </div>
+            </div>
+            <ul class="terms" id="watchChips" aria-label="Watched terms" hidden></ul>
+            <form class="watch-add" id="watchForm">
+              <input id="watchInput" aria-label="Add a term to the watchlist" placeholder="Type, or paste a list of client names" autocomplete="off">
+              <button class="btn btn-quiet" type="submit">Add</button>
+            </form>
+            <p class="watch-status" id="watchStatus" role="status"></p>
+          </div>
+        </section>
+
+        <section class="set-group" aria-labelledby="sgChecks">
+          <h2 id="sgChecks">Checking for updates</h2>
+          <div class="setting">
+            <div class="setting-text"><h3>Last fetch</h3><p id="lastRun"></p></div>
+          </div>
+          <div class="setting">
+            <div class="setting-text"><h3>Automatic checks</h3><p id="schedText"></p></div>
+            <div class="setting-ctl wrap">
+              <div class="inline">
+                <select id="autoDay" aria-label="Day"></select>
+                <select id="autoTime" aria-label="Time"></select>
+              </div>
+              <div class="seg" role="radiogroup" aria-label="Automatic checks" id="autoSeg">
+                <button role="radio" data-auto="off">Off</button>
+                <button role="radio" data-auto="daily">Daily</button>
+                <button role="radio" data-auto="weekly">Weekly</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="setting">
-          <div class="setting-text"><h3>Automatic checks</h3><p id="schedText"></p></div>
-          <div class="setting-ctl col">
-            <div class="seg" role="radiogroup" aria-label="Automatic checks" id="autoSeg">
-              <button role="radio" data-auto="off">Off</button>
-              <button role="radio" data-auto="daily">Daily</button>
-              <button role="radio" data-auto="weekly">Weekly</button>
-            </div>
-            <div class="inline">
-              <select id="autoDay" aria-label="Day"></select>
-              <select id="autoTime" aria-label="Time"></select>
+          <label class="setting switch-row">
+            <div class="setting-text"><h3>Notifications</h3><p>Show a Windows notification when a scheduled check finds new entries.</p></div>
+            <input type="checkbox" class="switch" data-setting="notify">
+          </label>
+          <label class="setting switch-row">
+            <div class="setting-text"><h3>Keep running in the tray</h3><p>Closing the window leaves Notified in the system tray so scheduled checks still run.</p></div>
+            <input type="checkbox" class="switch" data-setting="trayOnClose">
+          </label>
+          <label class="setting switch-row">
+            <div class="setting-text"><h3>Start with Windows</h3><p>Opens quietly in the tray when you sign in.</p></div>
+            <input type="checkbox" class="switch" data-setting="startWithWindows">
+          </label>
+        </section>
+
+        <section class="set-group" aria-labelledby="sgApp">
+          <h2 id="sgApp">Application</h2>
+          <div class="setting">
+            <div class="setting-text"><h3>Output folder</h3><p id="outDir" class="path"></p></div>
+            <div class="setting-ctl"><button class="btn btn-quiet" id="outChange">Change</button><button class="btn btn-quiet" id="outOpen">Open</button></div>
+          </div>
+          <div class="setting">
+            <div class="setting-text"><h3>Appearance</h3></div>
+            <div class="setting-ctl">
+              <div class="seg" role="radiogroup" aria-label="Theme" id="themeSeg">
+                <button role="radio" data-theme="light">Light</button>
+                <button role="radio" data-theme="dark">Dark</button>
+                <button role="radio" data-theme="system">System</button>
+              </div>
             </div>
           </div>
-        </div>
-        <label class="setting switch-row">
-          <div class="setting-text"><h3>Keep running in the tray</h3><p>Closing the window leaves Notified in the system tray so scheduled checks still run.</p></div>
-          <input type="checkbox" class="switch" data-setting="trayOnClose">
-        </label>
-        <label class="setting switch-row">
-          <div class="setting-text"><h3>Start with Windows</h3><p>Opens quietly in the tray when you sign in.</p></div>
-          <input type="checkbox" class="switch" data-setting="startWithWindows">
-        </label>
-        <label class="setting switch-row">
-          <div class="setting-text"><h3>Notifications</h3><p>Show a Windows notification when a scheduled check finds new entries.</p></div>
-          <input type="checkbox" class="switch" data-setting="notify">
-        </label>
-        <label class="setting switch-row">
-          <div class="setting-text"><h3>Check for new versions</h3><p>Looks at Notified's GitHub releases at start-up. Nothing about you is sent.</p></div>
-          <input type="checkbox" class="switch" data-setting="checkUpdates">
-        </label>
+          <label class="setting switch-row">
+            <div class="setting-text"><h3>Check for new versions</h3><p>Looks at Notified's GitHub releases at start-up. Nothing about you is sent.</p></div>
+            <input type="checkbox" class="switch" data-setting="checkUpdates">
+          </label>
+        </section>
         <p class="about" id="about"></p>
       </div>
     </section>
   </main>
 
-  <!-- ===== detail drawer ===== -->
-  <aside class="drawer" id="drawer" aria-label="Entry details" aria-hidden="true">
+  <!-- ===== reading pane ===== -->
+  <aside class="drawer" id="drawer" aria-label="Entry details" inert>
+    <div class="drawer-bar">
+      <button class="icon-btn" id="dPrev" aria-label="Previous entry" title="Previous (K)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12.5 5-5 5 5"/></svg></button>
+      <button class="icon-btn" id="dNext" aria-label="Next entry" title="Next (J)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
+      <button class="icon-btn" id="drawerClose" aria-label="Close details" title="Close (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+    </div>
     <div class="drawer-inner">
-      <button class="drawer-close" id="drawerClose" aria-label="Close details">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
-      </button>
       <div class="d-meta" id="dMeta"></div>
       <h2 class="d-title" id="dTitleTxt"></h2>
-      <p class="d-ref" id="dRef"></p>
+      <p class="d-ref" id="dRefLine"><span id="dRef"></span><button class="linkish" id="dCopy" aria-label="Copy reference">Copy</button></p>
       <div class="d-actions">
-        <button class="btn" id="dOpen">Open on regulator site</button>
+        <button class="btn" id="dOpen" title="Open on the regulator's site (O)">Open on site</button>
         <button class="btn btn-quiet" id="dPdf">Open PDF</button>
-        <button class="btn btn-quiet" id="dCopy">Copy reference</button>
+        <button class="btn btn-quiet" id="dShare" title="Copy text for an email or WhatsApp (C)">Copy summary</button>
       </div>
       <div class="d-snip" id="dSnip" hidden></div>
 
@@ -211,7 +309,11 @@
         <div class="d-label" id="stLabel">Mark as</div>
         <div class="stamps" role="radiogroup" aria-labelledby="stLabel" id="stamps"></div>
       </div>
-      <label class="d-block field"><span>Owner</span><input id="dOwner" placeholder="Who is looking at this?"></label>
+      <div class="d-block d-pair">
+        <label class="field"><span>Owner</span><input id="dOwner" list="ownerList" placeholder="Who has this?" autocomplete="off"></label>
+        <label class="field"><span>Due date</span><input id="dDue" type="date"></label>
+        <p class="d-hint" id="dDueHint"></p>
+      </div>
       <label class="d-block field"><span>Notes</span><textarea id="dNotes" rows="4" placeholder="Impact, clients affected, next step…"></textarea></label>
       <p class="saved" id="dSaved" role="status"></p>
 
@@ -228,7 +330,44 @@
   </aside>
 </div>
 
+<datalist id="ownerList"></datalist>
+
+<dialog class="keys" id="keys" aria-labelledby="keysHead">
+  <form method="dialog">
+    <header><h2 id="keysHead">Keyboard shortcuts</h2><button class="icon-btn" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
+    <div class="keys-cols">
+      <dl>
+        <dt>Mark and move on</dt>
+        <dd><span>To review</span><kbd>1</kbd></dd>
+        <dd><span>Action</span><kbd>2</kbd></dd>
+        <dd><span>Noted</span><kbd>3</kbd></dd>
+        <dd><span>Not relevant</span><kbd>4</kbd></dd>
+        <dd><span>Undo</span><kbd>U</kbd></dd>
+        <dt>Select several</dt>
+        <dd><span>Add or remove an entry</span><kbd>X</kbd></dd>
+        <dd><span>Select a range</span><span><kbd>Shift</kbd> click</span></dd>
+      </dl>
+      <dl>
+        <dt>Move around</dt>
+        <dd><span>Next entry</span><span><kbd>J</kbd> <kbd>↓</kbd></span></dd>
+        <dd><span>Previous entry</span><span><kbd>K</kbd> <kbd>↑</kbd></span></dd>
+        <dd><span>Open details</span><kbd>Enter</kbd></dd>
+        <dd><span>Leave a field, close, clear</span><kbd>Esc</kbd></dd>
+        <dd><span>Search</span><kbd>/</kbd></dd>
+        <dt>Work on an entry</dt>
+        <dd><span>Open on the regulator's site</span><kbd>O</kbd></dd>
+        <dd><span>Set the due date</span><kbd>D</kbd></dd>
+        <dd><span>Owner</span><kbd>W</kbd></dd>
+        <dd><span>Notes</span><kbd>N</kbd></dd>
+        <dd><span>Copy summary</span><kbd>C</kbd></dd>
+        <dd><span>This list</span><kbd>?</kbd></dd>
+      </dl>
+    </div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
+<script src="panels.js"></script>
 </body>
 </html>

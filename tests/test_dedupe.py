@@ -225,6 +225,20 @@ def test_inputs_untouched_and_order_kept():
     assert "also" not in a and "also" not in b
 
 
+def test_noise_twin_does_not_hide_the_document():
+    def pair(official, press):
+        a = row("cbdt_notifications", "CBDT", "Exemption for awards under the Income-tax Act 2025", date(2026, 8, 25),
+                ref_no="Notification No. 45/2026", tags=official)
+        b = row("pib_cbdt", "CBDT", "CBDT notifies exemption for awards vide Notification No. 45/2026 at national conference",
+                date(2026, 8, 25), tags=press)
+        out = merge_duplicates([a, b])
+        assert len(out) == 1
+        return out[0]["tags"]
+    assert pair(["Income Tax / TDS", "Key change"], ["Events & CPE"]) == ["Income Tax / TDS", "Key change"]
+    assert pair(["Internal / Admin"], ["Income Tax / TDS"]) == ["Income Tax / TDS"]
+    assert pair(["Internal / Admin"], ["Events & CPE"]) == ["Internal / Admin", "Events & CPE"]   # nothing professional in it
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:
