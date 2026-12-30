@@ -19,7 +19,7 @@ import webview  # noqa: E402
 from test_filings import bad, client, form, make_api, ok, rule  # noqa: E402
 
 import test_filings  # noqa: E402
-from notified import clientapi, clients as cl  # noqa: E402
+from notified import clientapi, clientdigest, clients as cl, compliance  # noqa: E402
 from notified.clientdigest import file_name  # noqa: E402
 from notified.models import Item  # noqa: E402
 
@@ -279,6 +279,11 @@ def text_of(path) -> str:
     return " ".join(" ".join(p.extract_text() for p in PdfReader(str(path)).pages).split())
 
 
+def raw_text(path) -> str:
+    from pypdf import PdfReader
+    return "\n".join(p.extract_text() for p in PdfReader(str(path)).pages)
+
+
 def test_digest():
     api = with_updates()
     a = ok(api.save_client({"name": "Astra Components Ltd", "type": "listed", "owner": "Asha", "notes": "Secret plan", "facts": {"gst": "yes", "tds": "yes"}, "gst_scheme": "monthly"}))["client"]["id"]
@@ -494,6 +499,62 @@ def test_what_goes_with_a_deleted_client_is_counted():
     assert got(a) == {"filed": 0, "events": 0, "dates": 1} and got(b) == {"filed": 0, "events": 0, "dates": 0}
     ok(api.set_filing(a, f"manual:{rows(api, 'client_manual', a)[0]['id']}", {"state": "filed", "filedOn": T.isoformat()}))
     assert got(a)["filed"] == 1 and got(b)["filed"] == 0
+
+
+def test_names_in_other_spellings():
+    """An update that names another client never reaches this one's digest, however either name is written."""
+    n = cl.names_client
+    for name, title in (("3M Ltd", "RBI imposes monetary penalty on 3M Ltd"), ("eMudhra Limited", "CERT-In note on eMudhra Limited breach"), ("Sharma & Co", "Order in the matter of Sharma and Co"),
+                        ("L&T Finance Limited", "Order against L and T Finance Limited"), ("L and T Finance Ltd", "Order against L & T Finance"), ("boAt Limited", "GST notice to boAt Limited"),
+                        ("Jindal Steel and Power Ltd", "Order in case of Jindal Steel & Power Ltd."), ("श्री गणेश ट्रेडर्स", "श्री गणेश ट्रेडर्स पर जुर्माना"), ("Muller Pumps Ltd", "SEBI fines Müller Pumps Ltd"), ("ONGC", "Penalty on ONGC")):
+        assert n(name, title), (name, title)
+    for name, title in (("Reliance", "SA 600 and reliance on other auditors"), ("Vision LLP", "a vision for 2047"), ("2026 Ltd", "Finance Act, 2026"), ("Capital Ltd", "Capital gains")):
+        assert not n(name, title), (name, title)
+
+
+def test_import_says_which_row_is_repeated():
+    api = make_api()
+    client(api, "Old Friend Pvt Ltd")
+    p = Path(tempfile.mkdtemp()) / "list.csv"
+    p.write_text("Name,Type\n%s,Private\nNew One Ltd,Private\nNEW ONE LIMITED,Private\nOld Friend Private Limited,Private\n" % ("Long " * 60 + "New One Ltd"), encoding="utf-8")
+    api._window = Dialogs((str(p),))
+    rows = ok(api.import_clients_pick())["rows"]
+    assert [(r["line"], r["duplicate"], r["repeats"], r["canAdd"]) for r in rows[-3:]] == [(3, False, 0, True), (4, True, 3, False), (5, True, 0, False)], rows
+
+
+def test_digest_message_and_address():
+    """The suggested message promises only what is printed, open questions are reported, and an address keeps its lines."""
+    api = with_updates(OLD)
+    since, until = (T - timedelta(days=30)).isoformat(), T.isoformat()
+    clientapi.book = compliance.book
+    try:
+        a = ok(api.save_client({"name": "Quiet Trust", "type": "other"}))["client"]["id"]
+        std = clientdigest.DEFAULT_MESSAGE
+        assert std in (Path(cl.__file__).parent / "web" / "panels.js").read_text(encoding="utf-8")
+        p = ok(api.client_digest_preview(a, since, until, std))
+        assert not p["affects"] and p["toAsk"] and "updates" not in p["message"] and ("coming up" in p["message"]) == bool(p["filings"]), p["message"]
+        assert ok(api.client_digest_preview(a, since, until, "My own words"))["message"] == "My own words"
+        assert clientdigest._message(std, True, True) == std and "coming up" not in clientdigest._message(std, True, False) and clientdigest._message(std, False, False) == ""
+        out = Path(tempfile.mkdtemp())
+        for text, want in (("12 MG Road, Pune 411001\n+91 20 5555 0000", "12 MG Road, Pune 411001\n+91 20 5555 0000"), ("12 MG Road\nPune\n020 5555", "12 MG Road, Pune, 020 5555")):
+            ok(api.save_firm({"name": "F", "address": text}))
+            api._window = Dialogs(str(out / "a.pdf"))
+            assert want in raw_text(ok(api.make_client_digest([a], since, until, ""))["files"][0])
+    finally:
+        clientapi.book = lambda: test_filings.BOOK
+
+
+def test_palette_finds_more():
+    api = test_filings.shipped_api()
+    a = client(api, "Astra Components Ltd", gst="yes", gst_scheme="monthly")
+    f = next(f for f in ok(api.client(a))["filings"] if f["ruleId"] == "gstr3b_monthly")
+    ok(api.set_filing(a, f["key"], {"state": "filed", "ack": "AA2712261234567"}))
+    hits = ok(api.palette("aa27122612"))["hits"]
+    assert [(h["kind"], h.get("key")) for h in hits] == [("filing", f["key"])]
+    events = lambda q: [h["id"] for h in ok(api.palette(q))["hits"] if h["kind"] == "event"]  # noqa: E731
+    assert "it_notice" in events("scrutiny") and "it_return_notice" in events("143(1)") and "it_return_notice" in events("intimation")
+    assert not any("resigned" in e for e in events("ESI")) and "director_resigned" in events("resign")
+    clientapi.book = lambda: test_filings.BOOK
 
 
 if __name__ == "__main__":

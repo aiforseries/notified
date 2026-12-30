@@ -25,6 +25,7 @@ from test_filings import bad, client, make_api, ok  # noqa: E402
 
 from notified import backup  # noqa: E402
 from notified.runner import TRACKER_NAME, Settings, rewrite_tracker  # noqa: E402
+from notified.sources import all_sources  # noqa: E402
 from notified.store import CLIENT_TABLES  # noqa: E402
 
 T = date.today()
@@ -326,6 +327,77 @@ def test_settings_that_cannot_be_saved_after_a_restore():
     finally:
         Settings.save = real
     assert r["kept"] and "could not be saved" in r["note"] and ok(api.client(cid))
+
+
+def test_folder_with_another_tracker():
+    """A tracker left in the new folder is not read as the user's latest edits: it is set aside, and ours goes along."""
+    api, _ = full_api()
+    new = Path(tempfile.mkdtemp())
+    (new / TRACKER_NAME).write_bytes(b"old tracker")
+    ours = (api._out() / TRACKER_NAME).read_bytes()
+    was = dump(api)
+    ok(api.use_folder(str(new), True))
+    p = Path(TRACKER_NAME)
+    assert (new / TRACKER_NAME).read_bytes() == ours and (new / f"{p.stem} (found here){p.suffix}").read_bytes() == b"old tracker" and dump(api) == was
+    # a copy that fails puts everything back
+    other = Path(tempfile.mkdtemp())
+    (other / TRACKER_NAME).write_bytes(b"old tracker")
+    real, shutil.copy2 = shutil.copy2, lambda *a, **k: (_ for _ in ()).throw(PermissionError("x"))
+    try:
+        bad(api.use_folder(str(other), True))
+    finally:
+        shutil.copy2 = real
+    assert [(f.name, f.read_bytes()) for f in other.iterdir()] == [(TRACKER_NAME, b"old tracker")] and api._out() == new
+
+
+def test_folder_that_cannot_be_used():
+    api, cid = full_api()
+    old, tmp = api._out(), Path(tempfile.mkdtemp())
+    (tmp / "a file").write_text("x")
+    (tmp / "broken").mkdir()
+    (tmp / "broken" / "history.db").write_bytes(b"not a database, " * 100)
+    for p in (tmp / "a file", tmp / "a file" / "in it", tmp / "broken"):
+        for copy in (False, True):
+            bad(api.use_folder(str(p), copy))
+            assert api._out() == old and Settings.load().output_dir == str(old) and ok(api.client(cid))
+    fresh = tmp / "fresh"
+    backup.check_folder(fresh)
+    assert list(fresh.iterdir()) == []     # looking leaves nothing
+
+
+def test_settings_that_cannot_be_saved():
+    """What the page shows after a failed save is what the app goes on using."""
+    api = make_api()
+    ids = [s.id for s in all_sources()]
+    api.save_selection(ids[:3], [])
+    was = dict(api._s.__dict__)
+    real, Settings.save = Settings.save, lambda self: (_ for _ in ()).throw(PermissionError("settings.json"))
+    try:
+        for change in (lambda: api.save_selection(ids[:1], []), lambda: api.set_setting("autoCheck", "daily"), lambda: api.set_setting("theme", "dark"), lambda: api.set_setting("watchTerms", ["steel"])):
+            try:
+                change()
+            except OSError:
+                pass
+            else:
+                raise AssertionError("no error reached the page")
+    finally:
+        Settings.save = real
+    assert api._s.__dict__ == was
+
+
+def test_changes_wait_for_the_folder():
+    """A status saved while the data is being moved goes to the new folder, not to the one being left."""
+    api, _ = full_api()
+    done = threading.Event()
+    api._data_lock.acquire()
+    try:
+        t = threading.Thread(target=lambda: (api.save_meta(GST.uid, None, "Kiran", "late"), done.set()))
+        t.start()
+        assert not done.wait(.3)
+    finally:
+        api._data_lock.release()
+    assert done.wait(10)
+    t.join()
 
 
 if __name__ == "__main__":

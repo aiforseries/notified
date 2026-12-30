@@ -8,6 +8,7 @@ import io
 import json
 import re
 import threading
+import unicodedata
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -212,6 +213,7 @@ _COLS = {
     "donations_80g": ("80g", "80g donations", "80g approval"),
     "csr": ("csr", "csr applies"),
     "foreign_investment": ("foreign investment", "fdi"),
+    "invested_abroad": ("invested abroad", "overseas investment", "odi"),
     "sme_exchange": ("sme exchange", "sme listed", "listed on sme exchange"),
     "governance_exempt": ("exempt from corporate governance", "corporate governance exempt"),
     "pf": ("pf", "epf", "provident fund", "registered for pf"),
@@ -251,6 +253,7 @@ TEMPLATE = (
     ("Deposits or loans", "Yes or No: money received and outstanding on 31 March, loans included."),
     ("CSR", "Yes or No. Only for companies."),
     ("Foreign investment", "Yes or No: foreign investment in it, or invested abroad."),
+    ("Invested abroad", "Yes or No: does it hold shares in an entity outside India?"),
     ("SME exchange", "Yes or No. Only for listed companies."),
     ("Exempt from corporate governance", "Yes or No. Only for listed companies."),
     ("Watch terms", "Words to look for in updates, separated by commas."),
@@ -345,7 +348,8 @@ def _header(table: list[list]) -> tuple[int, dict[int, str]] | None:
 
 
 def read_import(path: Path, existing: list[dict]) -> list[dict]:
-    """[{line, data, problems, duplicate, canAdd}] for each row. What can't be understood stays blank and is reported."""
+    """[{line, data, problems, duplicate, repeats, canAdd}] for each row. repeats: the line of this file that has the
+    same client, 0 when it is in the app already. What can't be understood stays blank and is reported."""
     try:
         table = _table(path)
     except PermissionError:
@@ -354,7 +358,7 @@ def read_import(path: Path, existing: list[dict]) -> list[dict]:
     if not head:
         raise Problem('No column called "Name" was found. Use the template, or name the column with the clients "Name".')
     at, cols = head
-    seen, out = {same_name(c["name"]) for c in existing}, []
+    seen, out = {same_name(c["name"]): 0 for c in existing}, []   # name -> line it is on; 0: already in the app
     for line, row in enumerate(table[at + 1:], at + 2):
         got = {k: row[i] for i, k in cols.items() if i < len(row) and _cell(row[i])}
         if not got:
@@ -405,8 +409,9 @@ def read_import(path: Path, existing: list[dict]) -> list[dict]:
                 problems.insert(0, str(e))
         key = same_name(data.get("name", ""))
         duplicate = bool(key) and key in seen
-        seen.add(key)
-        out.append({"line": line, "data": data, "problems": problems, "duplicate": duplicate, "canAdd": ok and not duplicate})
+        out.append({"line": line, "data": data, "problems": problems, "duplicate": duplicate, "repeats": seen.get(key, 0), "canAdd": ok and not duplicate})
+        if ok:   # a row that can't be added doesn't stand in the way of a later one that can
+            seen.setdefault(key, line)
     if not out:
         raise Problem("There are no clients under the headings in that file.")
     return out
@@ -480,15 +485,23 @@ _ACRONYMS = {"tcs", "tds", "gst", "pan", "tan", "itr", "nbfc", "msme", "llp", "s
 def names_client(name: str, title: str) -> bool:
     """Whether a title names this client. Used to keep one client's name out of another's papers, so a short name counts
     too: "Infosys", "TCS Ltd". One that is also an everyday word or a tax term counts only with Ltd or the like behind it."""
-    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", name, flags=re.I))).strip(" .,&-")
+    # "L&T", "L & T" and "L and T" are one name, and so are "Muller" and "Müller"
+    name, title = (squash(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", s)).replace("&", " and ")) for s in (name, title))
+    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", name, flags=re.I))).strip(" .,-")
     words = re.findall(r"\w+", core.casefold())
     if not words:
         return False
     found = watch.pattern(core).finditer(title)
     if len(words) > 1:
         return next(found, None) is not None
-    common = words[0] in _ACRONYMS or words[0] in _STOP or len(words[0]) < 3
-    return any(m[0][:1].isupper() and (not common or re.match(r"[\s.,(]*(?:p\)|(?:private|pvt|limited|ltd|llp|opc)\b)", title[m.end():], re.I)) for m in found)
+    common = words[0] in _ACRONYMS or words[0] in _STOP or len(words[0]) < 3 or words[0].isdigit()
+
+    def as_name(m: re.Match) -> bool:
+        if re.match(r"[\s.,(]*(?:p\)|(?:private|pvt|limited|ltd|llp|opc)\b)", title[m.end():], re.I):
+            return True   # whatever its case: "3M Ltd", "eMudhra Limited"
+        plain = m[0].islower() and m[0] != core and not re.search(r"\d", m[0])   # "reliance on experts" is not Reliance
+        return not common and not plain
+    return any(map(as_name, found))
 
 
 def _industry_terms(industry: str) -> list[tuple[str, list[re.Pattern]]]:

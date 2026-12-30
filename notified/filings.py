@@ -26,6 +26,11 @@ def nice(d: date) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
+def event_when(e: dict, on: date) -> str:
+    """"AGM held on 5 May 2027". Of a notice the date entered is the last day to reply, not the day it came."""
+    return f"{e.get('name', '')}, {e['date_is']} {nice(on)}" if e.get("date_is") else f"{e.get('name', '')} on {nice(on)}"
+
+
 def d_or_none(s: str | None) -> date | None:
     try:
         return date.fromisoformat(s or "")
@@ -156,7 +161,8 @@ class Engine:
                 continue
             open_q = [k for k in when if not isinstance(extra.get(k), bool)]
             base = self._base({**f, "area": f.get("area") or e.get("area") or "MCA", "regulator": f.get("regulator") or e.get("regulator") or f.get("area") or "MCA",
-                               "checked": e.get("checked", "")}, ruleId="", why=f"{e['name']} on {nice(on)}", who=e.get("who", ""), eventRowId=row.get("id"))
+                               "checked": e.get("checked", "")}, ruleId="", why=event_when(e, on), who=e.get("who", ""), eventRowId=row.get("id"),
+                              period=extra.get("ref") or "")
             got = self._dress(c, key, base, event_due(f, on), ask=[*ask, *open_q])
             got["notBefore"] = on.isoformat() if got["origDue"] > on.isoformat() and not f.get("early") else ""
             got["questions"] = [QUESTIONS[k] for k in ask if k in QUESTIONS] + [labels.get(k, k) for k in open_q]
@@ -194,6 +200,14 @@ class Engine:
             sure, ask, why = self._applied(rule, c)
             got = self._regular(c, rule, occ, sure, ask, why) if occ and sure is not False and self._covers(rule, c, occ) else None
         return got
+
+    def questions(self, cid: int) -> list[str]:
+        """What is still to be answered about a client before all its regular filings are known."""
+        c, out = self._client(cid), {}
+        for rule in self.book.rules.values():
+            if (rule["due"].get("until") or "9999") >= (self.today - timedelta(days=OVERDUE_DAYS)).isoformat():
+                out.update(dict.fromkeys(self._applied(rule, c)[1]))
+        return list(out)
 
     def window(self, lo: date, hi: date, client_ids=None, area: str | None = None, include_done: bool = True, older: bool = False) -> list[dict]:
         """Every filing due in lo..hi, as moved by the user, earliest first. older: also open ones due before lo that the
@@ -311,17 +325,22 @@ class Engine:
             raise Problem(f"That is before {c['name']} was formed, on {nice(born)}.")
         keys = {x["key"] for x in e.get("extra") or ()}
         fy = str((extra or {}).get("agm_fy") or "") if is_agm_event(event_id) else ""
+        if row and is_agm_event(event_id) and not fy and (was := event_agm_year(row)) in agm_years(d):
+            fy = was   # correcting the day doesn't change which year's AGM it was
+        ref = squash((extra or {}).get("ref"))[:80] if e.get("ref") else ""
         extra = {k: v for k, v in (extra or {}).items() if k in keys and isinstance(v, bool)}
         if fy:
             if fy not in agm_years(d):
                 raise Problem("Choose the financial year of the AGM.")
             extra["agm_fy"] = fy
+        if ref:
+            extra["ref"] = ref
         return {"client_id": cid, "event_id": event_id, "date": d.isoformat(), "extra": json.dumps(extra), "snap": json.dumps(e, ensure_ascii=False)}
 
     def event_info(self, row: dict, filings: bool = True) -> dict:
         e = self.book.events.get(row["event_id"]) or json.loads(row["snap"] or "{}")
         c = self._client(row["client_id"])
-        return {"id": row["id"], "eventId": row["event_id"], "name": e.get("name", ""), "date": row["date"], "extra": json.loads(row["extra"] or "{}"),
+        return {"id": row["id"], "eventId": row["event_id"], "name": e.get("name", ""), "date": row["date"], "dateIs": e.get("date_is", ""), "extra": json.loads(row["extra"] or "{}"),
                 "clientId": c["id"], "clientName": c["name"], "planned": row["date"] > self.today.isoformat(),
                 **({"filings": sorted(self.event_filings(c, row), key=lambda f: f["due"])} if filings else {})}
 
@@ -403,6 +422,8 @@ def extension_matches(title: str, new: date | None, filings: list[dict]) -> list
             continue
         if part[:1] in ("Q", "H") and (quarter and part[:1] == "Q" and part != quarter or month and (last := occurrence_end(period)) and (last.year, last.month) != month):
             continue
+        if month and part[:1] == "I" and re.match(rf"(?:{_MONTHS}) \d{{4}}$", f["period"]) and f["period"] != f"{_MONTHS.split('|')[month[1] - 1]} {month[0]}":
+            continue
         if occ_fy is None:
             y, m = map(int, period.split("-"))
             occ_fy = fy_year(date(y, m, 1))
@@ -420,6 +441,15 @@ def search_rank(q: str, name: str, *more: str) -> int:
     only the rest does. "agm" is the AGM before "Yearly accounts", whose form it is not."""
     q, name = squash(q).casefold(), name.casefold()
     return 0 if name.startswith(q) else 1 if re.search(rf"(?<!\w){re.escape(q)}", name) else 2 if text_match(q, name) else 3
+
+
+def word_match(q: str, *texts: str) -> bool:
+    """As text_match, but each word typed has to start a word: "ESI" is not in "resigned"."""
+    hay = " ".join(squash(t) for t in texts).casefold()
+
+    def starts(w: str, text: str) -> bool:
+        return bool(re.search(rf"(?<!\w){re.escape(w)}", text))
+    return all(starts(w, hay) or starts(w.replace("-", ""), hay.replace("-", "")) for w in q.casefold().split())
 
 
 def text_match(q: str, *texts: str) -> bool:

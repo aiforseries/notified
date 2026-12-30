@@ -755,6 +755,136 @@ def test_tasks_are_not_filings():
     clientapi.book = lambda: BOOK
 
 
+def rule_dates(rid: str, lo: str, hi: str) -> list[tuple[str, str]]:
+    return [(o.label, o.due.isoformat()) for o in occurrences(compliance.book().rules[rid]["due"], D(lo), D(hi))]
+
+
+def test_trust_return_date_depends_on_the_audit():
+    dates = lambda rid: [d for _, d in rule_dates(rid, "2026-04-01", "2027-12-31")]  # noqa: E731
+    assert dates("itr_trust_ay2627") == ["2026-11-21"] and dates("itr_trust") == ["2027-10-31"]
+    assert dates("itr_trust_noaudit_ay2627") == ["2026-07-31"] and dates("itr_trust_noaudit") == ["2027-07-31"]
+    api = shipped_api()
+    for n, (said, want, asked) in enumerate((("yes", {"itr_trust"}, False), ("no", {"itr_trust_noaudit"}, False), ("", {"itr_trust", "itr_trust_noaudit"}, True))):
+        have = on_list(api, client(api, f"Trust {n}", "trust", trust_audit=said))
+        got = {r for r in ("itr_trust", "itr_trust_noaudit") if r in have}
+        assert got == want and all(("trust_audit" in have[r]["maybe"]) == asked for r in got), (said, got)
+    clientapi.book = lambda: BOOK
+
+
+def test_new_yearly_and_monthly_dates():
+    assert rule_dates("esi_form8b", "2026-11-01", "2027-02-28") == [("December 2026", "2026-12-31"), ("January 2027", "2027-01-31"), ("February 2027", "2027-02-28")]
+    for r in ("board_meetings_small", "board_meetings_opc"):   # one in each half of the calendar year
+        assert rule_dates(r + "_h1", "2027-01-01", "2027-12-31") == [("2027", "2027-06-30")] and rule_dates(r, "2027-01-01", "2027-12-31") == [("2027", "2027-12-31")]
+    assert rule_dates("csr_unspent_ongoing", "2026-04-01", "2027-12-31") == [("FY 2025-26", "2026-04-30"), ("FY 2026-27", "2027-04-30")]
+    assert rule_dates("csr_unspent_other", "2026-04-01", "2027-12-31") == [("FY 2025-26", "2026-09-30"), ("FY 2026-27", "2027-09-30")]
+    assert [d for _, d in rule_dates("odi_apr", "2026-04-01", "2027-12-31")] == ["2026-12-31", "2027-12-31"]
+    api = shipped_api()
+    got = {k: on_list(api, client(api, f"C {k}", foreign_investment="yes", invested_abroad=k)) for k in ("yes", "no")}
+    assert not got["yes"]["odi_apr"]["maybe"] and "odi_apr" not in got["no"] and "fla" in got["no"]
+    assert "invested_abroad" in on_list(api, client(api, "C unsure", foreign_investment="yes"))["odi_apr"]["maybe"]
+    assert "odi_apr" not in on_list(api, client(api, "C none", foreign_investment="no"))
+    clientapi.book = lambda: BOOK
+
+
+def test_periods_are_named_after_what_they_cover():
+    """GST for January is paid in February, and a yearly disclosure at the first Board meeting is for the new year. Keys stay as they were."""
+    got = {o.due.isoformat(): (o.period, o.label) for o in occurrences(compliance.book().rules["pmt06_qrmp"]["due"], D("2027-01-01"), D("2027-05-31"))}
+    assert got["2027-02-25"] == ("2026-27-I7", "January 2027") and got["2027-05-25"][1] == "April 2027", got
+    got = occurrences(compliance.book().rules["director_disclosures"]["due"], D("2027-04-01"), D("2028-03-31"))
+    assert [(o.period, o.label, o.due.isoformat()) for o in got] == [("2026-27", "FY 2027-28", "2027-06-30")]
+    f = [{"key": f"pmt06_qrmp|2026-27-I{n}", "name": "GST payment", "form": "PMT-06", "period": p, "due": d, "state": "open", "kind": "rule", "clientId": 1}
+         for n, p, d in ((7, "January 2027", "2027-02-25"), (8, "February 2027", "2027-03-25"))]
+    assert [x["key"][-2:] for x in extension_matches("Extension of due date of FORM PMT-06 for January 2027", D("2027-04-30"), f)] == ["I7"]
+    assert compliance.check_rule(rule("x", {"every": "year", "date": "03-31", "label": "month_before"}))
+
+
+def test_listed_company_events():
+    ev = compliance.book().events
+    form = lambda e, f: next(x for x in ev[e]["forms"] if x["id"] == f)  # noqa: E731
+    api = shipped_api()
+    ids = lambda cid, e, **x: [f["key"].split("|")[-1] for f in ok(api.preview_event(cid, e, "2027-01-12", x))["filings"]]  # noqa: E731
+    main = client(api, "Main Board Ltd", "listed", sme_exchange="no", governance_exempt="no")
+    sme, pvt = client(api, "Emerge Ltd", "listed", sme_exchange="yes"), client(api, "Close Pvt Ltd")
+    for e, f in (("director_appointed_listed", "lodr_member_approval"), ("director_resigned_listed", "lodr_vacancy")):
+        assert f in ids(main, e) and f not in ids(sme, e)
+    assert "lodr_vacancy" in ids(main, "kmp_left_listed", officer=False) and "lodr_vacancy_officer" not in ids(main, "kmp_left_listed", officer=False)
+    left = ids(sme, "kmp_left_listed", officer=True)
+    assert "lodr_vacancy" not in left and {"lodr_vacancy_officer", "fill_vacancy"} <= set(left)
+    due_ = {f: event_due(form("kmp_left_listed", f), D("2027-01-12")).isoformat() for f in ("lodr_vacancy", "lodr_vacancy_officer", "fill_vacancy")}
+    assert due_ == {"lodr_vacancy": "2027-04-12", "lodr_vacancy_officer": "2027-04-12", "fill_vacancy": "2027-07-12"}, due_
+    for e, f in (("capital_increased", "lodr_memorandum"), ("name_changed", "lodr_memorandum"), ("auditor_appointed", "lodr_auditor")):
+        assert f in ids(main, e) and f not in ids(pvt, e) and event_due(form(e, f), D("2027-01-12")) == D("2027-01-12")
+        assert ev[e]["forms"][0]["area"] == "MCA"
+    # a buyer who lives abroad can be a proprietor
+    man = client(api, "Asha Rao", "proprietor")
+    assert [f["due"] for f in ok(api.preview_event(man, "property_bought_nonresident", "2027-01-12"))["filings"]][:1] == ["2027-02-07"]
+    clientapi.book = lambda: BOOK
+
+
+def test_notice_date_is_a_limit():
+    """The date of a notice is the last day to reply, and a reference tells two notices apart."""
+    api = shipped_api()
+    cid = client(api, gst="yes")
+    a = ok(api.add_event(cid, "gst_notice", "2027-01-12", {"ref": "  ZD27/1  " + "x" * 200}))
+    f = a["filings"][0]
+    assert f["why"] == "GST notice received, reply due 12 January 2027" and f["period"].startswith("ZD27/1 x") and len(f["period"]) <= 80, f
+    e = ok(api.client(cid))["events"][0]
+    assert e["dateIs"] == "reply due" and e["extra"]["ref"] == f["period"]
+    assert ok(api.add_event(cid, "pf_started", "2026-12-12", {"ref": "no"}))["eventRow"]["extra"] == {}   # only where one is asked for
+    bad_event = {**EVENTS[0], "date_is": 1}
+    assert any("date_is" in p for p in compliance.check_event(bad_event))
+    clientapi.book = lambda: BOOK
+
+
+def test_editing_an_agm():
+    """The date an event gave its AGM doesn't count against that event, and its year stays when the day is corrected."""
+    api = make_api()
+    y = fy_year(T) - 1
+    last, before = fy_name(y), fy_name(y - 1)
+    a, b = f"{y + 1}-04-02", f"{y + 1}-04-09"
+    cid = client(api)
+    e = ok(api.add_event(cid, "agm_held", a, {"agm_fy": before}))["eventRow"]["id"]
+    assert ok(api.client(cid))["client"]["agm"] == {before: a}
+    p = ok(api.preview_event(cid, "agm_held", b, {}, e))
+    assert p["agmYear"] == before and p["agmYears"] == [last, before] and not p["already"]
+    assert not ok(api.preview_event(cid, "agm_held", a, {}, e))["already"]
+    ok(api.edit_event(e, b, {}))
+    assert ok(api.client(cid))["client"]["agm"] == {before: b}
+    p = ok(api.preview_event(cid, "agm_held", b, {"agm_fy": last}, e))
+    assert p["agmYear"] == last and p["agmYears"] == [last, before]
+    ok(api.edit_event(e, b, {"agm_fy": last}))
+    assert ok(api.client(cid))["client"]["agm"] == {last: b}
+
+
+def test_deleting_one_of_two_agm_events():
+    api = make_api()
+    y = fy_year(T) - 1
+    fy, a, b = fy_name(y), f"{y + 1}-04-02", f"{y + 1}-04-09"
+    cid = client(api)
+    agm = lambda: ok(api.client(cid))["client"]["agm"]  # noqa: E731
+    one, two = (ok(api.add_event(cid, "agm_held", d, {}))["eventRow"]["id"] for d in (a, b))
+    assert agm() == {fy: b}
+    r = ok(api.delete_event(two))
+    assert agm() == {fy: a}      # the other record of the same AGM still stands
+    ok(api.undo(r["undo"]))
+    assert agm() == {fy: b}
+    ok(api.delete_event(one))
+    assert agm() == {fy: b}
+    ok(api.delete_event(two))
+    assert agm() == {}
+
+
+def test_open_questions_are_counted():
+    """A client nothing is known about is never shown as one with nothing due."""
+    api = shipped_api()
+    for n, t in enumerate(compliance.TYPES):
+        cid = client(api, f"Client {n}", t)
+        row = next(c for c in ok(api.clients())["clients"] if c["id"] == cid)
+        asked = {k for f in ok(api.client(cid))["filings"] if f["state"] == "open" for k in f["maybe"]}
+        assert set(row["toAsk"]) == asked and asked, t
+    clientapi.book = lambda: BOOK
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

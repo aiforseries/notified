@@ -98,15 +98,28 @@ window.Panels = (() => {
       (S.boot.pdfRegulators.length ? ` PDFs are saved for ${S.boot.pdfRegulators.join(", ")}.` : " No PDFs are being saved.");
   }
 
-  function saveSources() {
-    S.api.save_selection(allSources().filter((s) => s.on).map((s) => s.id), S.boot.pdfRegulators);
+  let lastSaved = null, saveNo = 0;  // lastSaved: the switches as they were last saved
+  const switches = () => ({ on: new Set(allSources().filter((s) => s.on).map((s) => s.id)), pdf: [...S.boot.pdfRegulators] });
+  async function saveSources() {
+    const no = ++saveNo, now = switches();
     renderSources();
     renderLastRun();
+    try { await S.api.save_selection([...now.on], now.pdf); lastSaved = now; return true; }
+    catch (e) {
+      if (no === saveNo) {  // else a later change is on its way with all of this one in it
+        allSources().forEach((s) => (s.on = lastSaved.on.has(s.id)));
+        S.boot.pdfRegulators = [...lastSaved.pdf];
+        renderSources();
+        renderLastRun();
+        N.toast(`Not saved. ${e.message}`, { bad: true });
+      }
+      return false;
+    }
   }
-  function switchAll(on) {
+  async function switchAll(on) {
     const was = new Set(allSources().filter((s) => s.on).map((s) => s.id));
     allSources().forEach((s) => (s.on = on));
-    saveSources();
+    if (!(await saveSources())) return;
     toast(`Every source is switched ${on ? "on" : "off"}.`, 8000, { label: "Undo", fn: () => {
       allSources().forEach((s) => (s.on = was.has(s.id)));
       saveSources();
@@ -120,6 +133,7 @@ window.Panels = (() => {
   }
 
   function bindSources() {
+    lastSaved = switches();
     $("#sources").addEventListener("change", (e) => {
       const t = e.target;
       if (t.dataset.src) allSources().find((s) => s.id === t.dataset.src).on = t.checked;
@@ -221,12 +235,15 @@ window.Panels = (() => {
       ${affects.length ? `<h4>Affects you</h4>${groups(affects)}` : ""}${may.length ? `<h4>May affect you</h4>${groups(may)}` : ""}
       ${affects.length || may.length ? "" : `<h4>Updates</h4><p class="none">No updates for this client in this period.</p>`}
       ${p.filings?.length ? `<h4>What is due next</h4>${ul(p.filings.map((f) => `${N.fmtDate(f.due)}: ${esc(N.withPeriod(f))}${f.estimated ? " <small>Estimated</small>" : ""}`))}` : ""}`;
-    const say = [every && `Showing ${esc(client.name)}. Each client gets a PDF of their own.`,
+    const open = every ? clients.filter((c) => c.toAsk?.length).map((c) => c.name) : p.toAsk?.length ? [client.name] : [];
+    const say = [open.length && `<b>${every ? "Due dates may be missing" : "Some due dates are left out"}</b>: questions about ${esc(some(open))} are not answered yet. <button type="button" class="linkish" id="cdAsks">Answer them first</button>`,
+      every && `Showing ${esc(client.name)}. Each client gets a PDF of their own.`,
       p.leftOut && `${plural(p.leftOut, "update")} left out because ${p.leftOut === 1 ? "it names" : "they name"} another client.`,
       p.overdueLeftOut && `${plural(p.overdueLeftOut, "overdue filing")} not printed.`,
       p.ownLeftOut && `${plural(p.ownLeftOut, "date")} you added yourself not printed.`,
       c.mayAffect && `${plural(c.mayAffect, "update")} not confirmed yet. <button type="button" class="linkish" id="cdCheck">Check ${c.mayAffect === 1 ? "it" : "them"} first</button>`].filter(Boolean);
     note.innerHTML = say.join(" "); note.hidden = !say.length;
+    if (open.length) $("#cdAsks").onclick = () => N.go("clients", every ? {} : { id: client.id });
     if (c.mayAffect) $("#cdCheck").onclick = () => N.go("clients", { id: client.id });
   }
   function bindClientDigest() {
@@ -334,6 +351,13 @@ window.Panels = (() => {
 
   const LOOKS = [["ink", "Ink", "Deep blue and coral"], ["oxblood", "Oxblood", "Bound-ledger red"], ["graphite", "Graphite", "Neutral with one blue"],
     ["aubergine", "Aubergine", "Plum and rose"], ["paper", "Paper", "Black on cream"]];
+  /** Save a setting. If that fails the control goes back to what is really saved, and says so. */
+  async function keep(key, value) {
+    const was = S.boot.settings[key];
+    try { await setSetting(key, value); }
+    catch (e) { S.boot.settings[key] = was; N.toast(`Not saved. ${e.message}`, { bad: true }); }
+    renderSettings();
+  }
   async function look(key, value) {
     const was = S.boot.settings[key], show = () => { applyTheme(S.boot.settings.theme); renderSettings(); };
     const saving = setSetting(key, value);
@@ -454,7 +478,7 @@ window.Panels = (() => {
         const { kept, note } = await N.call("restore", token);
         firmDirty = false;
         await reloadAll();
-        renderSettings(); loadHealth();
+        renderSettings(); loadHealth(); loadFirm();
         $("#restoreDlg").close();
         N.toast(`Restored.${kept ? ` What you had before is kept as ${kept}` : ""}${note ? ` ${note}` : ""}`, { ms: 15000 });
       } catch (x) { $("#restoreError").textContent = `Not restored. ${x.message}`; $("#restoreError").hidden = false; }
@@ -556,10 +580,10 @@ window.Panels = (() => {
     $$("#themeSeg button").forEach((b) => (b.onclick = () => look("theme", b.dataset.themeIs)));
     $("#looks").addEventListener("click", (e) => { const b = e.target.closest(".look"); if (b) look("palette", b.dataset.look); });
     $$("#practiceSeg button").forEach((b) => (b.onclick = () => practice(b.dataset.practice)));
-    $$("#autoSeg button").forEach((b) => (b.onclick = async () => { await setSetting("autoCheck", b.dataset.auto); renderSettings(); }));
-    $("#autoDay").onchange = (e) => setSetting("autoWeekday", Number(e.target.value));
-    $("#autoTime").onchange = (e) => setSetting("autoTime", e.target.value);
-    $$("[data-setting]").forEach((el) => (el.onchange = () => setSetting(el.dataset.setting, el.checked)));
+    $$("#autoSeg button").forEach((b) => (b.onclick = () => keep("autoCheck", b.dataset.auto)));
+    $("#autoDay").onchange = (e) => keep("autoWeekday", Number(e.target.value));
+    $("#autoTime").onchange = (e) => keep("autoTime", e.target.value);
+    $$("[data-setting]").forEach((el) => (el.onchange = () => keep(el.dataset.setting, el.checked)));
     $("#watchForm").addEventListener("submit", (e) => { e.preventDefault(); addWatch(); });
     $("#watchInput").addEventListener("paste", (e) => {  // a one-line field would run a pasted column of names together
       const text = e.clipboardData.getData("text");

@@ -1039,6 +1039,7 @@ const JUMPS = [
   ["Fetch updates", "check", () => startFetch()],
   ["Theme and colours", "settings appearance dark light", () => { showView("settings"); $("#looks [aria-checked=true]").focus(); }],
   ["Firm name and logo", "settings letterhead", () => { showView("settings"); $("#firmName").focus(); }],
+  ["Your practice", "settings practice CA CS chartered accountant company secretary areas", () => { showView("settings"); $("#practiceSeg [aria-checked=true]").focus(); }],
   ["Back up or restore", "settings copy zip backup", () => { showView("settings"); $("#backupBtn").focus(); }],
 ];
 const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened" };
@@ -1324,7 +1325,7 @@ async function init() {
                     answer is {ok: false} or the call fails, so one catch covers both.
    N.go(view, opts) "today" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
                     clients:  Clients.show({id, add, import, event})   event: open "Something happened"
-                    calendar: Calendar.show({key, clientId, date, list})  key: a filing to select
+                    calendar: Calendar.show({key, clientId, date, list, group})  key: a filing to select; group: one filing of several clients
                     digest:   {clientId}   register: {q, tab}   sources: {failing}
    N.toast(text, {undo, ms, bad})  text is plain and gets escaped. undo is a token from the API or a function.
    N.fmtDate(iso, "long" | "short" | "")  "30 December 2026", "30 Dec" (year only if it is not this one), "30 Dec 2026".

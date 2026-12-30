@@ -191,9 +191,16 @@ def copy_to(out_dir: Path, new_dir: Path):
         raise Problem("That folder already has Notified data in it. Nothing was copied.")
     new_dir.mkdir(parents=True, exist_ok=True)
     done: list[Path] = []
+    aside: list[tuple[Path, Path]] = []   # an old tracker there would be read as changes just made in Excel
     try:
         for n in IN_FOLDER:
-            if (out_dir / n).exists() and not (new_dir / n).exists():
+            there, k = new_dir / n, 1
+            if there.exists():
+                while (to := there.with_name(f"{there.stem} (found here{f' {k}' if k > 1 else ''}){there.suffix}")).exists():
+                    k += 1
+                os.replace(there, to)
+                aside.append((to, there))
+            if (out_dir / n).exists():
                 done.append(new_dir / n)
                 shutil.copy2(out_dir / n, new_dir / n)
         part = new_dir / (DB + ".part")
@@ -204,7 +211,40 @@ def copy_to(out_dir: Path, new_dir: Path):
     except BaseException:
         for p in done:
             p.unlink(missing_ok=True)
+        for to, there in aside:
+            os.replace(to, there)
         raise
+
+
+def check_folder(new_dir: Path):
+    """Problem unless the app can keep its data in this folder. Nothing is left behind in one that has none yet."""
+    fresh, made = not (new_dir / DB).exists(), not new_dir.exists()
+    fine = False
+    try:
+        new_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryFile(dir=new_dir):   # the tracker and PDFs go beside the history
+            pass
+        st = Store(new_dir / DB)
+        try:
+            st.db.execute("BEGIN IMMEDIATE")
+            st.db.rollback()
+        finally:
+            st.close()
+        fine = True
+    except (OSError, sqlite3.OperationalError) as e:
+        log.warning("folder %s: %s", new_dir, e)
+        raise Problem("Notified can't save in that folder. Choose one you can write to, such as a folder in Documents.") from None
+    except sqlite3.DatabaseError as e:
+        log.warning("folder %s: %s", new_dir, e)
+        raise Problem("The Notified data in that folder is damaged, so it can't be opened. Choose another folder.") from None
+    finally:
+        try:
+            for n in (DB, DB + "-wal", DB + "-shm") if fresh else ():
+                (new_dir / n).unlink(missing_ok=True)
+            if made and not fine:
+                new_dir.rmdir()
+        except OSError:
+            pass
 
 
 def restore(path: Path, out_dir: Path, settings: Settings) -> dict:

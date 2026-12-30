@@ -66,7 +66,9 @@ FACTS = (
     ("csr", "Does CSR apply to it?", "In the year before, net worth was Rs 500 crore or more, turnover Rs 1,000 crore or more, or net profit Rs 5 crore or more.",
      "CSR applies", "CSR does not apply"),
     ("foreign_investment", "Does it have foreign investment, or has it invested abroad?", "Shares, capital or loans between group companies, still outstanding on 31 March.",
-     "Has foreign investment", "No foreign investment"),
+     "Has foreign investment, or has invested abroad", "No foreign investment, and none made abroad"),
+    ("invested_abroad", "Has it invested in an entity outside India?", "Shares or capital in a foreign company, joint venture or subsidiary.",
+     "Has invested abroad", "Has not invested abroad"),
     ("sme_exchange", "Is it listed on an SME exchange?", "NSE Emerge or BSE SME.", "Listed on an SME exchange", "Listed on the main board"),
     ("governance_exempt", "Is it exempt from the corporate governance rules?",
      "Paid-up capital up to Rs 10 crore and net worth up to Rs 25 crore. Companies on an SME exchange are exempt too.",
@@ -76,7 +78,7 @@ FACT_KEYS = tuple(f[0] for f in FACTS)
 SCHEMES = {"monthly": "Files GST returns monthly", "qrmp": "Files GST returns quarterly (QRMP)"}
 QUESTIONS = {"type": "What kind of client is it?", "gst_scheme": "Does it file GST returns monthly or quarterly (QRMP)?",
                       **{f[0]: f[1] for f in FACTS}}
-NEEDS = {"gst_annual": "gst", "tds_salary": "tds", "tds_nonresident": "tds", "tcs": "tds", "presumptive": "advance_tax"}   # asked only after a yes to the other
+NEEDS = {"gst_annual": "gst", "tds_salary": "tds", "tds_nonresident": "tds", "tcs": "tds", "presumptive": "advance_tax", "invested_abroad": "foreign_investment"}   # asked only after a yes to the other
 _ONLY = {   # for every other kind of client the answer is no
     "small_company": ("private", "opc", "other"), "presumptive": ("proprietor", "partnership", "other"), "trust_audit": ("trust",), "donations_80g": ("trust",),
     "csr": ("private", "public", "listed"), "sme_exchange": ("listed",), "governance_exempt": ("listed",)}
@@ -244,7 +246,8 @@ def occurrence(due: dict, period: str, who: Who = Who()) -> Occ | None:
             on = _first_after(due["date"], end.replace(year=end.year + due["years_after"]))
         if who.incorporated and on < who.incorporated:
             return None
-        label = str(on.year) if due.get("calendar_year") else f"FY {period}"   # what the law counts from January
+        # what the law counts from January, or does for the year that has just begun, is named after that year
+        label = str(on.year) if due.get("calendar_year") else f"FY {fy_name(fy_year(on)) if due.get('label') == 'due_fy' else period}"
     elif kind == "instalments":
         n = int(part[1:])
         if n > len(due["dates"]):
@@ -254,6 +257,8 @@ def occurrence(due: dict, period: str, who: Who = Who()) -> Occ | None:
         if who.incorporated and on < who.incorporated:
             return None
         label = f"Instalment {n} of {len(due['dates'])}, FY {fy_name(y)}" if len(due["dates"]) > 1 else f"FY {fy_name(y)}"
+        if due.get("label") == "month_before":   # a payment for the month before the one it falls due in
+            label = f"{add_months(on.replace(day=1), -1):%B %Y}"
     else:
         first = first_fy(who.incorporated, who.type)
         if first is not None and y < first:
@@ -416,6 +421,8 @@ def check_rule(r: dict) -> list[str]:
             raise ValueError("dates")
         if kind == "agm" and due.get("days") is None and due.get("months") is None:
             raise ValueError("days or months after the AGM")
+        if due.get("label") not in (None, *{"year": ("due_fy",), "instalments": ("month_before",)}.get(kind, ())):
+            raise ValueError("label")
         for k in ("from", "until"):
             if due.get(k):
                 date.fromisoformat(due[k])
@@ -434,6 +441,7 @@ def check_event(e: dict) -> list[str]:
         out.append(f"{where}: the id must be lower-case letters, digits, - _ or .")
     out += [f"{where}: {k} is missing" for k in ("name", "ask") if not str(e.get(k) or "").strip()]
     _check_cond(where, e.get("applies") or {}, out)
+    out += [f"{where}: {k} should be text" for k in ("date_is", "keywords") if not isinstance(e.get(k, ""), str)]
     extra = {x.get("key") for x in e.get("extra") or ()}
     if any(not x.get("key") or not x.get("label") for x in e.get("extra") or ()):
         out.append(f"{where}: a question has no key or label")
