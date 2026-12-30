@@ -145,10 +145,12 @@ class ClientApi:
 
     @staticmethod
     def _show_file(path: Path):
-        try:
-            os.startfile(str(path))  # noqa: S606 - a file or folder we just wrote
-        except (OSError, AttributeError):   # no program for it: it is saved all the same
-            log.warning("could not open %s", path)
+        def show():
+            try:
+                os.startfile(str(path))  # noqa: S606 - a file or folder we just wrote
+            except (OSError, AttributeError):   # no program for it: it is saved all the same
+                log.warning("could not open %s", path)
+        threading.Thread(target=show, daemon=True).start()   # Windows can take its time, or ask which program to use
 
     # ---------- updates ----------
     def _client_updates(self, st: Store, clients: list[dict]):

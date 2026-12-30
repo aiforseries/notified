@@ -13,6 +13,7 @@ import tarfile
 import tempfile
 import threading
 import zipfile
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 
@@ -152,13 +153,34 @@ def test_bad_backups_change_nothing():
     assert not list(Path(tempfile.gettempdir()).glob("evil*")) and not Path("/tmp/evil.txt").exists() and not list(api._out().parent.glob("evil*"))
 
 
+@contextmanager
+def watched_connections():
+    """Every sqlite3 connection opened meanwhile."""
+    real, opened = sqlite3.connect, []
+    sqlite3.connect = lambda *a, **k: opened.append(real(*a, **k)) or opened[-1]
+    try:
+        yield opened
+    finally:
+        sqlite3.connect = real
+
+
+def closed(db) -> bool:
+    try:
+        db.total_changes  # noqa: B018
+    except sqlite3.ProgrammingError:
+        return True
+    return False
+
+
 def test_damaged_history_can_be_replaced():
     api, cid = full_api()
     z = save_to(api, Path(tempfile.mkdtemp()) / "b.zip")
     live = api._out() / "history.db"
     live.write_bytes(b"this is no database, whatever its name says" * 200)
     api._cat = None
-    bad(api.clients(), "damaged")
+    with watched_connections() as opened:
+        bad(api.clients(), "damaged")
+    assert opened and all(closed(db) for db in opened)   # Windows won't replace a file that is still open
     api._window = Dialogs((str(z),))
     k = ok(api.restore(ok(api.restore_pick())["token"]))
     assert len(ok(api.clients())["clients"]) == 1 and (Path(k["kept"]) / "history.db").read_bytes().startswith(b"this is no database")
@@ -179,7 +201,7 @@ def test_blocked_file_puts_everything_back():
             real(src, dst)
         backup._swap = blocked
         try:
-            bad(api.restore(api._keep(api._restores, z)), "Nothing was changed")
+            bad(api.restore(api._keep(api._restores, z)), "open in Excel" if name == TRACKER_NAME else f"{name} is in use")
         finally:
             backup._swap = real
         assert dump(api) == was and (api._out() / TRACKER_NAME).read_bytes() == tracker
