@@ -7,32 +7,20 @@ HERE = Path(__file__).resolve().parent.parent / "notified" / "assets"
 S = 1024  # draw large, downsample for smooth edges
 
 
-def lerp(a, b, t):
-    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+COVER, INK = (255, 154, 107, 255), (42, 18, 8, 255)   # the Ink theme's mark, as in web/index.html
 
 
 def make() -> Image.Image:
-    top, bottom = (20, 184, 166), (15, 76, 92)  # teal -> deep teal-navy
-    grad = Image.new("RGB", (S, S))
-    gd = ImageDraw.Draw(grad)
-    for y in range(S):
-        gd.line([(0, y), (S, y)], fill=lerp(top, bottom, y / S))
-    mask = Image.new("L", (S, S), 0)
-    ImageDraw.Draw(mask).rounded_rectangle([40, 40, S - 40, S - 40], radius=220, fill=255)
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    img.paste(grad, (0, 0), mask)
-
-    d = ImageDraw.Draw(img)
-    cx, cy = S * 0.36, S * 0.66  # radar origin, lower-left
-    white = (255, 255, 255, 255)
-    soft = (255, 255, 255, 150)
-    for r, w, col in ((560, 58, soft), (390, 64, white), (220, 70, white)):
-        d.arc([cx - r, cy - r, cx + r, cy + r], start=-90, end=0, fill=col, width=w)
-    dot = 70
-    d.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=white)
-    # "new update" ping, top-right
-    px, py, pr = S * 0.79, S * 0.21, 66
-    d.ellipse([px - pr, py - pr, px + pr, py + pr], fill=(251, 191, 36, 255))
+    d, u = ImageDraw.Draw(img), S / 34   # drawn on a grid of 34, as the page's svg is
+    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=9 * u, fill=COVER)
+    x, y, w = 10 * u, 24 * u, 2.8 * u
+    for r in (7 * u, 13.5 * u):
+        out = r + w / 2
+        d.arc([x - out, y - out, x + out, y + out], start=-90, end=0, fill=INK, width=round(w))
+        for px, py in ((x, y - r), (x + r, y)):   # rounded ends
+            d.ellipse([px - w / 2, py - w / 2, px + w / 2, py + w / 2], fill=INK)
+    d.ellipse([8.7 * u, 20.7 * u, 13.3 * u, 25.3 * u], fill=INK)
     return img
 
 

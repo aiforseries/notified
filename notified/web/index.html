@@ -1,11 +1,14 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-palette="ink">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Notified</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="panels.css">
+<link rel="stylesheet" href="today.css">
+<link rel="stylesheet" href="clients.css">
+<link rel="stylesheet" href="calendar.css">
 </head>
 <body>
 <div class="app">
@@ -13,33 +16,38 @@
   <!-- ===== sidebar ===== -->
   <aside class="side">
     <div class="brand">
-      <img src="logo.png" alt="" width="34" height="34">
+      <svg class="mark" viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="9"/><path d="M10 17a7 7 0 0 1 7 7M10 10.500a13.500 13.500 0 0 1 13.500 13.500"/><circle cx="11" cy="23" r="2.300"/></svg>
       <div>
         <div class="brand-name">Notified</div>
         <div class="brand-sub">Regulatory register</div>
       </div>
     </div>
 
+    <button class="find" id="findBtn" aria-keyshortcuts="Control+K"><span>Search or jump to</span><span>Ctrl K</span></button>
     <nav class="nav" aria-label="Main">
-      <button class="nav-item is-active" data-view="register"><span>Register</span><span class="nav-count" id="navRegister"></span></button>
-      <button class="nav-item" data-view="deadlines"><span>Deadlines</span><span class="nav-count is-bad" id="navDeadlines"></span></button>
-      <button class="nav-item" data-view="sources"><span>Sources</span><span class="nav-count" id="navSources"></span></button>
+      <button class="nav-item" data-view="today"><span>Today</span><span class="nav-count" id="navToday"></span></button>
+      <button class="nav-item" data-view="register"><span>Register</span><span class="nav-count" id="navRegister"></span></button>
+      <button class="nav-item" data-view="clients"><span>Clients</span><span class="nav-count" id="navClients"></span></button>
+      <button class="nav-item" data-view="calendar"><span>Calendar</span><span class="nav-count is-bad" id="navCalendar"></span></button>
       <button class="nav-item" data-view="digest"><span>Digest</span></button>
+      <button class="nav-item" data-view="sources"><span>Sources</span><span class="nav-count" id="navSources"></span></button>
       <button class="nav-item" data-view="settings"><span>Settings</span></button>
     </nav>
 
     <div class="fetch">
-      <div class="fetch-label" id="periodLabel">Look back</div>
-      <div class="period" role="radiogroup" aria-labelledby="periodLabel">
-        <button role="radio" data-days="7">7 days</button>
-        <button role="radio" data-days="30">30 days</button>
-        <button role="radio" data-days="90">90 days</button>
-        <button role="radio" data-days="-1">This FY</button>
+      <div id="lookBack" hidden>
+        <div class="fetch-label" id="periodLabel">Look back</div>
+        <div class="period" role="radiogroup" aria-labelledby="periodLabel">
+          <button role="radio" data-days="7">7 days</button>
+          <button role="radio" data-days="30">30 days</button>
+          <button role="radio" data-days="90">90 days</button>
+          <button role="radio" data-days="-1">This FY</button>
+        </div>
+        <label class="from">
+          <span>From</span>
+          <input type="date" id="fromDate">
+        </label>
       </div>
-      <label class="from">
-        <span>From</span>
-        <input type="date" id="fromDate">
-      </label>
       <button class="fetch-btn" id="fetchBtn">
         <span class="fetch-fill" id="fetchFill"></span>
         <span class="fetch-text" id="fetchText">Fetch updates</span>
@@ -47,6 +55,10 @@
       <div class="fetch-meta">
         <span id="fetchMeta"></span>
         <button class="linkish" id="stopBtn" hidden>Stop</button>
+      </div>
+      <div class="fetch-meta" id="fetchFrom">
+        <span id="fromText"></span>
+        <button class="linkish" id="lookBtn" aria-expanded="false" aria-controls="lookBack">Change</button>
       </div>
     </div>
   </aside>
@@ -61,14 +73,24 @@
       </span>
     </div>
 
+    <!-- Today: filled by today.js -->
+    <section class="view" id="view-today" tabindex="-1" aria-label="Today"></section>
+
+    <!-- Clients: filled by clients.js -->
+    <section class="view" id="view-clients" tabindex="-1" aria-label="Clients"></section>
+
+    <!-- Calendar: filled by calendar.js, which also shows the due dates set on updates -->
+    <section class="view" id="view-calendar" tabindex="-1" aria-label="Calendar"></section>
+
     <!-- Register -->
-    <section class="view is-active" id="view-register" aria-label="Register">
+    <section class="view" id="view-register" aria-label="Register">
       <header class="head">
         <div>
           <h1>Register</h1>
           <p class="head-sub" id="regSub"></p>
         </div>
         <div class="head-tools">
+          <button class="btn btn-quiet" id="openDates" title="Entries with a due date, and dates found in titles">Due dates<span id="navDeadlines"></span></button>
           <button class="btn btn-quiet" id="openTracker" title="Open the Excel tracker">Excel tracker</button>
           <button class="btn btn-quiet" id="openFolder" title="Open the output folder">Folder</button>
         </div>
@@ -113,11 +135,12 @@
       <div class="foot-note"><span id="noiseNote"></span><button class="linkish" id="keysBtn">Keyboard shortcuts</button></div>
     </section>
 
-    <!-- Deadlines -->
+    <!-- Due dates of register entries: opened from the register -->
     <section class="view" id="view-deadlines" aria-label="Deadlines">
+      <button class="linkish back" id="dlBack">Back to the register</button>
       <header class="head">
         <div>
-          <h1>Deadlines</h1>
+          <h1>Dates from updates</h1>
           <p class="head-sub" id="dlSub"></p>
         </div>
       </header>
@@ -128,7 +151,7 @@
     </section>
 
     <!-- Sources -->
-    <section class="view" id="view-sources" aria-label="Sources">
+    <section class="view" id="view-sources" tabindex="-1" aria-label="Sources">
       <header class="head">
         <div>
           <h1>Sources</h1>
@@ -154,14 +177,45 @@
     </section>
 
     <!-- Digest -->
-    <section class="view" id="view-digest" aria-label="Digest">
+    <section class="view" id="view-digest" tabindex="-1" aria-label="Digest">
       <header class="head">
         <div>
           <h1>Digest</h1>
-          <p class="head-sub">A short PDF of the period's updates, grouped by topic, to send to a partner or client.</p>
+          <p class="head-sub" id="digestSub"></p>
+        </div>
+        <div class="head-tools">
+          <div class="seg" role="radiogroup" aria-label="Which digest" id="dMode">
+            <button role="radio" data-mode="client" aria-checked="true">For a client</button>
+            <button role="radio" data-mode="all" aria-checked="false">All updates</button>
+          </div>
         </div>
       </header>
-      <div class="digest">
+      <div class="cd" id="cd">
+        <form id="cdForm">
+          <label class="field"><span>Client</span><select id="cdClient"></select></label>
+          <div class="field">
+            <span id="cdPresetLabel">Period</span>
+            <div class="seg" role="radiogroup" aria-labelledby="cdPresetLabel" id="cdPreset">
+              <button type="button" role="radio" data-p="week" aria-checked="false">Last 7 days</button>
+              <button type="button" role="radio" data-p="month" aria-checked="true">This month</button>
+              <button type="button" role="radio" data-p="lastMonth" aria-checked="false">Last month</button>
+            </div>
+          </div>
+          <div class="row2">
+            <label class="field"><span>From</span><input type="date" id="cdFrom" required></label>
+            <label class="field"><span>To</span><input type="date" id="cdTo" required></label>
+          </div>
+          <label class="field"><span>Message to the client <em>optional</em></span><textarea id="cdMsg" rows="4"></textarea></label>
+          <p class="hint">Only this client's own updates and dates are printed. Team notes never are. <button type="button" class="linkish" id="cdFirm">Set your firm's name and logo</button></p>
+          <div class="form-actions">
+            <button class="btn" type="submit" id="cdGo" disabled>Create this PDF</button>
+            <span class="form-status" id="cdStatus" role="status"></span>
+          </div>
+        </form>
+        <div><p class="page-note" id="cdNote" hidden></p><div class="page" id="cdPage" aria-label="What the client will get" aria-live="polite"></div></div>
+      </div>
+      <div class="empty is-inline" id="cdEmpty" hidden></div>
+      <div class="digest" id="digestAll">
         <form class="digest-form" id="digestForm">
           <div class="field">
             <span id="dPresetLabel">Period</span>
@@ -205,9 +259,47 @@
     </section>
 
     <!-- Settings -->
-    <section class="view" id="view-settings" aria-label="Settings">
+    <section class="view" id="view-settings" tabindex="-1" aria-label="Settings">
       <header class="head"><div><h1>Settings</h1></div></header>
       <div class="form settings">
+        <section class="set-group" aria-labelledby="sgLook">
+          <h2 id="sgLook">Appearance</h2>
+          <div class="looks" role="radiogroup" aria-label="Theme" id="looks"></div>
+          <div class="setting">
+            <div class="setting-text"><h3>Light or dark</h3></div>
+            <div class="setting-ctl">
+              <div class="seg" role="radiogroup" aria-label="Light or dark" id="themeSeg">
+                <button role="radio" data-theme-is="light">Light</button>
+                <button role="radio" data-theme-is="dark">Dark</button>
+                <button role="radio" data-theme-is="system">Match Windows</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="set-group" aria-labelledby="sgFirm">
+          <h2 id="sgFirm">Your firm</h2>
+          <div class="setting">
+            <div class="setting-text"><h3>Your practice</h3><p>What you mostly do comes first in lists and events. Nothing is hidden.</p></div>
+            <div class="setting-ctl">
+              <div class="seg" role="radiogroup" aria-label="Your practice" id="practiceSeg">
+                <button role="radio" data-practice="ca">CA</button>
+                <button role="radio" data-practice="cs">CS</button>
+                <button role="radio" data-practice="both">Both</button>
+              </div>
+            </div>
+          </div>
+          <form class="firm-form" id="firmForm">
+            <label class="field"><span>Firm name, printed on client digests</span><input id="firmName" autocomplete="organization" maxlength="120"></label>
+            <label class="field"><span>Address and contact <em>optional</em></span><textarea id="firmAddress" rows="3" maxlength="400"></textarea></label>
+            <div class="field"><span>Logo <em>optional, PNG or JPG</em></span>
+              <div class="firm-logo"><img id="firmImg" alt="Your logo" hidden><span id="firmLogoName"></span>
+                <button type="button" class="btn btn-quiet btn-small" id="firmPick">Choose</button>
+                <button type="button" class="linkish" id="firmNoLogo" hidden>Remove</button></div></div>
+            <div class="form-actions"><button class="btn" id="firmSave">Save</button><span class="form-status" id="firmStatus" role="status"></span></div>
+          </form>
+        </section>
+
         <section class="set-group" aria-labelledby="sgWatch">
           <h2 id="sgWatch">Watchlist</h2>
           <div class="watch">
@@ -267,20 +359,21 @@
             <div class="setting-text"><h3>Output folder</h3><p id="outDir" class="path"></p></div>
             <div class="setting-ctl"><button class="btn btn-quiet" id="outChange">Change</button><button class="btn btn-quiet" id="outOpen">Open</button></div>
           </div>
-          <div class="setting">
-            <div class="setting-text"><h3>Appearance</h3></div>
-            <div class="setting-ctl">
-              <div class="seg" role="radiogroup" aria-label="Theme" id="themeSeg">
-                <button role="radio" data-theme="light">Light</button>
-                <button role="radio" data-theme="dark">Dark</button>
-                <button role="radio" data-theme="system">System</button>
-              </div>
-            </div>
-          </div>
           <label class="setting switch-row">
             <div class="setting-text"><h3>Check for new versions</h3><p>Looks at Notified's GitHub releases at start-up. Nothing about you is sent.</p></div>
             <input type="checkbox" class="switch" data-setting="checkUpdates">
           </label>
+        </section>
+        <section class="set-group" aria-labelledby="sgBackup">
+          <h2 id="sgBackup">Backup</h2>
+          <div class="setting">
+            <div class="setting-text"><h3>Back up everything</h3><p>Saves your clients, filings, notes, register and settings in one file. Keep a copy on another drive.</p><p id="backupStatus" role="status"></p></div>
+            <div class="setting-ctl"><button class="btn btn-quiet" id="backupBtn">Back up now</button></div>
+          </div>
+          <div class="setting">
+            <div class="setting-text"><h3>Restore a backup</h3><p>Brings back everything as it was. What you have now is kept as a copy first.</p></div>
+            <div class="setting-ctl"><button class="btn btn-quiet" id="restoreBtn">Choose a backup</button></div>
+          </div>
         </section>
         <p class="about" id="about"></p>
       </div>
@@ -304,6 +397,17 @@
         <button class="btn btn-quiet" id="dShare" title="Copy text for an email or WhatsApp (C)">Copy summary</button>
       </div>
       <div class="d-snip" id="dSnip" hidden></div>
+
+      <div class="d-block" id="dClients" hidden>
+        <div class="d-label" id="dClientsLabel">Clients</div>
+        <ul class="d-clients" id="dClientRows" aria-labelledby="dClientsLabel"></ul>
+        <p class="hint" id="dClientNone">No client was matched. Add one if this affects them.</p>
+        <select id="dClientAdd" aria-label="Add another client this affects"></select>
+      </div>
+      <div class="d-move" id="dMove" hidden>
+        <p id="dMoveText"></p>
+        <button class="btn btn-small" id="dMoveBtn">Move filing dates</button>
+      </div>
 
       <div class="d-block">
         <div class="d-label" id="stLabel">Mark as</div>
@@ -332,6 +436,12 @@
 
 <datalist id="ownerList"></datalist>
 
+<dialog class="pal" id="pal" aria-label="Search or jump to">
+  <input id="palQ" role="combobox" aria-expanded="true" aria-controls="palHits" aria-autocomplete="list" aria-label="Search or jump to" placeholder="Client, filing, update or event" autocomplete="off">
+  <ul id="palHits" role="listbox" aria-label="Results"></ul>
+</dialog>
+
+
 <dialog class="keys" id="keys" aria-labelledby="keysHead">
   <form method="dialog">
     <header><h2 id="keysHead">Keyboard shortcuts</h2><button class="icon-btn" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
@@ -353,7 +463,8 @@
         <dd><span>Previous entry</span><span><kbd>K</kbd> <kbd>↑</kbd></span></dd>
         <dd><span>Open details</span><kbd>Enter</kbd></dd>
         <dd><span>Leave a field, close, clear</span><kbd>Esc</kbd></dd>
-        <dd><span>Search</span><kbd>/</kbd></dd>
+        <dd><span>Search the register</span><kbd>/</kbd></dd>
+        <dd><span>Search or jump anywhere</span><span><kbd>Ctrl</kbd> <kbd>K</kbd></span></dd>
         <dt>Work on an entry</dt>
         <dd><span>Open on the regulator's site</span><kbd>O</kbd></dd>
         <dd><span>Set the due date</span><kbd>D</kbd></dd>
@@ -366,8 +477,60 @@
   </form>
 </dialog>
 
+<dialog class="sheet" id="filed" aria-labelledby="filedHead">
+  <form id="filedForm" novalidate>
+    <h2 id="filedHead"></h2>
+    <p id="filedSub"></p>
+    <label class="field"><span id="filedOnLabel">Filed on</span><input type="date" id="filedOn" required></label>
+    <div id="filedList"></div>
+    <p class="form-error" id="filedError" role="alert" hidden></p>
+    <div class="sheet-actions"><button type="button" class="btn btn-quiet" id="filedCancel">Cancel</button><button class="btn" id="filedGo">Mark filed</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="restoreDlg" aria-labelledby="restoreHead">
+  <h2 id="restoreHead">Restore this backup?</h2>
+  <p id="restoreText"></p>
+  <p class="form-error" id="restoreError" role="alert" hidden></p>
+  <div class="sheet-actions"><button class="btn btn-quiet" id="restoreNo">Cancel</button><button class="btn" id="restoreGo">Restore</button></div>
+</dialog>
+
+<dialog class="sheet" id="delDlg" aria-labelledby="delHead">
+  <h2 id="delHead"></h2>
+  <p id="delText"></p>
+  <p class="form-error" id="delError" role="alert" hidden></p>
+  <div class="sheet-actions"><button class="btn btn-quiet" id="delNo">Cancel</button><button class="btn btn-danger" id="delGo">Delete client</button></div>
+</dialog>
+
+<dialog class="sheet" id="folderDlg" aria-labelledby="folderHead">
+  <form id="folderForm">
+    <h2 id="folderHead"></h2>
+    <p id="folderText"></p>
+    <fieldset class="folder-how" id="folderHow">
+      <label><input type="radio" name="how" value="copy" checked><span><b>Take my data along</b><small>Clients, filings, notes and the register are copied there. The old folder keeps its copy.</small></span></label>
+      <label><input type="radio" name="how" value="empty"><span><b>Start empty</b><small>Everything stays in the old folder. Choose that folder again to return to it.</small></span></label>
+    </fieldset>
+    <p class="form-error" id="folderError" role="alert" hidden></p>
+    <div class="sheet-actions"><button type="button" class="btn btn-quiet" id="folderNo">Cancel</button><button class="btn" id="folderGo">Change folder</button></div>
+  </form>
+</dialog>
+
+<dialog class="sheet" id="mv" aria-labelledby="mvHead">
+  <form id="mvForm">
+    <h2 id="mvHead">Move filing dates</h2>
+    <p id="mvTitle"></p>
+    <label class="field"><span>New due date. Check it against the update.</span><input type="date" id="mvDate" required></label>
+    <div class="mv-list" id="mvList"></div>
+    <p class="form-error" id="mvError" role="alert" hidden></p>
+    <div class="sheet-actions"><button type="button" class="btn btn-quiet" id="mvCancel">Cancel</button><button class="btn" id="mvGo">Move dates</button></div>
+  </form>
+</dialog>
+
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 <script src="panels.js"></script>
+<script src="today.js"></script>
+<script src="clients.js"></script>
+<script src="calendar.js"></script>
 </body>
 </html>

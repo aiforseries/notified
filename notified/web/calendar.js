@@ -1,0 +1,351 @@
+/* Calendar: client filings and the due dates set on updates, as a month or as a list. The filing panel comes from clients.js. */
+"use strict";
+
+window.Calendar = (() => {
+  const F = window.Filings, CHIPS = 3, STEP = 3;
+  const WIDE = 900;  // room for the panel beside the month; under this it slides over
+  let view = "month", month = null, clientId = null, area = "", sel = null;  // sel: {date, group?} what the panel shows
+  let data = null, updates = { rows: [], suggested: [] }, clients = [], no = 0, ahead = STEP, showDone = false, earlier = false;
+  let picks = new Set(), offers = [], dismissed = new Set();
+  const root = () => $("#view-calendar");
+  const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
+  const docked = () => root().clientWidth >= WIDE && view === "month";
+  const monthStart = (s) => { const d = parseISO(s); return new Date(d.getFullYear(), d.getMonth(), 1); };
+  const plusMonths = (d, n) => new Date(d.getFullYear(), d.getMonth() + n, 1);
+  const plusDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const range = () => {
+    if (view === "list") { const t = parseISO(N.today); return [t, plusDays(plusMonths(t, ahead + 1), -1)]; }
+    const first = plusDays(month, -((month.getDay() + 6) % 7)), days = Math.ceil(((month.getDay() + 6) % 7 + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7) * 7;
+    return [first, plusDays(first, days - 1)];
+  };
+
+  /* ---------------- which dates ---------------- */
+  async function show(o) {
+    if (!month) month = monthStart(N.today);
+    if (o) {
+      if (o.list) view = "list";
+      else if (o.date || o.key) view = "month";
+      clientId = o.clientId !== undefined && !o.key ? o.clientId : o.key ? null : clientId;
+      if (o.date) { month = monthStart(o.date); sel = { date: o.date, key: o.key, clientId: o.clientId }; }
+      else if (o.key) {
+        const f = await findFiling(o);
+        if (f) { month = monthStart(f.due); sel = { date: f.due, key: o.key, clientId: f.clientId }; }
+      }
+    }
+    picks.clear();
+    await load(!!o?.key || !!o?.date);
+    lookForOffers();
+  }
+  async function findFiling(o) {
+    try {
+      if (o.clientId != null) return (await N.call("client", o.clientId)).filings.find((f) => f.key === o.key);
+      const t = parseISO(N.today), r = await N.call("filings", iso(plusMonths(t, -6)), iso(plusMonths(t, 13)));
+      return [...r.filings, ...r.overdue].find((f) => f.key === o.key);
+    } catch { return null; }
+  }
+  async function load(openSel = false) {
+    const me = ++no, [from, to] = range();
+    try {
+      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients")]);
+      if (me !== no) return;
+      data = res; updates = dl; clients = cl.clients;
+      if (clientId != null && !clients.some((c) => c.id === clientId)) clientId = null;
+      [...dl.rows, ...dl.suggested].forEach((r) => { const had = S.other.get(r.uid); S.other.set(r.uid, had ? Object.assign(had, r) : r); });
+    } catch (e) {
+      if (me !== no) return;
+      root().innerHTML = `<header class="head"><div><h1>Calendar</h1></div></header><div class="cl-empty"><h2>The calendar couldn't be read</h2><p>${esc(e.message)}</p><button class="btn" data-act="retry">Try again</button></div>`;
+      return;
+    }
+    paint();
+    if (openSel && sel) reveal();
+  }
+
+  /** Filings that are the same work for several clients read as one entry; dates set on updates stand beside them. */
+  function entries() {
+    const by = new Map();
+    for (const f of data.filings) {
+      const k = f.manual || !f.ruleId ? F.idOf(f) : `${f.ruleId}|${f.period}|${f.due}|${F.asks(f)}`;
+      if (!by.has(k)) by.set(k, { id: k, date: f.due, filings: [] });
+      by.get(k).filings.push(f);
+    }
+    const list = [...by.values()];
+    if (clientId == null && !area) {
+      updates.rows.forEach((r) => list.push({ id: `u:${r.uid}`, date: r.due, update: r }));
+      updates.suggested.forEach((r) => list.push({ id: `u:${r.uid}`, date: r.suggestedDue, update: r, tip: true }));
+    }
+    const rank = (e) => (e.update ? 2 : closed(e) ? 3 : F.asks(e.filings[0]) ? 1 : 0);
+    return list.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+  }
+  const closed = (e) => !e.update && e.filings.every(F.isClosed);
+  const nameOf = (e) => (e.update ? e.update.title : e.filings[0].name);
+  /** GSTR-1 or DIR-12 says it all to those who file it; "TDS/TCS challan" doesn't, so there the name is used. */
+  const shortOf = (e) => { if (e.update) return e.update.title; const { form, name } = e.filings[0]; return /^([A-Z]{2,}[A-Z0-9]*-\d|Form [A-Z]*-?\d)/.test(form || "") ? form.split(/ \/ |,| and /)[0] : name; };
+  const lateUpdates = () => updates.rows.filter((r) => daysUntil(r.due) < 0);
+  const groupOf = (list, s) => list.find((e) => (s.id ? e.id === s.id : e.date === s.date && e.filings?.some((f) => f.key === s.key && (s.clientId == null || String(f.clientId) === String(s.clientId)))));
+
+  /* ---------------- the page ---------------- */
+  function paint() {
+    const list = entries(), overdue = data.overdue || [], late = overdue.length;
+    const none = !clients.length && !list.length;
+    F.keepPlace(root(), () => {
+      root().innerHTML = `<header class="head"><div><h1 tabindex="-1" data-home>Calendar</h1><p class="head-sub">${late ? `<b class="is-bad">${plural(late, "filing")} overdue.</b> ` : ""}Dates are a guide; confirm on the official site.</p></div>
+        <div class="head-tools">${clients.length ? `<button class="btn btn-quiet" data-act="manual">Add a date</button><button class="btn" data-act="event">Something happened</button>` : `<button class="btn" data-act="add">Add client</button>`}</div></header>
+      ${offers.filter((o) => !dismissed.has(o.uid)).slice(0, 1).map(offerHtml).join("")}
+      <div class="filters cal-bar">${view === "month" ? `<div class="cal-nav"><button class="icon-btn" data-act="prev" aria-label="Previous month" title="Previous month (Page Up)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button><h2 aria-live="polite">${MONTHS_LONG[month.getMonth()]} ${month.getFullYear()}</h2><button class="icon-btn" data-act="next" aria-label="Next month" title="Next month (Page Down)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>${iso(month) === iso(monthStart(N.today)) ? "" : `<button class="linkish" data-act="today">Today</button>`}</div>` : `<h2 class="cal-h">What is due</h2>`}
+        <select id="calClient" aria-label="Client"><option value="">All clients</option>${clients.map((c) => `<option value="${esc(c.id)}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        <select id="calArea" aria-label="Area"><option value="">All areas</option>${S.boot.areas.map((a) => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
+        <div class="seg" role="radiogroup" aria-label="Show as"><button role="radio" data-act="view" data-v="month" aria-checked="${view === "month"}">Month</button><button role="radio" data-act="view" data-v="list" aria-checked="${view === "list"}">List</button></div></div>
+      ${none ? `<p class="cal-none">Add a client and their due dates appear here.</p>` : ""}
+      <div class="scroll" data-keep="${view}">${view === "month" ? monthHtml(list) : listHtml(list)}</div>${view === "list" ? bulkHtml() : ""}`;
+    });
+    if (view === "month") {
+      const g = sel && groupOf(list, sel);
+      if (docked()) { sidePane(list, g); }
+      else if (F.isOpen() && F.current()) F.refresh(data.filings.concat(overdue));
+      else if (F.isOpen() && sel) reveal(false);
+    } else F.refresh(data.filings.concat(overdue));
+  }
+  function monthHtml(list) {
+    const [from, to] = range(), by = new Map(), count = Math.round((to - from) / 86400000) + 1;
+    list.forEach((e) => { if (!by.has(e.date)) by.set(e.date, []); by.get(e.date).push(e); });
+    const late = (data.overdue || []).filter((f) => f.due < iso(from)).length;
+    const mine = data.filings.filter((f) => f.due.slice(0, 7) === iso(month).slice(0, 7) && !F.asks(f)), done = mine.filter(F.isClosed).length;
+    const prog = mine.length ? `<div class="prog"><span>${done === mine.length ? `All ${done} done this month` : `${done} of ${mine.length} done this month`}</span><i aria-hidden="true"><b style="width:${(done / mine.length) * 100}%"></b></i></div>` : "";
+    return `<div class="cal${docked() ? " is-wide" : ""}"><div>${late ? `<p class="cal-late"><b>${plural(late, "older filing")} still open.</b> <button class="linkish" data-act="view" data-v="list">Show them in the list</button></p>` : ""}${prog}
+      <div class="month" role="group" aria-label="${MONTHS_LONG[month.getMonth()]} ${month.getFullYear()}">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<span aria-hidden="true">${d}</span>`).join("")}${Array.from({ length: count }, (_, i) => {
+        const d = plusDays(from, i), key = iso(d), es = by.get(key) || [], shown = es.length > CHIPS ? es.slice(0, CHIPS - 1) : es;
+        return `<div class="cell${d.getDay() % 6 === 0 ? " we" : ""}${key === N.today ? " now" : ""}${d.getMonth() !== month.getMonth() ? " out" : ""}"><time datetime="${key}">${d.getDate() === 1 || !i ? `${d.getDate()} ${MONTHS[d.getMonth()]}` : d.getDate()}</time>${shown.map(chip).join("")}${
+          es.length > shown.length ? `<button class="ev-more" data-act="day" data-date="${key}">${es.length - shown.length} more</button>` : ""}</div>`;
+      }).join("")}</div></div>${docked() ? `<aside class="cal-side" id="calSide"></aside>` : ""}</div>`;
+  }
+  function chip(e) {
+    const on = sel && (sel.id === e.id || (sel.key && groupOf([e], sel))), n = e.filings?.length || 0, filed = e.filings?.filter(F.isClosed).length;
+    const cls = e.update ? `is-update${e.tip ? " is-tip" : ""}` : closed(e) ? "done" : F.asks(e.filings[0]) ? "maybe" : "";
+    const say = `${nameOf(e)}, ${N.fmtDate(e.date, "long")}${n > 1 ? `, ${filed} of ${n} clients done` : n ? `, ${e.filings[0].clientName}` : ", from an update"}`;
+    return `<button class="ev ${cls}${on ? " sel" : ""}" ${e.update ? "" : `style="--e:${F.color(e.filings[0], true)};--c:${F.color(e.filings[0])}"`} data-act="pick" data-id="${esc(e.id)}" title="${esc(say)}" aria-label="${esc(say)}"><span>${esc(shortOf(e))}</span>${n > 1 ? `<small>${filed && filed < n ? `${filed}/${n}` : n}</small>` : ""}</button>`;
+  }
+
+  /* ---------------- the panel beside the month ---------------- */
+  function sidePane(list, g) {
+    const el = $("#calSide");
+    if (!g && sel?.day) return paneFor(el, dayHtml(list));
+    if (!g) {
+      const next = list.find((e) => !closed(e) && !e.tip && e.date >= N.today) || list.find((e) => !closed(e));
+      if (!next) { el.innerHTML = `<p class="note">Nothing is due this month.</p>`; return; }
+      sel = { id: next.id, date: next.date }; g = next;
+      $(`.ev[data-id="${CSS.escape(next.id)}"]`, root())?.classList.add("sel");
+    }
+    reveal(false, g);
+  }
+  function paneFor(host, html) {
+    if (host) { F.close({ focus: false }); host.innerHTML = html; } else F.custom(`<div class="fp-bar"><span></span>${F.closeBtn()}</div>${html}`, { bind: (el) => { el.onclick = (e) => (e.target.closest("[data-act=close]") ? F.close() : onClick(e)); el.onsubmit = el.onchange = null; } });
+  }
+  /** Show what is selected: one filing, one filing for several clients, an update or a day. */
+  function reveal(focus = true, g = null) {
+    const list = entries(), host = docked() ? $("#calSide") : null;
+    if (sel.day) return paneFor(host, dayHtml(list));
+    g ||= groupOf(list, sel);
+    if (!g) return;
+    if (g.update) return paneFor(host, updateHtml(g));
+    const one = sel.one || (sel.key && sel.clientId != null && `${sel.clientId}~${sel.key}`), f = g.filings.length === 1 ? g.filings[0] : one && F.find(g.filings, one);
+    const back = sel.from ? { label: N.fmtDate(sel.from, "short"), fn: () => { sel = { day: true, date: sel.from }; paint(); reveal(); } }
+      : g.filings.length > 1 ? { label: `All ${g.filings.length} clients`, fn: () => { sel = { id: g.id, date: g.date }; reveal(); } } : null;
+    if (f) return void F.open(f, { host, focus, back, onClose: host ? null : unselect });
+    paneFor(host, groupHtml(g));
+    if (focus) $("[data-home]", host || $("#filingPane"))?.focus({ preventScroll: true });
+  }
+  const unselect = () => { sel = null; $$(".ev.sel", root()).forEach((b) => b.classList.remove("sel")); };
+  const dateHead = (date, done) => { const n = daysUntil(date), late = n < 0 && !done; return `<p class="fp-date${late ? " is-late" : ""}">${esc(N.fmtDate(date, "short"))}</p><p class="fp-rel${late ? " is-late" : ""}">${esc(done ? "Done" : N.relDay(n))}</p>`; };
+  function groupHtml(g) {
+    const f = g.filings[0], open = g.filings.filter((x) => !F.isClosed(x)), ask = F.asks(f);
+    return `<div class="fp" data-keep="panel" data-f="${esc(g.id)}">${dateHead(g.date, !open.length)}<h2 tabindex="-1" data-home>${esc(f.name)}</h2>
+      <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, `${g.filings.length} clients`].filter(Boolean).join(", "))}</p>
+      ${ask ? `<p class="fp-meta">Open each client to answer whether this applies.</p>` : open.length ? `<div class="fp-main"><button class="btn" data-act="file-all">${open.length > 1 ? `${F.verb(f)} for ${open.length} clients` : F.verb(f)}</button></div>` : ""}
+      <ul class="cal-who">${g.filings.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${F.isClosed(x) ? F.stampOf(x) : ask ? `<button class="linkish" data-act="one">Check</button>` : `<button class="linkish" data-act="file-one">${F.verb(x)}</button>`}</li>`).join("")}</ul>
+      <p class="fp-meta">Pick a client for the steps, the portal and notes.</p></div>`;
+  }
+  function dayHtml(list) {
+    const es = list.filter((e) => e.date === sel.date);
+    return `<div class="fp" data-keep="panel">${dateHead(sel.date, es.every(closed))}<h2 tabindex="-1" data-home>${plural(es.length, "entry", "entries")}</h2>
+      <ul class="cal-day">${es.map((e) => `<li><button class="${closed(e) ? "is-done" : ""}" data-act="pick" data-id="${esc(e.id)}" data-from="${esc(sel.date)}" style="--c:${e.update ? "var(--violet)" : F.color(e.filings[0])}"><b>${esc(nameOf(e))}</b><span>${e.update ? `${esc(e.update.regulator)}, ${e.tip ? "date read from the title" : "from an update"}` : e.filings.length > 1 ? `${e.filings.length} clients` : esc(e.filings[0].clientName)}</span></button></li>`).join("")}</ul></div>`;
+  }
+  function updateHtml(g) {
+    const r = g.update;
+    return `<div class="fp" data-keep="panel" data-uid="${esc(r.uid)}">${dateHead(g.date, false)}<h2 tabindex="-1" data-home>${esc(r.title)}</h2>
+      <p class="fp-meta">${esc([r.regulator, r.type, r.ref].filter(Boolean).join(", "))}</p>
+      ${g.tip ? `<div class="fp-box"><h3>This date was read from the title</h3><p>Check the document before you rely on it.</p><div class="fp-acts"><button class="btn btn-small" data-act="tip-use">Set due date</button><button class="btn btn-quiet btn-small" data-act="tip-no">Not a deadline</button></div></div><button class="btn btn-quiet" data-act="update">Read the update</button>`
+      : `<div class="fp-main"><button class="btn" data-act="up-done">Mark done</button><button class="btn btn-quiet" data-act="update">Read the update</button></div>`}
+      <button class="linkish" data-act="offer">Does this move a client's due date?</button>
+      <dl class="facts"><dt>Owner</dt><dd>${esc(r.owner || "Nobody yet")}</dd>${r.notes ? `<dt>Notes</dt><dd>${esc(r.notes)}</dd>` : ""}</dl></div>`;
+  }
+
+  /* ---------------- the list ---------------- */
+  function listHtml(list) {
+    const open = list.filter((e) => e.filings).flatMap((e) => e.filings).filter((f) => !F.isClosed(f)), late = data.overdue || [], lateIds = new Set(late.map(F.idOf));
+    const done = list.filter((e) => e.filings).flatMap((e) => e.filings).filter(F.isClosed), ahead_ = open.filter((f) => !lateIds.has(F.idOf(f)) && F.days(f) >= 0);
+    const ups = clientId == null && !area ? updates : { rows: [], suggested: [] }, inWeek = (n) => n >= 0 && n <= 7;
+    const mix = (fs, us, tip) => [...fs.map((f) => ({ date: f.due, html: F.row(f, { who: true, gap: true, tick: F.asks(f) ? null : picks.has(F.idOf(f)) }) })), ...us.map((r) => ({ date: tip ? r.suggestedDue : r.due, html: updateRow(r, tip) }))]
+      .sort((a, b) => a.date.localeCompare(b.date)).map((x) => x.html);
+    const sec = (title, note, rows, bad = false) => (rows.length ? `<section class="sec"><div class="sec-h${bad ? " is-late" : ""}"><h2>${title}</h2><span>${note || rows.length}</span></div>${rows.join("")}</section>` : "");
+    const [, to] = range(), html = sec("Overdue", "", mix(late, ups.rows.filter((r) => daysUntil(r.due) < 0)), true)
+      + sec("In the next 7 days", "", mix(ahead_.filter((f) => inWeek(F.days(f))), ups.rows.filter((r) => inWeek(daysUntil(r.due)))))
+      + sec("Later", `to ${N.fmtDate(iso(to), "short")}`, mix(ahead_.filter((f) => F.days(f) > 7), ups.rows.filter((r) => daysUntil(r.due) > 7)))
+      + sec("Dates read from titles", "check the document first", mix([], ups.suggested, true));
+    return `${html || `<p class="note">Nothing is due up to ${esc(N.fmtDate(iso(to)))}.</p>`}<div class="cal-end"><button class="linkish" data-act="ahead">Show ${STEP} more months</button>${data.hiddenEarlier || earlier ? `<button class="linkish" data-act="earlier" title="Open filings that fell due before the client was added, or more than six months ago">${earlier ? "Hide older filings" : `Show ${plural(data.hiddenEarlier, "older filing")}`}</button>` : ""}${done.length ? `<button class="linkish" data-act="done">${showDone ? "Hide what is done" : `Show ${done.length} done`}</button>` : ""}</div>
+      ${showDone ? sec("Done", "", done.map((f) => F.row(f, { who: true, gap: true }))) : ""}`;
+  }
+  function updateRow(r, tip) {
+    const date = tip ? r.suggestedDue : r.due, n = daysUntil(date);
+    return `<div class="row fl-row is-update has-tick" data-uid="${esc(r.uid)}" data-f="u-${esc(r.uid)}" style="--c:var(--violet)"><span></span><i></i><div class="a">${esc(N.fmtDate(date, "short"))}<small class="${n < 0 ? "is-bad" : ""}">${esc(N.relDay(n))}</small></div>
+      <div><button class="t" data-act="update">${esc(r.title)}</button><div class="s"><span>${esc(r.regulator)}, from an update</span>${r.owner ? `<span>${esc(r.owner)}</span>` : ""}</div></div>
+      <div class="r">${tip ? `<button class="btn btn-quiet btn-small" data-act="tip-use">Set due date</button><button class="linkish" data-act="tip-no">Not a deadline</button>` : `<button class="btn btn-quiet btn-small" data-act="up-done">Mark done</button>`}</div></div>`;
+  }
+  const everyOpen = () => { const seen = new Map(); [...(data.overdue || []), ...data.filings.filter((f) => F.days(f) >= 0)].forEach((f) => { if (!F.isClosed(f) && !F.asks(f)) seen.set(F.idOf(f), f); }); return [...seen.values()]; };
+  const picked = () => everyOpen().filter((f) => picks.has(F.idOf(f)));
+  function bulkHtml() {
+    const n = picked().length;
+    return n ? `<div class="cal-bulk" role="group" aria-label="Selected filings"><b role="status">${n} selected</b><button class="linkish" data-act="pick-all">Select all ${everyOpen().length}</button><button class="linkish" data-act="pick-none">Clear</button><button class="btn" data-act="bulk-file">Mark ${plural(n, "filing")} filed</button></div>` : "";
+  }
+
+  /* ---------------- adding a date ---------------- */
+  let dlg;
+  function sheet(html, onSubmit) {
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.className = "sheet"; dlg.setAttribute("aria-labelledby", "calSheetHead"); document.body.append(dlg); }
+    dlg.innerHTML = `<form novalidate>${html}</form>`;
+    dlg.onclick = (e) => { if (e.target.closest("[data-close]")) dlg.close(); };
+    dlg.onsubmit = async (e) => {
+      e.preventDefault();
+      const go = $("button.btn:not(.btn-quiet)", dlg), err = $(".form-error", dlg);
+      err.hidden = true; go.disabled = true;
+      try { await onSubmit(); } catch (x) { err.textContent = x.message; err.hidden = false; x.el?.focus(); }
+      go.disabled = false;
+    };
+    dlg.showModal();
+  }
+  const need = (text, el) => { throw Object.assign(new Error(text), { el }); };
+  const saved = async (p) => { try { return await p; } catch (e) { throw new Error(`Not saved. ${e.message}`); } };
+  function addManual() {
+    const who = clientId ?? (clients.length === 1 ? clients[0].id : null);
+    sheet(`<h2 id="calSheetHead">Add a date</h2><p>For anything the regular filings don't cover, such as a reply to a notice.</p>
+      <label class="field"><span>Client</span><select id="mClient">${who == null ? `<option value="">Pick a client</option>` : ""}${clients.map((c) => `<option value="${esc(c.id)}" ${c.id === who ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="field"><span>What is due</span><input id="mName" autocomplete="off" maxlength="200" placeholder="e.g. Reply to GST notice"></label>
+      <label class="field"><span>Due date</span><input type="date" id="mDue" value="${sel?.date > N.today ? esc(sel.date) : ""}"></label>
+      <label class="field"><span>Note <em>optional</em></span><textarea id="mNote" rows="2"></textarea></label>
+      <p class="form-error" role="alert" hidden></p><div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn">Add date</button></div>`, async () => {
+      const c = clients.find((x) => String(x.id) === $("#mClient").value), name = $("#mName").value.trim(), due = $("#mDue");
+      fixYear(due);
+      if (!c) need("Pick a client.", $("#mClient"));
+      if (!name) need("Say what is due.", $("#mName"));
+      if (!due.value || oddDate(due)) need("Enter the full due date.", due);
+      const res = await saved(N.call("add_manual", c.id, { name, due: due.value, note: $("#mNote").value.trim() })), f = res.filing;
+      dlg.close();
+      N.toast(`${name} added for ${c.name}, due ${N.fmtDate(f.due, "short")}.`, { undo: res.undo });
+      month = monthStart(f.due); sel = { date: f.due, key: f.key, clientId: f.clientId };
+      if (view === "month") picks.clear();
+      N.changed();
+    });
+    ($("#mClient").value ? $("#mName") : $("#mClient")).focus();
+  }
+
+  /* ---------------- an update that may move a due date ---------------- */
+  async function candidates(uid) {
+    const r = await N.call("extension_candidates", uid);
+    return { uid, title: r.title, newDate: r.newDate || "", filings: (r.filings || []).filter((f) => !F.isClosed(f) && f.due < (r.newDate || "")) };
+  }
+  let offersFor = "";
+  /** Look quietly through the dates read from titles for one that fits an open filing. */
+  async function lookForOffers() {
+    if (!clients.length) return;
+    const rows = updates.suggested.filter((r) => r.tags?.includes("Deadline / Extension")).slice(0, 12), key = rows.map((r) => r.uid).join();
+    if (key === offersFor) return;
+    offersFor = key;
+    const found = (await Promise.all(rows.map((r) => candidates(r.uid).catch(() => null)))).filter((o) => o?.filings.length && o.newDate);
+    if (!found.length && !offers.length) return;
+    offers = found;
+    if (N.view === "calendar" && data) paint();
+  }
+  const offerHtml = (o) => `<div class="cal-offer" data-uid="${esc(o.uid)}"><div><b>An update may move a date</b><p>${esc(o.title)}</p><p>It mentions ${esc(N.fmtDate(o.newDate))}. ${plural(o.filings.length, "open filing")} may be affected.</p></div>
+    <div class="cl-acts"><button class="btn btn-small" data-act="offer">Review</button><button class="btn btn-quiet btn-small" data-act="offer-no">Ignore</button></div></div>`;
+  /** The sheet is app.js's, the same one the reading pane opens: nothing moves until filings are ticked there. */
+  async function extension(uid) {
+    let r;
+    try { r = await N.call("extension_candidates", uid); } catch (e) { return fail("The filings couldn't be matched.", e); }
+    if (!r.filings?.length) return N.toast("No open filing of your clients matches this update. You can still change a date from the filing itself.");
+    S.ext = { ...r, uid };
+    openMove();
+  }
+
+  /* ---------------- dates set on updates (kept from 0.6) ---------------- */
+  async function saveUpdate(r, changes, said) {
+    const before = Object.fromEntries(Object.keys(changes).map((k) => [k, r[k] || ""]));
+    const put = async (c) => { if ((await enqueue(() => S.api.save_meta_bulk([r.uid], c))) === false) throw new Error("Try again."); writes++; applyLocal([r.uid], c); S.stale = true; loadDeadlinesSoon(); await load(); };
+    try {
+      await put(changes);
+      N.toast(said, { undo: async () => { try { await put(before); } catch (e) { fail("Not undone.", e); } } });
+    } catch (e) { fail("Not saved.", e); }
+  }
+  async function dropTip(r) {
+    const put = async (on) => { await enqueue(() => S.api.dismiss_suggestion([r.uid], on)); S.stale = true; loadDeadlinesSoon(); await load(); };
+    try { await put(true); N.toast(`${N.fmtDate(r.suggestedDue)} is no longer suggested.`, { undo: async () => { try { await put(false); } catch (e) { fail("Not undone.", e); } } }); }
+    catch (e) { fail("Not saved.", e); }
+  }
+
+  /* ---------------- clicks and keys ---------------- */
+  function turn(n) { month = n ? plusMonths(month, n) : monthStart(N.today); sel = null; if (!docked()) F.close({ focus: false }); load(); }
+  async function onClick(e) {
+    const b = e.target.closest("[data-act]");
+    if (!b || !data && b.dataset.act !== "retry") return;
+    const act = b.dataset.act, fid = b.closest("[data-f]")?.dataset.f, uid = b.closest("[data-uid]")?.dataset.uid, inPanel = !!b.closest("#calSide .fp, #filingPane");
+    const row = uid && [...updates.rows, ...updates.suggested].find((r) => r.uid === uid), f = fid && F.find([...data.filings, ...(data.overdue || [])], fid);
+    if (inPanel && F.current()) return;  // the filing panel looks after its own buttons
+    if (act === "retry") load();
+    else if (act === "prev") turn(-1);
+    else if (act === "next") turn(1);
+    else if (act === "today") turn(0);
+    else if (act === "view") { view = b.dataset.v; picks.clear(); sel = null; F.close({ focus: false }); await load(); $(`.seg [data-v="${view}"]`, root())?.focus(); }
+    else if (act === "add") N.clientForm();
+    else if (act === "event") window.Events.open({ clientId });
+    else if (act === "manual") addManual();
+    else if (act === "pick") { sel = { id: b.dataset.id, date: entries().find((x) => x.id === b.dataset.id)?.date, from: b.dataset.from }; $$(".ev", root()).forEach((x) => x.classList.toggle("sel", x.dataset.id === sel.id)); reveal(!docked() || !!b.dataset.from); }
+    else if (act === "day") { sel = { day: true, date: b.dataset.date }; $$(".ev.sel", root()).forEach((x) => x.classList.remove("sel")); reveal(); }
+    else if (act === "one") { sel = { ...sel, one: fid }; reveal(); }
+    else if (act === "file-one" || act === "file") F.file([f]);
+    else if (act === "file-all") F.file(groupOf(entries(), sel).filings.filter((x) => !F.isClosed(x)));
+    else if (act === "client") N.go("clients", { id: f.clientId });
+    else if (act === "open") F.open(f);
+    else if (act === "update") N.openUpdate(uid);
+    else if (act === "up-done") saveUpdate(row, { status: NOTED }, "Marked done. The update stays in the register as Noted.");
+    else if (act === "tip-use") saveUpdate(row, { due: row.suggestedDue }, `Due date set to ${N.fmtDate(row.suggestedDue)}.`);
+    else if (act === "tip-no") dropTip(row);
+    else if (act === "offer") extension(uid);
+    else if (act === "offer-no") { dismissed.add(uid); paint(); N.toast("Ignored for now. The update is still in the register.", { undo: () => { dismissed.delete(uid); paint(); } }); }
+    else if (act === "ahead") { ahead += STEP; load(); }
+    else if (act === "earlier") { earlier = !earlier; load(); }
+    else if (act === "done") { showDone = !showDone; paint(); }
+    else if (act === "pick-all") { everyOpen().forEach((x) => picks.add(F.idOf(x))); paint(); }
+    else if (act === "pick-none") { picks.clear(); paint(); }
+    else if (act === "bulk-file") { if (await F.file(picked())) picks.clear(); paint(); }
+  }
+  const el = root();
+  el.addEventListener("click", onClick);
+  el.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.id === "calClient") { clientId = t.value ? clients.find((c) => String(c.id) === t.value).id : null; sel = null; picks.clear(); load(); }
+    else if (t.id === "calArea") { area = t.value; sel = null; picks.clear(); load(); }
+    else if (t.dataset.act === "tick") { const id = t.closest("[data-f]").dataset.f; t.checked ? picks.add(id) : picks.delete(id); paint(); }
+  });
+  el.addEventListener("keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || view !== "month") return;
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    if (e.key === "PageUp" || e.key === "PageDown") { e.preventDefault(); turn(e.key === "PageUp" ? -1 : 1); return; }
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], evs = $$(".month .ev, .month .ev-more", el), i = evs.indexOf(document.activeElement);
+    if (step && i >= 0) { e.preventDefault(); evs[Math.min(evs.length - 1, Math.max(0, i + step))].focus(); }
+  });
+  let wide = null;
+  new ResizeObserver(() => { if (N.view !== "calendar" || !data) return; const now = docked(); if (wide !== null && wide !== now) { F.close({ focus: false }); paint(); } wide = now; }).observe(el);
+  N.on("changed", () => { offersFor = ""; if (N.view === "calendar") load(!!sel?.key).then(lookForOffers); });
+  RW.on("fetch:done", () => { offersFor = ""; if (N.view === "calendar") show(); });
+  const reload = debounce(async () => { await queue; if (N.view === "calendar") load(); }, 250);
+  RW.on("rows", reload);  // an update was stamped or dated in the reading pane
+  return { show, extension };
+})();

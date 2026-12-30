@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.0.0
+
+**What to file, for which client, by when.**
+
+**New**
+- **Clients:** add a client, answer a few yes or no questions, and Notified works out the due dates. Import a list from Excel
+- **Compliance calendar:** month and list views of what is due across clients, with GST, income tax, TDS, PF and ESI, MCA and SEBI dates
+- **Something happened:** pick an event, such as an AGM, a new director or a new GST registration, and get the forms, dates and steps
+- **Today:** what is overdue, what is due this week and what needs a look
+- **Client digests:** one PDF per client with only the updates and dates that affect them, with your firm's name and logo
+- **Mark filed:** keep the filing date, acknowledgement number and notes; mark several at once, with undo
+- **Themes:** Ink, Oxblood, Graphite, Aubergine and Paper, each light, dark or matching Windows
+- **Back up and restore** everything in one file
+
+**Changed**
+- The green look is gone, in the app, the icon, the Excel tracker and the PDFs
+- Changing the output folder can copy your data to the new one
+
+**Decisions made while building this**
+- Ink is the default theme
+- The practice setting (CA, CS or both) starts on CA. It changes what comes first and never hides anything
+- A question left on Not sure never hides a filing: it shows as "Check if this applies"
+- Dates that could not be fully confirmed say "Confirm this date" and why
+- Notified does not guess that a client crossed a tax audit limit; you answer that question
+- A filed entry is never changed when its event or client details change later
+- No AI summaries in this version
+
+**Good to know**
+- Due dates are a guide. Confirm them on the official site before you rely on them
+- A client that deducts TDS only on salary still sees Form 140. Mark it "Doesn't apply"
+- Extensions are found in the updates you fetch; you confirm each one before any date moves
+
 ## 0.6.0
 
 **From reading updates to acting on them.**

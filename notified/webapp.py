@@ -21,7 +21,8 @@ from pathlib import Path
 
 import webview
 
-from . import __version__, background, duedates, updater, watch
+from . import __version__, background, backup, duedates, updater, watch
+from .clientapi import ClientApi
 from .excel import STATUS_CHOICES
 from .paths import config_dir, resource
 from .runner import TRACKER_NAME, Settings, migrate_tracker, rewrite_tracker, run, selected_sources
@@ -31,7 +32,8 @@ from .usercols import _join, combined, merged
 
 log = logging.getLogger("notified.web")
 
-from .palette import FILE_TABS  # noqa: E402
+from .compliance import PRACTICES, area_order  # noqa: E402
+from .palette import FILE_TABS, THEMES  # noqa: E402
 from .tagger import NOISE_TAGS as NOISE  # noqa: E402
 
 
@@ -98,7 +100,7 @@ def _members(r: dict) -> list[str]:
     return r.get("member_uids") or [r["uid"]]
 
 
-class Api:
+class Api(ClientApi):
     """Methods exposed to the page. Keep return values JSON-friendly."""
 
     def __init__(self):
@@ -117,6 +119,7 @@ class Api:
         self._quitting = False
         self._saves = 0  # calls that are saving something right now
         self._saves_lock = threading.Lock()
+        self._init_clients()
 
     # ---------- plumbing ----------
     @contextmanager
@@ -158,12 +161,12 @@ class Api:
         return {
             "version": __version__, "groups": list(groups.values()), "pdfRegulators": s.pdf_regulators,
             "fileTabs": FILE_TABS, "statuses": STATUS_CHOICES,
-            "settings": {"outputDir": s.output_dir, "days": s.days, "theme": s.theme, "autoCheck": s.auto_check,
+            "settings": {"outputDir": s.output_dir, "days": s.days, "theme": s.theme, "palette": s.palette, "practice": s.practice, "autoCheck": s.auto_check,
                          "autoTime": s.auto_time, "autoWeekday": s.auto_weekday, "trayOnClose": s.tray_on_close,
                          "notify": s.notify, "checkUpdates": s.check_updates, "startWithWindows": self._autostart(),
                          "watchTerms": s.watch_terms},
             "schedule": self._schedule_text(), "lastRun": last, "today": date.today().isoformat(),
-            "fyStart": background.fy_start(date.today()).isoformat(),
+            "fyStart": background.fy_start(date.today()).isoformat(), "areas": list(area_order(s.practice)),
         }
 
     def today(self) -> str:
@@ -182,6 +185,8 @@ class Api:
         st = Store(db)
         try:
             uids, since, ts = st.last_run()
+            if not ts:  # only clients so far
+                return None
             return {"at": ts, "since": since.isoformat() if since else None, "count": len(uids)}
         finally:
             st.close()
@@ -230,6 +235,9 @@ class Api:
             s.save()
         elif key == "startWithWindows":
             background.set_autostart(bool(value))
+        elif key == "palette" and value in THEMES or key == "practice" and value in PRACTICES:
+            setattr(s, key, value)
+            s.save()
         elif key in mapping:
             setattr(s, mapping[key], value)
             if key == "autoCheck" and value != "off" and not s.last_auto_run:
@@ -244,11 +252,13 @@ class Api:
         return {"schedule": self._schedule_text(), **({"watchTerms": s.watch_terms, "dropped": dropped} if key == "watchTerms" else {})}
 
     def pick_folder(self):
+        """A folder the user chose, and what is in it. Nothing changes until use_folder()."""
         res = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=self._s.output_dir)
-        if res:
-            self.set_setting("outputDir", res[0])
-            return res[0]
-        return None
+        if not res:
+            return None
+        new = Path(res[0])
+        return {"path": str(new), "old": str(self._out()), "same": new.resolve() == self._out().resolve(),
+                "there": (new / "history.db").exists(), "here": (self._out() / "history.db").exists()}
 
     # ---------- fetch ----------
     def fetch(self, since_iso: str, auto: bool = False, asked: bool = True):
@@ -858,7 +868,7 @@ def main(start_hidden: bool = False):
             background.set_autostart(True)
     except Exception:  # noqa: BLE001
         pass
-    bg = {"dark": "#121A21", "light": "#F5F6F2"}.get(api._s.theme, "#F5F6F2")
+    bg = THEMES.get(api._s.palette, THEMES["ink"])[api._is_dark()]   # so that the window doesn't flash in another colour
     win = webview.create_window("Notified", url=str(resource("web/index.html")), js_api=api, width=1240, height=820,
                                 min_size=(980, 640), background_color=bg, hidden=start_hidden, text_select=True)
     api._window = win

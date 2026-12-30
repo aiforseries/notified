@@ -30,12 +30,28 @@ CREATE TABLE IF NOT EXISTS source_check (source_id TEXT PRIMARY KEY, last_ok TEX
   partial INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS last_run (uid TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS clients (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, type TEXT, data TEXT, created TEXT,
+  updated TEXT);
+CREATE TABLE IF NOT EXISTS client_match (client_id INTEGER, uid TEXT, state TEXT, updated TEXT, PRIMARY KEY (client_id, uid));
+CREATE TABLE IF NOT EXISTS filings_state (client_id INTEGER, filing_key TEXT, state TEXT DEFAULT 'open', filed_on TEXT DEFAULT '',
+  ack TEXT DEFAULT '', note TEXT DEFAULT '', due_override TEXT DEFAULT '', reason TEXT DEFAULT '', moved_by TEXT DEFAULT '',
+  steps TEXT DEFAULT '', snap TEXT DEFAULT '', updated TEXT, PRIMARY KEY (client_id, filing_key));
+CREATE TABLE IF NOT EXISTS client_events (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, event_id TEXT, date TEXT,
+  extra TEXT DEFAULT '', snap TEXT DEFAULT '', created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS client_manual (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, name TEXT, due TEXT,
+  created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS client_agm (client_id INTEGER, fy TEXT, date TEXT, updated TEXT, PRIMARY KEY (client_id, fy));
 """
 # doc_group: the entries that are one document in the register (main = the row's uid), so a stamp reaches all of them.
 # tracker_seen: what each tracker cell held when last read or written.
 # user_extra and source_span belong with user_meta and coverage, but v0.5 and earlier insert into those by position: a
 # new column there would break a copy of the old version that is still in the tray. Never add columns to old tables.
 # user_extra.stamps: {column: when it last changed}, valid while user_extra.updated equals user_meta.updated.
+# clients.data: the profile as JSON. filings_state: only what the user recorded; due dates are worked out from the rules.
+# filings_state.snap and client_events.snap: how it read then, so a record outlives a change of the rules. Ids are never
+# used again (AUTOINCREMENT), as filing keys contain them.
+CLIENT_TABLES = {"clients": ("id",), "client_match": ("client_id", "uid"), "filings_state": ("client_id", "filing_key"),
+                 "client_events": ("id",), "client_manual": ("id",), "client_agm": ("client_id", "fy")}
 META_COLS = {"Status": "status", "Owner": "owner", "Due": "due", "Notes": "notes"}
 
 
@@ -43,6 +59,10 @@ def _stamps(raw: str | None, stamped: str | None, updated: str | None) -> dict[s
     """Edit times per column. An older version saves all its columns with one time and doesn't touch these."""
     st = json.loads(raw) if raw else {}
     return st if stamped == updated else {**dict.fromkeys(("status", "owner", "notes"), updated or ""), "due": st.get("due", "")}
+
+
+class Stale(Exception):
+    """What was to be undone has been changed since."""
 
 
 def pdf_key(path: str | Path) -> str:
@@ -313,6 +333,77 @@ class Store:
     def forget_tracker(self, name: str):
         self.db.execute("DELETE FROM tracker_file WHERE file=?", (name,))
         self.db.execute("DELETE FROM tracker_seen WHERE file=?", (name,))
+
+    # ----- clients and their filings (see CLIENT_TABLES) -----
+    def rows(self, table: str, **where) -> list[dict]:
+        """Rows of one of the client tables."""
+        cols = [c[1] for c in self.db.execute(f"PRAGMA table_info({table})")]
+        cond = " AND ".join(f"{k}=?" for k in where) or "1"
+        return [dict(zip(cols, r)) for r in self.db.execute(f"SELECT * FROM {table} WHERE {cond} ORDER BY rowid", tuple(where.values()))]
+
+    def write_rows(self, changes: list[tuple[str, dict, dict | None]]) -> list[tuple]:
+        """Write several rows of the client tables in one transaction: (table, key, values), where the values are laid
+        over the row that is there, and None deletes it. A key without an id adds a row. Returns
+        [(table, key, row before, row after)], which undo_rows() takes back."""
+        done = []
+        self._begin()
+        try:
+            for table, key, values in changes:
+                before = self._row(table, key)
+                if values is None:
+                    after = None
+                    self._put_row(table, key, None)
+                else:
+                    after = {**(before or key), **values, "updated": datetime.now().isoformat()}
+                    new = self._put_row(table, key, after)
+                    if key.get("id", 0) is None:
+                        key = {"id": new}
+                    after = self._row(table, key)
+                done.append((table, key, before, after))
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            raise
+        return done
+
+    def undo_rows(self, done: list[tuple], empty: list[tuple[str, tuple]] = (), but: tuple[str, ...] = ()):
+        """Put back what write_rows() replaced: all of it, or, if any of it was changed since, nothing (Stale).
+        empty: (query, values) pairs that must still find nothing, for what has come to depend on the rows. but: columns
+        that may have changed (the number typed right after marking something filed)."""
+        self._begin()
+        try:
+            # a row written twice in one go: its first state is what comes back, its last is what must still be there
+            last = {(t, tuple(k.items())): after for t, k, _, after in done}
+            def same(a, b):
+                return a == b or bool(a and b) and all(a[c] == b[c] for c in a if c not in but and not (but and c == "updated"))
+            if any(not same(self._row(t, dict(k)), after) for (t, k), after in last.items()) \
+                    or any(self.db.execute(q, v).fetchone() for q, v in empty):
+                raise Stale
+            for t, k, before, _ in reversed(done):
+                self._put_row(t, k, before)
+            for t, k, before, _ in done:
+                owner = before and before.get("client_id")
+                if owner and not self._row("clients", {"id": owner}):
+                    raise Stale
+            self.db.commit()
+        except BaseException:
+            self.db.rollback()
+            raise
+
+    def _begin(self):
+        self.db.commit()
+        self.db.execute("BEGIN IMMEDIATE")
+
+    def _row(self, table: str, key: dict) -> dict | None:
+        assert tuple(key) == CLIENT_TABLES[table]
+        return next(iter(self.rows(table, **key)), None)
+
+    def _put_row(self, table: str, key: dict, row: dict | None) -> int:
+        if row is None:
+            self.db.execute(f"DELETE FROM {table} WHERE {' AND '.join(f'{k}=?' for k in key)}", tuple(key.values()))
+            return 0
+        return self.db.execute(f"INSERT OR REPLACE INTO {table} ({','.join(row)}) VALUES ({','.join('?' * len(row))})",
+                               tuple(row.values())).lastrowid
 
     # ----- saved PDFs -----
     def pdf_claims(self) -> dict[str, dict[str, str]]:

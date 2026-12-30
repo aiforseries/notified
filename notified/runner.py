@@ -102,6 +102,8 @@ class Settings:
     pdf_regulators: list[str] = field(default_factory=list)
     known_ids: list[str] = field(default_factory=list)    # sources that existed when `enabled` was saved
     theme: str = "system"             # light | dark | system
+    palette: str = "ink"              # one of palette.THEMES
+    practice: str = "ca"              # ca | cs | both: whose work comes first in lists
     auto_check: str = "off"           # off | daily | weekly
     auto_time: str = "09:00"
     auto_weekday: int = 0             # 0 = Monday

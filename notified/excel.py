@@ -39,10 +39,10 @@ COLUMNS = [  # (header, width)
 COL = {h: i for i, (h, _) in enumerate(COLUMNS, 1)}
 HEADER_ROW = 5  # rows 1-3: sheet heading and context
 
-# palette: the app's ledger ink, green ink and stamp violet
+# palette: the app's ledger ink, blue accent and stamp violet
 INK, INK2, INK3 = "1D2A33", "56646C", "8A969B"
 RULE, PAPER = "DDE1DA", "F5F6F2"
-GREEN, VIOLET, AMBER, DANGER = "1E6B52", "5B3E96", "8A5A12", "A33A2C"
+ACCENT, VIOLET, AMBER, DANGER = "2C4390", "5B3E96", "8A5A12", "A33A2C"
 SANS, SERIF = "Segoe UI", "Sitka Text"
 
 THIN = Side(style="thin", color=RULE)
@@ -52,7 +52,7 @@ HEAD_FONT = Font(name="Segoe UI Semibold", size=10, color="FFFFFF")
 BODY = Font(name=SANS, size=10, color=INK)
 MUTED = Font(name=SANS, size=9.5, color=INK2)
 TITLE_LINK = Font(name=SERIF, size=10.5, color=INK)
-LINK = Font(name=SANS, size=10, color=GREEN, underline="single")
+LINK = Font(name=SANS, size=10, color=ACCENT, underline="single")
 WRAP_TOP = Alignment(wrap_text=True, vertical="top")
 TOP = Alignment(vertical="top")
 
@@ -183,7 +183,7 @@ def write_tracker(path: Path, rows: list[dict], new_uids: set[str], run_log: lis
     _register(wb.active, RUN_SHEET, [r for r in run_rows if not noise(r)], new_uids, keep, sources_by_id,
               heading="Latest fetch",
               context=f"Fetched {when:%d %b %Y, %H:%M}.  {_count(sum(1 for r in run_rows if not noise(r)), 'update')}, "
-                      f"{n_new} new.", tab=GREEN)
+                      f"{n_new} new.", tab=ACCENT)
     _register(wb.create_sheet(), HISTORY_SHEET, [r for r in rows if not noise(r)], new_uids, keep, sources_by_id,
               heading="All updates", context=f"{_count(sum(1 for r in rows if not noise(r)), 'update')} fetched so far.",
               tab=INK)
@@ -369,7 +369,7 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
                                                color=VIOLET if marker == "New" else AMBER)
         kc = ws.cell(n, COL["Key change"])
         if kc.value:
-            kc.font = Font(name="Segoe UI Semibold", size=9.5, color=GREEN if kc.value == "Key change" else AMBER)
+            kc.font = Font(name="Segoe UI Semibold", size=9.5, color=ACCENT if kc.value == "Key change" else AMBER)
         t = ws.cell(n, COL["Title"])
         t.font, t.alignment = TITLE_LINK, WRAP_TOP
         if r["url"]:
@@ -396,7 +396,7 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
     dv.add(rng)
     styles = {
         "Relevant - action needed": (PatternFill("solid", fgColor="F6E3DF"), Font(color=DANGER, bold=True)),
-        "Reviewed / noted": (PatternFill("solid", fgColor="E3EEE8"), Font(color=GREEN)),
+        "Reviewed / noted": (PatternFill("solid", fgColor="E6EAF7"), Font(color=ACCENT)),
         "Not relevant": (None, Font(color=INK3)),
         "To review": (None, Font(color=VIOLET)),
     }
@@ -453,7 +453,7 @@ def _sources_sheet(ws, run_log, when: datetime):
         ws.cell(n, 1).font = MUTED
         ws.cell(n, 6).font, ws.cell(n, 6).alignment = Font(name=SANS, size=9.5, color=DANGER), WRAP_TOP
         ok = e["status"] == "OK"
-        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=GREEN if ok else AMBER if e["status"] == "PARTIAL" else DANGER)
+        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=ACCENT if ok else AMBER if e["status"] == "PARTIAL" else DANGER)
         if e["homepage"]:
             ws.cell(n, 7).hyperlink, ws.cell(n, 7).font = e["homepage"], LINK
 

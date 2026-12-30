@@ -1,0 +1,2636 @@
+{
+ "checked": "2026-12-30",
+ "rules": [
+  {
+   "id": "gstr1_monthly",
+   "name": "GST sales return (monthly)",
+   "form": "GSTR-1",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "GST registered, filing every month.",
+   "applies": {
+    "facts": {
+     "gst": true
+    },
+    "scheme": "monthly"
+   },
+   "maybe": [
+    "gst",
+    "gst_scheme"
+   ],
+   "due": {
+    "every": "month",
+    "day": 11,
+    "after_months": 1
+   },
+   "steps": [
+    "Export the month's sales, credit notes and debit notes.",
+    "Check GSTINs, tax rates and HSN codes.",
+    "Enter or upload them on the GST portal. Compare the summary with the books.",
+    "File with DSC or EVC, even if there were no sales (nil return).",
+    "Save the ARN."
+   ],
+   "keep_ready": [
+    "Sales register",
+    "Credit and debit notes",
+    "Export and e-invoice details",
+    "HSN summary"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 37, rule 59; Notification 83/2020-Central Tax",
+   "source": "https://gstcouncil.gov.in/sites/default/files/2024-05/notfctn-83-central-tax-english-2020.pdf",
+   "confidence": "sure",
+   "note": "Not for composition dealers. They file CMP-08 and GSTR-4, which this app does not track yet."
+  },
+  {
+   "id": "gstr3b_monthly",
+   "name": "GST summary return and payment (monthly)",
+   "form": "GSTR-3B",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "GST registered, filing every month.",
+   "applies": {
+    "facts": {
+     "gst": true
+    },
+    "scheme": "monthly"
+   },
+   "maybe": [
+    "gst",
+    "gst_scheme"
+   ],
+   "due": {
+    "every": "month",
+    "day": 20,
+    "after_months": 1
+   },
+   "steps": [
+    "File GSTR-1 first.",
+    "Match input tax credit in the books with GSTR-2B.",
+    "Check reverse charge and any credit to reverse.",
+    "Pay the tax due, then file GSTR-3B with DSC or EVC.",
+    "Save the ARN and the payment challan."
+   ],
+   "keep_ready": [
+    "GSTR-1 as filed",
+    "GSTR-2B",
+    "Purchase register",
+    "Reverse charge list",
+    "Cash and credit ledger balances"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 39, rule 61(1)(i)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule61_v1.00.html",
+   "confidence": "sure",
+   "note": "Not for composition dealers. They file CMP-08 and GSTR-4, which this app does not track yet. March 2026 alone was extended to 21 April 2026."
+  },
+  {
+   "id": "gstr1_qrmp",
+   "name": "GST sales return (quarterly)",
+   "form": "GSTR-1",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "GST registered under the quarterly (QRMP) scheme.",
+   "applies": {
+    "facts": {
+     "gst": true
+    },
+    "scheme": "qrmp"
+   },
+   "maybe": [
+    "gst",
+    "gst_scheme"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-13",
+     "Q2": "10-13",
+     "Q3": "01-13",
+     "Q4": "04-13"
+    }
+   },
+   "steps": [
+    "Collect the quarter's sales, credit notes and debit notes.",
+    "Leave out invoices already sent through the Invoice Furnishing Facility (IFF).",
+    "Check GSTINs, rates and HSN codes.",
+    "File on the GST portal, even if there were no sales.",
+    "Save the ARN."
+   ],
+   "keep_ready": [
+    "Sales register for the quarter",
+    "IFF already filed",
+    "Credit and debit notes",
+    "HSN summary"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 37, rule 59; Notification 83/2020-Central Tax",
+   "source": "https://gstcouncil.gov.in/sites/default/files/2024-05/notfctn-83-central-tax-english-2020.pdf",
+   "confidence": "sure",
+   "note": "IFF for the first two months of a quarter is optional, so it is not listed separately. It closes on the 13th of the next month. Not for composition dealers. They file CMP-08 and GSTR-4, which this app does not track yet."
+  },
+  {
+   "id": "pmt06_qrmp",
+   "name": "GST monthly tax payment (quarterly filers)",
+   "form": "PMT-06",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "Under the quarterly (QRMP) scheme, for the first two months of each quarter.",
+   "applies": {
+    "facts": {
+     "gst": true
+    },
+    "scheme": "qrmp"
+   },
+   "maybe": [
+    "gst",
+    "gst_scheme"
+   ],
+   "due": {
+    "every": "instalments",
+    "dates": [
+     "05-25",
+     "06-25",
+     "08-25",
+     "09-25",
+     "11-25",
+     "12-25",
+     "02-25",
+     "03-25"
+    ]
+   },
+   "steps": [
+    "This pays for the month before: 25 May is for April, 25 June is for May, and so on.",
+    "Choose the fixed sum method (ready challan) or work out the actual tax.",
+    "Check whether the cash and credit ledgers already cover it. If so, no payment is needed.",
+    "Pay with challan PMT-06 on the GST portal and save it."
+   ],
+   "keep_ready": [
+    "Sales and purchases for the month",
+    "Cash and credit ledger balances",
+    "GSTR-2B"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 39(7), rule 61(3)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule61_v1.00.html",
+   "confidence": "sure",
+   "note": "Nothing is due for the third month here. That tax is paid with the quarterly GSTR-3B."
+  },
+  {
+   "id": "gstr3b_qrmp",
+   "name": "GST summary return and payment (quarterly)",
+   "form": "GSTR-3B",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "GST registered under the quarterly (QRMP) scheme.",
+   "applies": {
+    "facts": {
+     "gst": true
+    },
+    "scheme": "qrmp"
+   },
+   "maybe": [
+    "gst",
+    "gst_scheme"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-22",
+     "Q2": "10-22",
+     "Q3": "01-22",
+     "Q4": "04-22"
+    }
+   },
+   "steps": [
+    "Check the client's State. The due date is the 22nd or the 24th (see the note).",
+    "File the quarterly GSTR-1 first.",
+    "Match input tax credit with GSTR-2B.",
+    "Set off the two monthly PMT-06 payments and pay the balance.",
+    "File with DSC or EVC and save the ARN."
+   ],
+   "keep_ready": [
+    "GSTR-1 as filed",
+    "GSTR-2B for the quarter",
+    "PMT-06 challans",
+    "Purchase register"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 39, rule 61(1)(ii)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule61_v1.00.html",
+   "confidence": "check",
+   "note": "The earlier date, the 22nd, is shown. It applies to Chhattisgarh, Madhya Pradesh, Gujarat, Maharashtra, Karnataka, Goa, Kerala, Tamil Nadu, Telangana, Andhra Pradesh, Daman and Diu and Dadra and Nagar Haveli, Puducherry, Andaman and Nicobar Islands and Lakshadweep. All other States and Union territories, including Delhi, have until the 24th. If the client is there, change the date."
+  },
+  {
+   "id": "gstr9_annual",
+   "name": "GST annual return",
+   "form": "GSTR-9 / GSTR-9C",
+   "area": "GST",
+   "regulator": "GST Department",
+   "who": "GST registered with turnover above Rs 2 crore in the year. GSTR-9C is also needed above Rs 5 crore.",
+   "applies": {
+    "facts": {
+     "gst": true,
+     "gst_annual": true
+    }
+   },
+   "maybe": [
+    "gst",
+    "gst_annual"
+   ],
+   "due": {
+    "every": "year",
+    "date": "12-31",
+    "from": "2026-03-31"
+   },
+   "steps": [
+    "File all GSTR-1 and GSTR-3B for the year first.",
+    "Match the returns with the books and GSTR-2B.",
+    "Pay any extra tax through DRC-03.",
+    "File GSTR-9. Above Rs 5 crore, also file GSTR-9C."
+   ],
+   "keep_ready": [
+    "All GSTR-1 and GSTR-3B for the year",
+    "Audited accounts",
+    "Credit reconciliation",
+    "HSN summary"
+   ],
+   "portal": "https://www.gst.gov.in",
+   "law": "CGST Act section 44, rule 80; Notification 15/2025-Central Tax",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter8/rule80_v1.00.html",
+   "confidence": "sure",
+   "note": "Where GSTR-9C is needed, the annual return counts as complete only when both are filed. Composition dealers do not file GSTR-9."
+  },
+  {
+   "id": "advance_tax",
+   "name": "Advance income tax",
+   "form": "Challan (advance tax)",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Anyone whose tax for the year, after TDS and TCS, is Rs 10,000 or more.",
+   "applies": {
+    "facts": {
+     "advance_tax": true,
+     "presumptive": false
+    }
+   },
+   "maybe": [
+    "advance_tax",
+    "presumptive"
+   ],
+   "due": {
+    "every": "instalments",
+    "dates": [
+     "06-15",
+     "09-15",
+     "12-15",
+     "03-15"
+    ]
+   },
+   "steps": [
+    "Estimate the year's income and tax, less TDS and TCS.",
+    "Pay up to the running total: 15% by 15 June, 45% by 15 September, 75% by 15 December, 100% by 15 March.",
+    "Pay through e-Pay Tax. For income from 1 April 2026, choose the 2025 Act and the right tax year.",
+    "Save the challan."
+   ],
+   "keep_ready": [
+    "Profit estimate to date",
+    "Form 26AS / AIS for TDS and TCS",
+    "Earlier advance tax challans"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 sections 403 to 408 (earlier: 1961 Act sections 207 to 211)",
+   "source": "https://taxguru.in/income-tax/advance-tax-income-tax-act-2025-liability-due-dates-interest.html",
+   "confidence": "sure",
+   "note": ""
+  },
+  {
+   "id": "advance_tax_presumptive",
+   "name": "Advance income tax (presumptive income)",
+   "form": "Challan (advance tax)",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Anyone on presumptive income whose tax for the year, after TDS and TCS, is Rs 10,000 or more.",
+   "applies": {
+    "facts": {
+     "advance_tax": true,
+     "presumptive": true
+    }
+   },
+   "maybe": [
+    "advance_tax",
+    "presumptive"
+   ],
+   "due": {
+    "every": "instalments",
+    "dates": [
+     "03-15"
+    ]
+   },
+   "steps": [
+    "Estimate the year's income and tax, less TDS and TCS.",
+    "Pay all of it by 15 March.",
+    "Pay through e-Pay Tax. For income from 1 April 2026, choose the 2025 Act and the right tax year.",
+    "Save the challan."
+   ],
+   "keep_ready": [
+    "Profit estimate to date",
+    "Form 26AS / AIS for TDS and TCS",
+    "Earlier advance tax challans"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 sections 403 to 408 (earlier: 1961 Act sections 207 to 211)",
+   "source": "https://taxguru.in/income-tax/advance-tax-income-tax-act-2025-liability-due-dates-interest.html",
+   "confidence": "sure",
+   "note": "Income taxed as a fixed share of turnover or receipts (section 58; earlier 44AD and 44ADA) has one instalment instead of four."
+  },
+  {
+   "id": "itr_company_ay2627",
+   "name": "Company income tax return (income of 2025-26)",
+   "form": "ITR-6",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Every company, even with no income.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "11-21",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "sure",
+   "note": "CBDT Circular 07/2026 moved the date for this year from 31 October to 21 November 2026. If the client has international or specified domestic transactions that need a transfer pricing report, the date is 30 November. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_company",
+   "name": "Company income tax return",
+   "form": "ITR-6",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Every company, even with no income.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "10-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "sure",
+   "note": "If the client has international or specified domestic transactions that need a transfer pricing report, the date is 30 November. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_audit_ay2627",
+   "name": "Income tax return (accounts audited) (income of 2025-26)",
+   "form": "ITR-5 / ITR-3",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "LLPs, firms and proprietors whose accounts must be audited.",
+   "applies": {
+    "types": [
+     "llp",
+     "partnership",
+     "proprietor"
+    ],
+    "facts": {
+     "tax_audit": true
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "11-21",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "sure",
+   "note": "CBDT Circular 07/2026 moved the date for this year from 31 October to 21 November 2026. LLPs and firms use ITR-5. Proprietors use ITR-3. If the client has international or specified domestic transactions that need a transfer pricing report, the date is 30 November. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_audit",
+   "name": "Income tax return (accounts audited)",
+   "form": "ITR-5 / ITR-3",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "LLPs, firms and proprietors whose accounts must be audited.",
+   "applies": {
+    "types": [
+     "llp",
+     "partnership",
+     "proprietor"
+    ],
+    "facts": {
+     "tax_audit": true
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "10-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "sure",
+   "note": "LLPs and firms use ITR-5. Proprietors use ITR-3. If the client has international or specified domestic transactions that need a transfer pricing report, the date is 30 November. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_noaudit_ay2627",
+   "name": "Income tax return (no audit) (income of 2025-26)",
+   "form": "ITR-5 / ITR-3 / ITR-4",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Firms and proprietors with business income whose accounts need no audit.",
+   "applies": {
+    "types": [
+     "partnership",
+     "proprietor"
+    ],
+    "facts": {
+     "tax_audit": false
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "08-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "sure",
+   "note": "Firms use ITR-5. Proprietors use ITR-3. Either may use ITR-4 if it qualifies for presumptive taxation. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_noaudit",
+   "name": "Income tax return (no audit)",
+   "form": "ITR-5 / ITR-3 / ITR-4",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Firms and proprietors with business income whose accounts need no audit.",
+   "applies": {
+    "types": [
+     "partnership",
+     "proprietor"
+    ],
+    "facts": {
+     "tax_audit": false
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "08-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "sure",
+   "note": "Firms use ITR-5. Proprietors use ITR-3. Either may use ITR-4 if it qualifies for presumptive taxation. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_llp_noaudit_ay2627",
+   "name": "LLP income tax return (no audit) (income of 2025-26)",
+   "form": "ITR-5",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "LLPs whose accounts need no audit under any law.",
+   "applies": {
+    "types": [
+     "llp"
+    ],
+    "facts": {
+     "tax_audit": false
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "08-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "An LLP with turnover above Rs 40 lakh or contribution above Rs 25 lakh needs an audit under the LLP Act, even without a tax audit. Its date is then the later one: 21 November 2026 for income of 2025-26, and 31 October for later years. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_llp_noaudit",
+   "name": "LLP income tax return (no audit)",
+   "form": "ITR-5",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "LLPs whose accounts need no audit under any law.",
+   "applies": {
+    "types": [
+     "llp"
+    ],
+    "facts": {
+     "tax_audit": false
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "08-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "An LLP with turnover above Rs 40 lakh or contribution above Rs 25 lakh needs an audit under the LLP Act, even without a tax audit. Its date is then the later one: 21 November 2026 for income of 2025-26, and 31 October for later years. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_trust_ay2627",
+   "name": "Trust income tax return (income of 2025-26)",
+   "form": "ITR-7",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Trusts and non-profits whose accounts must be audited.",
+   "applies": {
+    "types": [
+     "trust"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "11-21",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Audit report",
+    "Final accounts",
+    "Registration order",
+    "Donation and application details",
+    "Form 26AS and AIS"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "check",
+   "note": "CBDT Circular 07/2026 moved the date for this year from 31 October to 21 November 2026. If no audit is needed, the date is earlier: 31 July, or 31 August if there is business income. Confirm which one applies. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_trust",
+   "name": "Trust income tax return",
+   "form": "ITR-7",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Trusts and non-profits whose accounts must be audited.",
+   "applies": {
+    "types": [
+     "trust"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "10-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Audit report",
+    "Final accounts",
+    "Registration order",
+    "Donation and application details",
+    "Form 26AS and AIS"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "If no audit is needed, the date is earlier: 31 July, or 31 August if there is business income. Confirm which one applies. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_other_ay2627",
+   "name": "Income tax return (income of 2025-26)",
+   "form": "ITR form depends on the client",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Other clients with taxable income or a duty to file.",
+   "applies": {
+    "types": [
+     "other"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "07-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "The earliest date is shown. It is 31 August for business income without audit, and later where accounts are audited: 21 November 2026 for income of 2025-26, and 31 October for later years. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_other",
+   "name": "Income tax return",
+   "form": "ITR form depends on the client",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Other clients with taxable income or a duty to file.",
+   "applies": {
+    "types": [
+     "other"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "07-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and any audit report first.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Form 26AS and AIS",
+    "TDS certificates",
+    "Advance tax challans",
+    "Last year's return"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "The earliest date is shown. It is 31 August for business income without audit, and later where accounts are audited: 21 November 2026 for income of 2025-26, and 31 October for later years. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "tax_audit_ay2627",
+   "name": "Tax audit report (income of 2025-26)",
+   "form": "Form 3CA or 3CB, with 3CD",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Clients who need a tax audit.",
+   "applies": {
+    "facts": {
+     "tax_audit": true
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "10-21",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Confirm the audit is needed for this year.",
+    "Finish the accounts and collect the details for each clause.",
+    "The auditor fills, signs and uploads the report.",
+    "The client accepts it on the income tax portal.",
+    "Save the acknowledgement before filing the return."
+   ],
+   "keep_ready": [
+    "Final accounts and trial balance",
+    "Loans and cash payments list",
+    "TDS and GST returns",
+    "Fixed asset additions",
+    "Unpaid statutory dues and MSME dues"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 44AB",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "sure",
+   "note": "CBDT Circular 07/2026 moved the date from 30 September to 21 October 2026. Transfer pricing cases were not covered: their date was 31 October 2026."
+  },
+  {
+   "id": "tax_audit",
+   "name": "Tax audit report",
+   "form": "Form 26",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Clients who need a tax audit.",
+   "applies": {
+    "facts": {
+     "tax_audit": true
+    }
+   },
+   "maybe": [
+    "tax_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "09-30",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Confirm the audit is needed for this year.",
+    "Finish the accounts and collect the details for each clause.",
+    "The auditor fills, signs and uploads the report.",
+    "The client accepts it on the income tax portal.",
+    "Save the acknowledgement before filing the return."
+   ],
+   "keep_ready": [
+    "Final accounts and trial balance",
+    "Loans and cash payments list",
+    "TDS and GST returns",
+    "Fixed asset additions",
+    "Unpaid statutory dues and MSME dues"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 63, Income-tax Rules 2026 rule 47",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Form 26 replaces Forms 3CA, 3CB and 3CD from Tax Year 2026-27. It is due one month before the return. Transfer pricing cases have until 31 October."
+  },
+  {
+   "id": "trust_audit_ay2627",
+   "name": "Trust audit report (income of 2025-26)",
+   "form": "Form 10B or 10BB",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Registered trusts and non-profits whose income before exemption is above the tax-free limit.",
+   "applies": {
+    "types": [
+     "trust"
+    ],
+    "facts": {
+     "trust_audit": true
+    }
+   },
+   "maybe": [
+    "trust_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "10-21",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Confirm the audit is needed for this year.",
+    "Finish the accounts and collect the details for each clause.",
+    "The auditor fills, signs and uploads the report.",
+    "The client accepts it on the income tax portal.",
+    "Save the acknowledgement before filing the return."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Registration order",
+    "Donation register",
+    "Application of income details"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 12A(1)(b), rule 17B",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "check",
+   "note": "Circular 07/2026 moved the audit report date for audited cases from 30 September to 21 October 2026. Confirm the trust is covered."
+  },
+  {
+   "id": "trust_audit",
+   "name": "Trust audit report",
+   "form": "Form 112",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Registered non-profits whose income before exemption is above the tax-free limit.",
+   "applies": {
+    "types": [
+     "trust"
+    ],
+    "facts": {
+     "trust_audit": true
+    }
+   },
+   "maybe": [
+    "trust_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "09-30",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and collect the details for each clause.",
+    "The auditor fills, signs and uploads the report.",
+    "The client accepts it on the income tax portal.",
+    "Save the acknowledgement before filing the return."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Registration order",
+    "Donation register",
+    "Application of income details"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 348, Income-tax Rules 2026 rule 188",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Form 112 replaces Forms 10B and 10BB from Tax Year 2026-27. It is due one month before the return."
+  },
+  {
+   "id": "trust_donations",
+   "name": "Donation statement and donor certificates",
+   "form": "Form 113 and Form 114",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Trusts approved to give donors a tax deduction (80G type approval).",
+   "applies": {
+    "types": [
+     "trust"
+    ],
+    "facts": {
+     "donations_80g": true
+    }
+   },
+   "maybe": [
+    "donations_80g"
+   ],
+   "due": {
+    "every": "year",
+    "date": "05-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "List the year's donations with donor name, ID and amount.",
+    "File Form 113 on the income tax portal.",
+    "Download Form 114 and give one to each donor by the same date."
+   ],
+   "keep_ready": [
+    "Donation register",
+    "Donor PAN or other ID",
+    "Approval order"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 354(1), Income-tax Rules 2026 rule 190",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "These replace Forms 10BD and 10BE."
+  },
+  {
+   "id": "tds_deposit",
+   "name": "Deposit TDS and TCS",
+   "form": "TDS/TCS challan",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who deducts TDS or collects TCS.",
+   "applies": {
+    "facts": {
+     "tds": true
+    }
+   },
+   "maybe": [
+    "tds"
+   ],
+   "due": {
+    "every": "month",
+    "day": 7,
+    "after_months": 1,
+    "month_days": {
+     "3": "04-30"
+    }
+   },
+   "steps": [
+    "List payments made or booked in the month where TDS applies, and any TCS collected.",
+    "Check the rate and PAN for each.",
+    "Pay through e-Pay Tax. Use the 2025 Act for amounts from 1 April 2026.",
+    "Save the challan. It is needed for the quarterly statement.",
+    "If nothing was deducted or collected, mark this Not applicable."
+   ],
+   "keep_ready": [
+    "TDS and TCS ledgers",
+    "Salary TDS working",
+    "Vendor PANs",
+    "Earlier challans"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Rules 2026 rule 218 (earlier: Income-tax Rules 1962 rules 30 and 37CA)",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "March is due by 30 April. Under the old Act, TCS collected in March 2026 was due by 7 April 2026. Government offices follow different dates. TDS reported in Form 141 (such as property purchase) has 30 days from the end of the month."
+  },
+  {
+   "id": "tds_salary_stmt",
+   "name": "TDS statement: salaries",
+   "form": "Form 138",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Employers who deduct TDS from salaries.",
+   "applies": {
+    "facts": {
+     "tds": true,
+     "tds_salary": true
+    }
+   },
+   "maybe": [
+    "tds",
+    "tds_salary"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-31",
+     "Q2": "10-31",
+     "Q3": "01-31",
+     "Q4": "05-31"
+    },
+    "from": "2026-06-30"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Deduction list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 397(3)(b), Income-tax Rules 2026 rule 219",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Replaces Form 24Q for quarters from 1 April 2026. If none was deducted in a quarter, mark that one Not applicable."
+  },
+  {
+   "id": "tds_other_stmt",
+   "name": "TDS statement: payments other than salary",
+   "form": "Form 140",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who deducts TDS on rent, fees, contracts, interest and similar payments to residents.",
+   "applies": {
+    "facts": {
+     "tds": true
+    }
+   },
+   "maybe": [
+    "tds"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-31",
+     "Q2": "10-31",
+     "Q3": "01-31",
+     "Q4": "05-31"
+    },
+    "from": "2026-06-30"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Deduction list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 397(3)(b), Income-tax Rules 2026 rule 219",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Replaces Form 26Q for quarters from 1 April 2026. If there was none in the quarter, mark this Not applicable."
+  },
+  {
+   "id": "tds_nr_stmt",
+   "name": "TDS statement: payments to non-residents",
+   "form": "Form 144",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who deducted TDS from payments to non-residents.",
+   "applies": {
+    "facts": {
+     "tds": true,
+     "tds_nonresident": true
+    }
+   },
+   "maybe": [
+    "tds",
+    "tds_nonresident"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-31",
+     "Q2": "10-31",
+     "Q3": "01-31",
+     "Q4": "05-31"
+    },
+    "from": "2026-06-30"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Deduction list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 397(3)(b), Income-tax Rules 2026 rule 219",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Replaces Form 27Q for quarters from 1 April 2026. If there was none in the quarter, mark this Not applicable."
+  },
+  {
+   "id": "tcs_stmt",
+   "name": "TCS statement",
+   "form": "Form 143",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who collected TCS.",
+   "applies": {
+    "facts": {
+     "tds": true,
+     "tcs": true
+    }
+   },
+   "maybe": [
+    "tds",
+    "tcs"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-31",
+     "Q2": "10-31",
+     "Q3": "01-31",
+     "Q4": "05-31"
+    },
+    "from": "2026-06-30"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Collection list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 397(3)(b), Income-tax Rules 2026 rule 219",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Replaces Form 27EQ for quarters from 1 April 2026. If none was collected in the quarter, mark this Not applicable."
+  },
+  {
+   "id": "tds_stmt_old",
+   "name": "TDS statements for January to March 2026 (old Act)",
+   "form": "Form 24Q / 26Q / 27Q",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who deducted TDS in January to March 2026.",
+   "applies": {
+    "facts": {
+     "tds": true
+    }
+   },
+   "maybe": [
+    "tds"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-31",
+     "Q2": "10-31",
+     "Q3": "01-31",
+     "Q4": "05-31"
+    },
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Deduction list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 200(3), Income-tax Rules 1962 rule 31A",
+   "source": "https://blog.tdsman.com/2026/04/tds-tcs-compliances-reminder-for-april-may-2026/",
+   "confidence": "sure",
+   "note": "This was the last quarter on the old forms. Corrections for it also use the old forms."
+  },
+  {
+   "id": "tcs_stmt_old",
+   "name": "TCS statement for January to March 2026 (old Act)",
+   "form": "Form 27EQ",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who collected TCS in January to March 2026.",
+   "applies": {
+    "facts": {
+     "tds": true,
+     "tcs": true
+    }
+   },
+   "maybe": [
+    "tds",
+    "tcs"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-15",
+     "Q2": "10-15",
+     "Q3": "01-15",
+     "Q4": "05-15"
+    },
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Check that every challan for the quarter is paid.",
+    "Check PANs, amounts and rates against the books.",
+    "Prepare the file with the current return utility and validate it.",
+    "Upload it and save the token or acknowledgement number.",
+    "Check TRACES later for defaults and correct them."
+   ],
+   "keep_ready": [
+    "Challans for the quarter",
+    "Deduction list with PANs",
+    "TAN login",
+    "Last statement's acknowledgement"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 206C(3), Income-tax Rules 1962 rule 31AA",
+   "source": "https://blog.tdsman.com/2026/04/tds-tcs-compliances-reminder-for-april-may-2026/",
+   "confidence": "sure",
+   "note": "If none was collected in the quarter, mark this Not applicable."
+  },
+  {
+   "id": "tds_cert_salary",
+   "name": "Give salary TDS certificates to employees",
+   "form": "Form 130",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Employers who deducted TDS from salaries.",
+   "applies": {
+    "facts": {
+     "tds": true,
+     "tds_salary": true
+    }
+   },
+   "maybe": [
+    "tds",
+    "tds_salary"
+   ],
+   "due": {
+    "every": "year",
+    "date": "06-15",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "File the TDS or TCS statement first.",
+    "Download the certificates from TRACES. Ones made any other way are not valid.",
+    "Check names, PANs and amounts, then sign.",
+    "Give each person their certificate and keep a record."
+   ],
+   "keep_ready": [
+    "Filed statement acknowledgement",
+    "TRACES login",
+    "Digital signature"
+   ],
+   "portal": "https://www.tdscpc.gov.in",
+   "law": "Income-tax Act 2025 section 395(4), Income-tax Rules 2026 rule 215",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Replaces Form 16. The first one is for 2026-27.",
+   "task": true
+  },
+  {
+   "id": "tds_cert_other",
+   "name": "Give TDS and TCS certificates",
+   "form": "Form 131 / Form 133",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who filed Form 140, 144 or 143 for the quarter.",
+   "applies": {
+    "facts": {
+     "tds": true
+    }
+   },
+   "maybe": [
+    "tds"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "08-15",
+     "Q2": "11-15",
+     "Q3": "02-15",
+     "Q4": "06-15"
+    },
+    "from": "2026-06-30"
+   },
+   "steps": [
+    "File the TDS or TCS statement first.",
+    "Download the certificates from TRACES. Ones made any other way are not valid.",
+    "Check names, PANs and amounts, then sign.",
+    "Give each person their certificate and keep a record."
+   ],
+   "keep_ready": [
+    "Filed statement acknowledgement",
+    "TRACES login",
+    "Digital signature"
+   ],
+   "portal": "https://www.tdscpc.gov.in",
+   "law": "Income-tax Act 2025 section 395(4), Income-tax Rules 2026 rule 215",
+   "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+   "confidence": "sure",
+   "note": "Form 131 is for TDS and replaces Form 16A. Form 133 is for TCS and replaces Form 27D. If there is nothing to certify for the quarter, mark this Not applicable. Due within 15 days of the statement's due date.",
+   "task": true
+  },
+  {
+   "id": "tds_cert_old",
+   "name": "Give TDS certificates for 2025-26 (old Act)",
+   "form": "Form 16, and Form 16A for the last quarter",
+   "area": "TDS",
+   "regulator": "Income Tax Department",
+   "who": "Anyone who deducted TDS in 2025-26.",
+   "applies": {
+    "facts": {
+     "tds": true
+    }
+   },
+   "maybe": [
+    "tds"
+   ],
+   "due": {
+    "every": "year",
+    "date": "06-15",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "File the TDS or TCS statement first.",
+    "Download the certificates from TRACES. Ones made any other way are not valid.",
+    "Check names, PANs and amounts, then sign.",
+    "Give each person their certificate and keep a record."
+   ],
+   "keep_ready": [
+    "Filed statement acknowledgement",
+    "TRACES login",
+    "Digital signature"
+   ],
+   "portal": "https://www.tdscpc.gov.in",
+   "law": "Income-tax Act 1961 section 203, Income-tax Rules 1962 rule 31",
+   "source": "https://www.incometaxindia.gov.in/documents/81799/11848482/FAQs-on-Interplay-and-Transition.pdf",
+   "confidence": "sure",
+   "note": "Salary paid up to 31 March 2026 uses the old Form 16.",
+   "task": true
+  },
+  {
+   "id": "pf_monthly",
+   "name": "PF contribution and return",
+   "form": "ECR (Form VII)",
+   "area": "PF and ESI",
+   "regulator": "EPFO",
+   "who": "Employers registered for provident fund.",
+   "applies": {
+    "facts": {
+     "pf": true
+    }
+   },
+   "maybe": [
+    "pf"
+   ],
+   "due": {
+    "every": "month",
+    "day": 15,
+    "after_months": 1
+   },
+   "steps": [
+    "Finalise the month's wages, joiners and leavers.",
+    "Prepare the ECR file and upload it on the EPFO employer portal.",
+    "Check the total for PF, pension, insurance and administrative charges.",
+    "Pay the challan and save it with the TRRN."
+   ],
+   "keep_ready": [
+    "Wage register",
+    "UANs of all members",
+    "Joiners and leavers list",
+    "Contractor workers' details"
+   ],
+   "portal": "https://unifiedportal-emp.epfindia.gov.in/epfo/",
+   "law": "Employees' Provident Funds Scheme 2026, paragraphs 20, 24 and 28 (Code on Social Security 2020)",
+   "source": "https://taxguru.in/corporate-law/employees-provident-funds-scheme-2026.html",
+   "confidence": "sure",
+   "note": "September 2026 alone was extended to 31 October 2026. The PF wage ceiling is Rs 25,000 a month from 17 September 2026. Principal employers using contractors also have a monthly abstract (Form XII) due within 20 days."
+  },
+  {
+   "id": "esi_monthly",
+   "name": "ESI contribution and return",
+   "form": "ESI challan and Form 2",
+   "area": "PF and ESI",
+   "regulator": "ESIC",
+   "who": "Employers registered for employees' state insurance.",
+   "applies": {
+    "facts": {
+     "esi": true
+    }
+   },
+   "maybe": [
+    "esi"
+   ],
+   "due": {
+    "every": "month",
+    "day": 15,
+    "after_months": 1
+   },
+   "steps": [
+    "Finalise wages and days worked for covered employees.",
+    "Register new employees first.",
+    "Upload the monthly contribution on the ESIC employer portal.",
+    "Create the challan, pay it and save it."
+   ],
+   "keep_ready": [
+    "Wage and attendance register",
+    "Insurance numbers",
+    "New joiner details",
+    "Contractor workers' details"
+   ],
+   "portal": "https://www.esic.gov.in",
+   "law": "ESI (General) Regulations 2026, regulations 16, 18 and 19 (Code on Social Security 2020)",
+   "source": "https://foxmandal.in/news/new-esic-regulations-2026-revised-employer-obligations/",
+   "confidence": "sure",
+   "note": "New regulations were published on 21 November 2026. The 15-day limit did not change. Check the portal for the return format in use."
+  }
+ ],
+ "events": [
+  {
+   "id": "gst_notice",
+   "name": "GST notice received",
+   "ask": "Reply date written in the notice",
+   "who": "The GST Department sent a notice that asks for a reply.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_notice_reply",
+     "name": "Reply to the GST notice",
+     "form": "DRC-06, ASMT-11, REG-18 or REG-04 (the notice says which)",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Download the notice and its annexures from the GST portal.",
+      "Check the period, the amount and what is asked.",
+      "Compare it with the returns, books and e-way bills.",
+      "File the reply on the portal with papers attached. Ask for a hearing if you need one.",
+      "Save the ARN and the reply."
+     ],
+     "keep_ready": [
+      "The notice and its reference number",
+      "Returns and ledgers for the period",
+      "Invoices and reconciliations that support the reply",
+      "Authorisation letter"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Rules, rule 142 (demand), rule 99 (return check), rules 9 and 22 (registration)",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter18/rule142_v1.00.html",
+     "confidence": "sure",
+     "note": "This is the date you entered from the notice. If the notice gives no date, ask the officer. Registration notices usually allow only 7 working days. To get more time, ask before this date."
+    }
+   ]
+  },
+  {
+   "id": "gst_order",
+   "name": "GST order received (demand, refund or penalty)",
+   "ask": "Date the client received the order",
+   "who": "A GST officer passed an order. For an appeal order, choose \"GST appeal order received\".",
+   "applies": {},
+   "extra": [
+    {
+     "key": "appeal",
+     "label": "Does the client want to appeal?",
+     "type": "yesno"
+    },
+    {
+     "key": "demand",
+     "label": "Does the order ask for money?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "gst_apl01",
+     "name": "Appeal against the GST order",
+     "form": "APL-01",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": null,
+     "months": 3,
+     "when": {
+      "appeal": true
+     },
+     "steps": [
+      "Decide the grounds of appeal and get the client's approval.",
+      "Pay the admitted part in full, and 10% of the disputed tax.",
+      "File APL-01 on the GST portal with the order and grounds.",
+      "Save the acknowledgement."
+     ],
+     "keep_ready": [
+      "The order and the notice before it",
+      "Replies already filed",
+      "Statement of facts and grounds",
+      "Proof of the advance payment"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 107(1), (4) and (6); rule 108",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter18/section107_v1.00.html",
+     "confidence": "sure",
+     "note": "The appeal authority can accept a delay of one more month, only for a good reason. Do not plan on it."
+    },
+    {
+     "id": "gst_pay_demand",
+     "name": "Pay the GST demand",
+     "form": "Payment against demand (electronic liability register)",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": null,
+     "months": 3,
+     "when": {
+      "demand": true
+     },
+     "steps": [
+      "Check the tax, interest and penalty in the order.",
+      "Take out the part that is under appeal, if there is one.",
+      "Pay on the GST portal against the demand ID.",
+      "Save the receipt and check that the demand is closed."
+     ],
+     "keep_ready": [
+      "The order and demand ID",
+      "Cash and credit ledger balances",
+      "Client approval for the payment"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 78",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter15/section78_v1.00.html",
+     "confidence": "sure",
+     "note": "The officer can order payment sooner, so read the order. If you appeal, only the part not under appeal is due."
+    }
+   ]
+  },
+  {
+   "id": "gst_appeal_order",
+   "name": "GST appeal order received",
+   "ask": "Date the client received the appeal order",
+   "who": "The GST appeal authority or revision authority passed an order.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_apl05",
+     "name": "Appeal to the GST Tribunal",
+     "form": "APL-05",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Check that the amount is over Rs 50,000. The Tribunal can refuse smaller cases.",
+      "Pay the admitted part and the further 10% of the disputed tax.",
+      "File APL-05 on the Tribunal portal with the fee.",
+      "Clear any defects quickly and save the final acknowledgement."
+     ],
+     "keep_ready": [
+      "The appeal order and the first order",
+      "APL-01 and its enclosures",
+      "Grounds of appeal",
+      "Proof of advance payment and fee"
+     ],
+     "portal": "https://efiling.gstat.gov.in",
+     "law": "CGST Act section 112(1), (6) and (8); rule 110; notification S.O. 3502(E) of 30 June 2026",
+     "source": "https://taxguru.in/goods-and-service-tax/gst-appellate-tribunal-appeal-deadline-extended-31st-july-2026.html",
+     "confidence": "sure",
+     "note": "Three months applies to orders received on or after 1 May 2026. For orders received before that, the last date was 31 July 2026. The Tribunal can accept a delay of up to three more months for a good reason."
+    }
+   ]
+  },
+  {
+   "id": "gst_limit_crossed",
+   "name": "Turnover crossed the GST registration limit",
+   "ask": "Date turnover crossed the limit",
+   "who": "Not registered yet, and turnover this year went over the limit.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_reg01",
+     "name": "Apply for GST registration",
+     "form": "REG-01",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Add up turnover for all branches under the same PAN, including exempt sales.",
+      "Collect address, identity and bank papers.",
+      "Apply on the GST portal and finish Aadhaar authentication.",
+      "Answer any query within 7 working days.",
+      "Record the stock held the day before the client became liable. It is needed to claim tax credit."
+     ],
+     "keep_ready": [
+      "PAN and Aadhaar of the owner, partners or directors",
+      "Address proof of the business",
+      "Photos and authorisation letter",
+      "Turnover working and stock list"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act sections 22 and 25(1); rule 8",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter6/section25_v1.00.html",
+     "confidence": "sure",
+     "note": "The limit is Rs 20 lakh in most states and Rs 10 lakh in some. For sellers of goods only it can be Rs 40 lakh. Check the state. Some businesses must register whatever the turnover."
+    }
+   ]
+  },
+  {
+   "id": "gst_registered",
+   "name": "GST registration taken",
+   "ask": "Date registration was granted (on REG-06)",
+   "who": "A new GST registration was granted.",
+   "applies": {},
+   "extra": [
+    {
+     "key": "stock",
+     "label": "Does the client have stock bought before registration?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "gst_bank",
+     "name": "Add bank account details",
+     "form": "Non-core amendment on the GST portal",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Open the bank account in the business name.",
+      "Add it on the GST portal and wait for it to be validated.",
+      "Do this before filing the first GSTR-1."
+     ],
+     "keep_ready": [
+      "Cancelled cheque or bank statement",
+      "Account number and IFSC"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Rules, rule 10A",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule10a_v1.00.html",
+     "confidence": "check",
+     "note": "The real limit is 30 days or the first GSTR-1, whichever comes first. If the first GSTR-1 is due sooner, use that date."
+    },
+    {
+     "id": "gst_itc01",
+     "name": "Claim tax credit on opening stock",
+     "form": "ITC-01",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 30,
+     "months": null,
+     "when": {
+      "stock": true
+     },
+     "steps": [
+      "List stock held on the day before the client became liable to register.",
+      "Leave out invoices more than one year old.",
+      "File ITC-01 on the GST portal.",
+      "Get a CA or cost accountant certificate if the claim is over Rs 2 lakh."
+     ],
+     "keep_ready": [
+      "Stock list with invoices",
+      "CA certificate, if needed"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 18(1) and (2); rule 40(1)",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter5/rule40_v1.00.html",
+     "confidence": "check",
+     "note": "The law counts 30 days from the day the client became eligible for the credit, which can be earlier than the grant. File early."
+    }
+   ]
+  },
+  {
+   "id": "gst_composition_crossed",
+   "name": "Composition dealer crossed the turnover limit",
+   "ask": "Date the client stopped qualifying",
+   "who": "A GST composition dealer went over the limit or no longer qualifies.",
+   "applies": {
+    "facts": {
+     "gst": true
+    }
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_cmp04",
+     "name": "Tell the GST Department that composition has ended",
+     "form": "CMP-04",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 7,
+     "months": null,
+     "steps": [
+      "File CMP-04 on the GST portal.",
+      "Start charging GST on tax invoices from the day it ended.",
+      "Move to normal monthly or quarterly returns."
+     ],
+     "keep_ready": [
+      "Turnover working",
+      "Date and reason"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 10(3); rule 6(2)",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter2/rule6_v1.00.html",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "gst_itc01_comp",
+     "name": "Claim tax credit on stock held",
+     "form": "ITC-01",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "List stock, part-finished goods and capital goods held on the day before.",
+      "File ITC-01 on the GST portal.",
+      "Get a CA or cost accountant certificate if the claim is over Rs 2 lakh."
+     ],
+     "keep_ready": [
+      "Stock list with invoices",
+      "CA certificate, if needed"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 18(1)(c); rules 6(6) and 40(1)",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter2/rule6_v1.00.html",
+     "confidence": "sure",
+     "note": "If the Department ended it by an order, count 30 days from that order (CMP-07)."
+    }
+   ]
+  },
+  {
+   "id": "gst_details_changed",
+   "name": "GST details changed (address, partners, directors, name)",
+   "ask": "Date of the change",
+   "who": "Something on the GST registration certificate is no longer right.",
+   "applies": {
+    "facts": {
+     "gst": true
+    }
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_reg14",
+     "name": "Update the GST registration",
+     "form": "REG-14",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Change the details on the GST portal.",
+      "Attach proof of the change.",
+      "Answer any query within 7 working days.",
+      "Download the new certificate."
+     ],
+     "keep_ready": [
+      "Proof of the new address, or the papers for the change",
+      "PAN and Aadhaar of new partners or directors"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 28; rule 19(1)",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule19_v1.00.html",
+     "confidence": "sure",
+     "note": "A new PAN, for example when a proprietor becomes a firm, needs a new registration."
+    }
+   ]
+  },
+  {
+   "id": "gst_cancelled",
+   "name": "GST registration cancelled",
+   "ask": "Date of the cancellation order, or the date cancellation takes effect if that is later",
+   "who": "The GST registration has ended.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "gstr10",
+     "name": "Final GST return",
+     "form": "GSTR-10",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "File all pending returns first.",
+      "List stock and capital goods held on the cancellation date.",
+      "Pay back the tax credit on them, if any.",
+      "File GSTR-10 on the GST portal and save the ARN."
+     ],
+     "keep_ready": [
+      "Cancellation order (REG-19)",
+      "Stock and capital goods list",
+      "Ledger balances"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 45; rule 81",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter9/section45_v1.00.html",
+     "confidence": "sure",
+     "note": "Not for composition dealers, TDS or TCS registrations, non-residents or input service distributors. Parliament passed a change in December 2026 that will drop this return, from 1 April 2027, for clients who asked for the cancellation. Check again then."
+    }
+   ]
+  },
+  {
+   "id": "gst_cancelled_by_department",
+   "name": "GST registration cancelled by the Department, client wants it back",
+   "ask": "Date the client received the cancellation order",
+   "who": "The Department cancelled the registration and the client still needs it.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "gst_reg21",
+     "name": "Ask to restore the GST registration",
+     "form": "REG-21",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 90,
+     "months": null,
+     "steps": [
+      "File all returns due up to the cancellation, with tax, interest and late fee.",
+      "File REG-21 on the GST portal with reasons.",
+      "Answer any notice within 7 working days.",
+      "After it is restored, file the remaining returns within 30 days."
+     ],
+     "keep_ready": [
+      "Cancellation order",
+      "Proof that returns are filed and tax is paid",
+      "Reasons for the default"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 30; rule 23",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule23_v1.00.html",
+     "confidence": "sure",
+     "note": "A senior officer can extend this by up to 180 days for a good reason. If the client does not want it back, choose \"GST registration cancelled\"."
+    }
+   ]
+  },
+  {
+   "id": "it_notice",
+   "name": "Income tax notice received",
+   "ask": "Reply date written in the notice",
+   "who": "The Income Tax Department sent a notice that asks for a reply or a return.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "it_notice_reply",
+     "name": "Reply to the income tax notice",
+     "form": "Online reply, or the return asked for",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Open the notice on the income tax portal and check that its number (DIN) is genuine.",
+      "Note the year, the section and each question.",
+      "Collect papers and check them against the return, AIS and Form 26AS (now Form 168).",
+      "File the reply under e-Proceedings.",
+      "Save the acknowledgement."
+     ],
+     "keep_ready": [
+      "The notice",
+      "Return and computation for the year",
+      "Books, bank statements and confirmations",
+      "Authorisation for the CA"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act sections 142, 143(2) and 148, or Income-tax Act 2025 sections 268, 270 and 280",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "This is the date you entered from the notice. To get more time, ask on the portal before it. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026."
+    }
+   ]
+  },
+  {
+   "id": "it_return_notice",
+   "name": "Income tax return: defect or adjustment notice",
+   "ask": "Date on the notice",
+   "who": "The Department says that a filed return is defective, or wants to change it.",
+   "applies": {},
+   "extra": [
+    {
+     "key": "defective",
+     "label": "Does the notice say the return is defective? Answer no if it proposes an adjustment.",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "it_defective",
+     "name": "Correct the defective return",
+     "form": "Corrected return",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 15,
+     "months": null,
+     "when": {
+      "defective": true
+     },
+     "steps": [
+      "Read the error code in the notice.",
+      "Correct the return and file it in reply to the notice.",
+      "Verify it and save the acknowledgement."
+     ],
+     "keep_ready": [
+      "The notice",
+      "The return as filed",
+      "Balance sheet, audit report or tax challan that was missing"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act section 139(9); Income-tax Act 2025 section 263(7)",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "The officer can allow more time if you ask. If this is missed, the return is treated as never filed."
+    },
+    {
+     "id": "it_adjustment",
+     "name": "Answer the proposed adjustment",
+     "form": "Online reply (e-Proceedings)",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 30,
+     "months": null,
+     "when": {
+      "defective": false
+     },
+     "steps": [
+      "Compare the proposed change with the return.",
+      "Agree, or disagree with reasons, on the portal.",
+      "If you agree, check whether a revised return is still possible.",
+      "Save the acknowledgement."
+     ],
+     "keep_ready": [
+      "The notice",
+      "Return, computation and Form 26AS",
+      "Audit report"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act section 143(1)(a); Income-tax Act 2025 section 270(2)",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "With no reply in 30 days of issue, the change is made and tax is worked out again."
+    }
+   ]
+  },
+  {
+   "id": "it_order",
+   "name": "Income tax order or demand received",
+   "ask": "Date the client received the demand notice, or the order if there is no demand",
+   "who": "An assessment, penalty, processing or other tax order was received.",
+   "applies": {},
+   "extra": [
+    {
+     "key": "appeal",
+     "label": "Does the client want to appeal?",
+     "type": "yesno"
+    },
+    {
+     "key": "demand",
+     "label": "Does it ask for money?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "it_appeal",
+     "name": "Appeal to the Commissioner (Appeals)",
+     "form": "Form 35 (years up to 2025-26) or Form 99 (2026-27 onwards)",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 30,
+     "months": null,
+     "when": {
+      "appeal": true
+     },
+     "steps": [
+      "Pay the tax due on the income in the return. The appeal is not admitted without it.",
+      "Write the facts and grounds.",
+      "File the appeal and fee on the income tax portal.",
+      "Ask the officer to hold back collection of the disputed tax.",
+      "Save the acknowledgement."
+     ],
+     "keep_ready": [
+      "Order and demand notice",
+      "Statement of facts and grounds",
+      "Fee challan",
+      "Proof that tax on returned income is paid"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act section 249(2); Income-tax Act 2025 section 358(3)",
+     "source": "https://www.caclubindia.com/acts/33762-form-of-appeal-and-limitation-income-tax-act-2025.asp",
+     "confidence": "sure",
+     "note": "For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026. Late appeals are accepted only for a good reason."
+    },
+    {
+     "id": "it_pay_demand",
+     "name": "Pay the income tax demand, or ask for time",
+     "form": "Challan (regular assessment tax)",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 30,
+     "months": null,
+     "when": {
+      "demand": true
+     },
+     "steps": [
+      "Check the demand under Pending Actions on the portal.",
+      "If it is wrong, answer the demand and ask for a correction.",
+      "If it is right, pay against the demand number.",
+      "If you are appealing, ask in writing for a hold on the disputed part."
+     ],
+     "keep_ready": [
+      "Demand notice",
+      "Challans already paid",
+      "Copy of the appeal, if filed"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act sections 156 and 220(1); Income-tax Act 2025 sections 289 and 411(1)",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "The notice can give less than 30 days. An appeal alone does not stop collection. Interest runs after this date."
+    }
+   ]
+  },
+  {
+   "id": "it_appeal_order",
+   "name": "Income tax appeal order received (Commissioner Appeals)",
+   "ask": "Date the client received the order",
+   "who": "The Commissioner (Appeals) or Joint Commissioner (Appeals) passed an order.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "it_itat",
+     "name": "Appeal to the Income Tax Appellate Tribunal",
+     "form": "Form 36 (years up to 2025-26) or Form 115 (2026-27 onwards)",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 0,
+     "months": 2,
+     "steps": [
+      "Write the grounds of appeal.",
+      "Pay the Tribunal fee.",
+      "File on the Tribunal's e-filing portal and save the acknowledgement."
+     ],
+     "keep_ready": [
+      "Appeal order and assessment order",
+      "Grounds of appeal",
+      "Fee challan",
+      "Authorisation letter"
+     ],
+     "portal": "https://itat.gov.in",
+     "law": "1961 Act section 253(3); Income-tax Act 2025 section 362(3)",
+     "source": "https://www.caclubindia.com/acts/33766-appeals-to-appellate-tribunal--income-tax-act-2025.asp",
+     "confidence": "sure",
+     "note": "Two months from the end of the month in which the order was received. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026.",
+     "from": "month_end"
+    }
+   ]
+  },
+  {
+   "id": "it_tribunal_order",
+   "name": "Income tax Tribunal order received",
+   "ask": "Date the client received the order",
+   "who": "The Income Tax Appellate Tribunal (ITAT) passed an order.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "it_high_court",
+     "name": "Appeal to the High Court",
+     "form": "Appeal memorandum",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 120,
+     "months": null,
+     "steps": [
+      "Take a lawyer's view: the High Court hears only a substantial question of law.",
+      "Agree the questions of law with the client.",
+      "File the appeal at the High Court through the lawyer."
+     ],
+     "keep_ready": [
+      "Tribunal order with the date received",
+      "Orders of the lower authorities",
+      "Draft questions of law",
+      "Signed authority for the lawyer"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act section 260A(2); Income-tax Act 2025 section 365(2)",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "Limits for the Tribunal to correct its own mistake are different."
+    }
+   ]
+  },
+  {
+   "id": "property_bought",
+   "name": "Property bought (TDS)",
+   "ask": "Date the tax was deducted",
+   "who": "The client bought land or a building and had to deduct tax from the payment. If a company, firm, LLP or trust bought it from a non-resident, choose the other property event.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "tds_form141",
+     "name": "Pay the TDS and file the property statement",
+     "form": "Form 141 (replaces 26QB)",
+     "area": "TDS",
+     "regulator": "Income Tax Department",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Check whether the seller lives in India for tax. The rate depends on it.",
+      "Resident seller: deduct 1% if the price or stamp value is Rs 50 lakh or more.",
+      "Pay the tax and file Form 141 on the income tax portal.",
+      "Do this for every month in which an instalment is paid."
+     ],
+     "keep_ready": [
+      "PAN of every buyer and seller",
+      "Sale agreement and stamp duty value",
+      "Payment dates and amounts",
+      "Tax residency papers of a non-resident seller"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "Income-tax Act 2025 section 393; Income-tax Rules 2026 rules 218(3) and 219(5); Notification 121/2026",
+     "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+     "confidence": "sure",
+     "note": "30 days from the end of the month in which tax was deducted. Farm land is left out for a resident seller. For a non-resident seller there is no Rs 50 lakh limit and the rate is much higher. An individual or HUF buyer uses this form for a non-resident seller only for tax deducted from 1 October 2026.",
+     "from": "month_end"
+    },
+    {
+     "id": "tds_form132",
+     "name": "Give the seller the TDS certificate",
+     "form": "Form 132 (replaces 16B)",
+     "area": "TDS",
+     "regulator": "Income Tax Department",
+     "days": 45,
+     "months": null,
+     "steps": [
+      "Wait for Form 141 to be processed.",
+      "Download Form 132 and check the PAN and amount.",
+      "Give it to the seller."
+     ],
+     "keep_ready": [
+      "Form 141 acknowledgement"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "Income-tax Rules 2026 rule 215",
+     "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+     "confidence": "sure",
+     "note": "Due 15 days after the last date for Form 141.",
+     "task": true,
+     "from": "month_end"
+    }
+   ]
+  },
+  {
+   "id": "property_bought_nonresident",
+   "name": "Property bought from a non-resident (company, firm, LLP or trust buying)",
+   "ask": "Date the tax was deducted",
+   "who": "A business bought land or a building from someone who lives outside India for tax. An individual or HUF buyer should use \"Property bought (TDS)\".",
+   "applies": {
+    "not_types": [
+     "proprietor"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "tds_nr_property",
+     "name": "Pay the TDS on a non-resident seller",
+     "form": "TDS challan, then Form 144",
+     "area": "TDS",
+     "regulator": "Income Tax Department",
+     "days": 7,
+     "months": null,
+     "steps": [
+      "Get a TAN if the client has none.",
+      "Work out the rate, or get a lower-tax certificate from the Department.",
+      "Pay the tax by challan.",
+      "Report it in the quarterly Form 144."
+     ],
+     "keep_ready": [
+      "TAN",
+      "Sale agreement",
+      "Seller's tax residency certificate",
+      "Lower-tax certificate, if any"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "Income-tax Act 2025 section 393(2); Income-tax Rules 2026 rules 218(2) and 219",
+     "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+     "confidence": "sure",
+     "note": "Due on the 7th of the next month. Tax deducted in March is due by 30 April. There is no Rs 50 lakh limit for a non-resident seller, and tax is not at the 1% rate.",
+     "from": "month_end",
+     "month_days": {
+      "3": "04-30"
+     }
+    }
+   ]
+  },
+  {
+   "id": "nonresident_payment",
+   "name": "Payment to a non-resident",
+   "ask": "Date the money will be sent",
+   "who": "The client is about to pay someone who lives outside India for tax.",
+   "applies": {},
+   "extra": [
+    {
+     "key": "certificate",
+     "label": "Is it taxable in India, over Rs 5 lakh this year in total, and without an officer's certificate?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "tds_form146",
+     "name": "Get the CA certificate for the payment",
+     "form": "Form 146 (replaces 15CB)",
+     "area": "TDS",
+     "regulator": "Income Tax Department",
+     "days": 0,
+     "months": null,
+     "when": {
+      "certificate": true
+     },
+     "steps": [
+      "Check the nature of the payment and the tax treaty.",
+      "Work out the TDS rate.",
+      "The CA signs Form 146 on the income tax portal and generates the UDIN."
+     ],
+     "keep_ready": [
+      "Invoice and agreement",
+      "Tax residency certificate of the payee",
+      "Declaration that the payee has no office in India",
+      "Payee's tax details"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "Income-tax Act 2025 section 393(2); Income-tax Rules 2026 rule 220(1)(c)",
+     "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+     "confidence": "sure",
+     "note": "Needed before Part C of Form 145 can be filed."
+    },
+    {
+     "id": "tds_form145",
+     "name": "File the foreign payment details",
+     "form": "Form 145 (replaces 15CA)",
+     "area": "TDS",
+     "regulator": "Income Tax Department",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Choose the part that fits: A up to Rs 5 lakh in the year, B with an officer's certificate, C with a CA certificate, D if not taxable.",
+      "File on the income tax portal.",
+      "Give the form to the bank before it sends the money.",
+      "Deduct the tax, pay it with the month's TDS and report it in Form 144."
+     ],
+     "keep_ready": [
+      "Form 146 or the officer's certificate",
+      "Bank and remittance details",
+      "TAN"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "Income-tax Act 2025 section 393(2); Income-tax Rules 2026 rule 220",
+     "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
+     "confidence": "sure",
+     "note": "It must be filed before the money is sent. Some payments that are not taxable, such as payment for imports, are on an exempt list."
+    }
+   ]
+  },
+  {
+   "id": "pf_started",
+   "name": "PF applies for the first time",
+   "ask": "Date PF started to apply (usually the day staff reached 20)",
+   "who": "The client reached 20 employees, or joined provident fund by choice.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "pf_form5",
+     "name": "First PF return with all members",
+     "form": "Form V",
+     "area": "PF and ESI",
+     "regulator": "EPFO",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Register the establishment on the Shram Suvidha portal.",
+      "Collect Aadhaar, PAN and bank details of staff and create their UANs.",
+      "File Form V. File it as nil if nobody has to join.",
+      "File the ownership return, Form VI.",
+      "Start the monthly PF return by the 15th."
+     ],
+     "keep_ready": [
+      "Staff list with joining dates and wages",
+      "Aadhaar, PAN and bank details of staff",
+      "Papers of the owners, partners or directors",
+      "PAN of the business"
+     ],
+     "portal": "https://unifiedportal-emp.epfindia.gov.in/epfo/",
+     "law": "Employees' Provident Funds Scheme 2026, paragraph 24(1)",
+     "source": "https://taxguru.in/corporate-law/employees-provident-funds-scheme-2026.html",
+     "confidence": "sure",
+     "note": "ESI has its own test, usually 10 employees. We found no fixed number of days for ESI registration in the 2026 rules, so apply for it at the same time."
+    }
+   ]
+  },
+  {
+   "id": "pf_owner_changed",
+   "name": "PF: owner, partner, director or manager changed",
+   "ask": "Date of the change",
+   "who": "The people in charge of a PF-registered business changed.",
+   "applies": {
+    "facts": {
+     "pf": true
+    }
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "pf_form6",
+     "name": "Update the PF ownership return",
+     "form": "Form VI",
+     "area": "PF and ESI",
+     "regulator": "EPFO",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Change the names on the PF employer portal.",
+      "Add identity proof of the new person.",
+      "Display the new extract at the entrance and on the website."
+     ],
+     "keep_ready": [
+      "PAN and Aadhaar of the new person",
+      "Papers for the change"
+     ],
+     "portal": "https://unifiedportal-emp.epfindia.gov.in/epfo/",
+     "law": "Employees' Provident Funds Scheme 2026, paragraph 24(2)(vii)",
+     "source": "https://taxguru.in/corporate-law/employees-provident-funds-scheme-2026.html",
+     "confidence": "check",
+     "note": "Paragraph 26 of the same scheme gives 30 days for ownership and signatory changes. Use the shorter limit."
+    }
+   ]
+  },
+  {
+   "id": "business_closed",
+   "name": "Business closed",
+   "ask": "Date the business stopped",
+   "who": "The client stopped its business or profession.",
+   "applies": {},
+   "extra": [
+    {
+     "key": "gst",
+     "label": "Is it registered for GST?",
+     "type": "yesno"
+    },
+    {
+     "key": "esi",
+     "label": "Is it registered for ESI?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "it_closure",
+     "name": "Tell the Income Tax Officer that the business stopped",
+     "form": "Letter to the Assessing Officer",
+     "area": "Income tax",
+     "regulator": "Income Tax Department",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Write to the client's Assessing Officer with the closing date.",
+      "Send it by a way that gives proof of delivery.",
+      "Keep the PAN and portal login. Returns are still due."
+     ],
+     "keep_ready": [
+      "PAN and closing date",
+      "Closing accounts"
+     ],
+     "portal": "https://www.incometax.gov.in/iec/foportal/",
+     "law": "1961 Act section 176(3); Income-tax Act 2025 section 320(3)",
+     "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+     "confidence": "sure",
+     "note": "No form is set for this. A signed letter is enough.",
+     "early": true
+    },
+    {
+     "id": "gst_reg16",
+     "name": "Apply to cancel GST registration",
+     "form": "REG-16",
+     "area": "GST",
+     "regulator": "GST Department",
+     "days": 30,
+     "months": null,
+     "when": {
+      "gst": true
+     },
+     "steps": [
+      "File returns up to the closing date.",
+      "Work out tax to pay back on stock and capital goods.",
+      "Apply in REG-16 on the GST portal.",
+      "When the order comes, add the event \"GST registration cancelled\" for the final return."
+     ],
+     "keep_ready": [
+      "Closing stock and capital goods list",
+      "Reason and closing date",
+      "Address for future letters"
+     ],
+     "portal": "https://www.gst.gov.in",
+     "law": "CGST Act section 29(1); rule 20",
+     "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule20_v1.00.html",
+     "confidence": "sure",
+     "note": "The 30 days do not apply when a proprietor has died.",
+     "early": true
+    },
+    {
+     "id": "esi_closure",
+     "name": "File the last ESI returns and pay",
+     "form": "ESI challan and Form 2",
+     "area": "PF and ESI",
+     "regulator": "ESIC",
+     "days": 15,
+     "months": null,
+     "when": {
+      "esi": true
+     },
+     "steps": [
+      "File all monthly returns up to the closing date.",
+      "Pay all contributions due.",
+      "Then apply for cancellation on the Shram Suvidha portal."
+     ],
+     "keep_ready": [
+      "Wage records up to the last day",
+      "Closing date and proof"
+     ],
+     "portal": "https://www.esic.gov.in",
+     "law": "ESI (General) Regulations 2026, regulations 16 and 19",
+     "source": "https://foxmandal.in/wp-content/uploads/2026/11/emplyee-state-insurance-regulations-2026.pdf",
+     "confidence": "sure",
+     "note": "This is sooner than the usual monthly date.",
+     "early": true
+    }
+   ]
+  },
+  {
+   "id": "udin_document_signed",
+   "name": "You signed an audit report or certificate",
+   "ask": "Date you signed it",
+   "who": "Your firm signed a report or certificate for this client.",
+   "applies": {},
+   "extra": [],
+   "forms": [
+    {
+     "id": "udin",
+     "name": "Generate the UDIN",
+     "form": "UDIN",
+     "area": "Other",
+     "regulator": "ICAI",
+     "days": 59,
+     "months": null,
+     "steps": [
+      "Generate the UDIN when you sign, if you can.",
+      "Enter the document type, date and key figures.",
+      "Write the UDIN on the document.",
+      "For income tax forms, update the UDIN on the income tax portal too."
+     ],
+     "keep_ready": [
+      "Signed document",
+      "Membership and firm number",
+      "Key figures from the document"
+     ],
+     "portal": "https://udin.icai.org",
+     "law": "ICAI UDIN rules (Council decision of 17 September 2021)",
+     "source": "https://icai-call-sahayata.icai.org/wp-content/uploads/2025/03/FAQs-on-UDIN-4th-Edition-Final-02-02-24-2-NI.pdf",
+     "confidence": "sure",
+     "note": "ICAI allows 60 days and counts the signing day as day one, so the last day is 59 days after signing."
+    }
+   ]
+  }
+ ]
+}
