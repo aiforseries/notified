@@ -899,6 +899,24 @@ class Api(ClientApi):
             self._window.destroy()
 
 
+def _screen() -> tuple[int, int] | None:
+    """The main screen without the taskbar, in the units windows are sized in (at 125 % a 1366 px screen is 1093 wide)."""
+    try:
+        area = (ctypes.c_long * 4)()
+        if not ctypes.windll.user32.SystemParametersInfoW(0x30, 0, area, 0):   # SPI_GETWORKAREA
+            return None
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96
+        return int((area[2] - area[0]) / scale), int((area[3] - area[1]) / scale)
+    except (AttributeError, OSError):   # not on Windows, or before Windows 10
+        return None
+
+
+def _window_size(screen: tuple[int, int] | None) -> dict:
+    """1240 x 820, or the whole screen when that is smaller, as on many laptops."""
+    w, h = screen or (1240, 820)
+    return {"width": min(1240, w), "height": min(820, h), "min_size": (min(980, w), min(640, h)), "maximized": w < 1240 or h < 820}
+
+
 def main(start_hidden: bool = False):
     instance = background.single_instance(__version__, config_dir() / "running.txt", show=not start_hidden)
     if instance is None:
@@ -916,8 +934,8 @@ def main(start_hidden: bool = False):
     except Exception:  # noqa: BLE001
         pass
     bg = THEMES.get(api._s.palette, THEMES["ink"])[api._is_dark()]   # so that the window doesn't flash in another colour
-    win = webview.create_window("Notified", url=str(resource("web/index.html")), js_api=api, width=1240, height=820,
-                                min_size=(980, 640), background_color=bg, hidden=start_hidden, text_select=True)
+    win = webview.create_window("Notified", url=str(resource("web/index.html")), js_api=api,
+                                **_window_size(_screen()), background_color=bg, hidden=start_hidden, text_select=True)
     api._window = win
     win.events.closing += api.on_closing
     win.events.before_show += api._heed_shutdown

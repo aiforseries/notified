@@ -28,6 +28,7 @@
 - Windows clearing its temporary files no longer breaks an app left running for days
 - `Notified.exe --search` and `--list` show their results again
 - Status colours show in Excel
+- On a small laptop screen the window opens to fit it
 
 **Decisions made while building this**
 - Ink is the default theme

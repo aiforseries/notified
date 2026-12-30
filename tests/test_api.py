@@ -611,6 +611,11 @@ def test_windows_may_shut_down():
         assert args.Cancel is cancel
 
 
+def test_window_fits_the_screen():
+    assert webapp._window_size(None) == webapp._window_size((1920, 1040)) == {"width": 1240, "height": 820, "min_size": (980, 640), "maximized": False}
+    assert webapp._window_size((1093, 574)) == {"width": 1093, "height": 574, "min_size": (980, 574), "maximized": True}
+
+
 def test_documents_moved_to_onedrive():
     from notified import paths
     home = Path(tempfile.mkdtemp())
