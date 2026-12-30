@@ -145,7 +145,7 @@
    "steps": [
     "Check last year's figures again: net worth of Rs 500 crore, turnover of Rs 1,000 crore or net profit of Rs 5 crore.",
     "List each CSR project, the amount spent and the CSR-1 number of each agency.",
-    "Move any unspent money as section 135 requires.",
+    "Check that unspent money was moved in time: by 30 April for ongoing projects and by 30 September for the rest.",
     "Fill in CSR-2 with AOC-4 and save the SRN."
    ],
    "keep_ready": [
@@ -188,7 +188,7 @@
    "steps": [
     "Check last year's figures again: net worth of Rs 500 crore, turnover of Rs 1,000 crore or net profit of Rs 5 crore.",
     "List each CSR project, the amount spent and the CSR-1 number of each agency.",
-    "Move any unspent money as section 135 requires.",
+    "Check that unspent money was moved in time: by 30 April for ongoing projects and by 30 September for the rest.",
     "Fill in CSR-2 with AOC-4 and save the SRN."
    ],
    "keep_ready": [
@@ -202,6 +202,89 @@
    "source": "https://ca2013.com/rule-12-companies-accounts-rules2014/",
    "confidence": "check",
    "note": "CSR-2 goes with AOC-4. In some earlier years MCA gave it a separate later date. Check whether a separate date is announced this year."
+  },
+  {
+   "id": "csr_unspent_ongoing",
+   "name": "Move unspent CSR money for ongoing projects",
+   "form": "CSR transfer",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "every": "year",
+    "date": "04-30",
+    "from": "2026-03-31"
+   },
+   "steps": [
+    "Work out what is unspent on each ongoing project at 31 March.",
+    "Move it to the Unspent CSR Account, a separate account with a scheduled bank for that year.",
+    "Spend it on the project within three financial years."
+   ],
+   "keep_ready": [
+    "Project-wise spending up to 31 March",
+    "Board approval of each ongoing project",
+    "Bank account details"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 135(6)",
+   "source": "https://ca2013.com/135-corporate-social-responsibility/",
+   "confidence": "sure",
+   "note": "Within 30 days of the end of the financial year. If nothing is unspent on an ongoing project, mark this not applicable.",
+   "task": true
+  },
+  {
+   "id": "csr_unspent_other",
+   "name": "Move other unspent CSR money to a government fund",
+   "form": "CSR transfer",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "every": "year",
+    "date": "09-30",
+    "from": "2026-03-31"
+   },
+   "steps": [
+    "Work out what is unspent and does not belong to an ongoing project.",
+    "Move it to a fund named in Schedule VII, such as the PM National Relief Fund.",
+    "Give the reasons for the shortfall in the Board's report."
+   ],
+   "keep_ready": [
+    "CSR amount due and spent for the year",
+    "Proof of the transfer"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 135(5) and Schedule VII",
+   "source": "https://ca2013.com/135-corporate-social-responsibility/",
+   "confidence": "sure",
+   "note": "Within six months of the end of the financial year. If nothing is unspent, mark this not applicable.",
+   "task": true
   },
   {
    "id": "mgt7_fy2526",
@@ -564,8 +647,47 @@
    "task": true
   },
   {
+   "id": "board_meetings_small_h1",
+   "name": "Hold the Board meeting for January to June",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Small companies.",
+   "applies": {
+    "types": [
+     "private"
+    ],
+    "facts": {
+     "small_company": true
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "calendar_year": true
+   },
+   "steps": [
+    "Check that one Board meeting was held from January to June.",
+    "If not, call it now with at least seven days' notice.",
+    "Leave at least 90 days before the meeting for July to December."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
    "id": "board_meetings_small",
-   "name": "Hold a Board meeting in each half of the year",
+   "name": "Hold the Board meeting for July to December",
    "form": "Board meetings",
    "area": "MCA",
    "regulator": "MCA (Registrar of Companies)",
@@ -587,9 +709,44 @@
     "calendar_year": true
    },
    "steps": [
-    "Check that one Board meeting was held from January to June and one from July to December.",
-    "Check that the two are at least 90 days apart.",
-    "If one is missing, call it now with at least seven days' notice."
+    "Check that one Board meeting was held from July to December.",
+    "Check that it was at least 90 days after the one for January to June.",
+    "If it is missing, call it now with at least seven days' notice."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_opc_h1",
+   "name": "Hold the Board meeting for January to June",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "One person companies with more than one director.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "calendar_year": true
+   },
+   "steps": [
+    "If there is only one director, mark this not applicable.",
+    "Check that one Board meeting was held from January to June.",
+    "If not, call it now with at least seven days' notice.",
+    "Leave at least 90 days before the meeting for July to December."
    ],
    "keep_ready": [
     "Dates of all Board meetings this year",
@@ -604,7 +761,7 @@
   },
   {
    "id": "board_meetings_opc",
-   "name": "Hold a Board meeting in each half of the year",
+   "name": "Hold the Board meeting for July to December",
    "form": "Board meetings",
    "area": "MCA",
    "regulator": "MCA (Registrar of Companies)",
@@ -622,8 +779,9 @@
    },
    "steps": [
     "If there is only one director, mark this not applicable.",
-    "Check that one Board meeting was held from January to June and one from July to December.",
-    "Check that the two are at least 90 days apart."
+    "Check that one Board meeting was held from July to December.",
+    "Check that it was at least 90 days after the one for January to June.",
+    "If it is missing, call it now with at least seven days' notice."
    ],
    "keep_ready": [
     "Dates of all Board meetings this year",
@@ -654,7 +812,8 @@
    "maybe": [],
    "due": {
     "every": "year",
-    "date": "06-30"
+    "date": "06-30",
+    "label": "due_fy"
    },
    "steps": [
     "Ask each director for a signed MBP-1 (interests in other companies and firms) and DIR-8 (not disqualified).",
@@ -1076,6 +1235,50 @@
    "note": ""
   },
   {
+   "id": "odi_apr",
+   "name": "Yearly report on each investment abroad",
+   "form": "APR (Annual Performance Report)",
+   "area": "Other",
+   "regulator": "RBI",
+   "who": "Companies and LLPs that have invested in an entity outside India.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc",
+     "llp"
+    ],
+    "facts": {
+     "foreign_investment": true,
+     "invested_abroad": true
+    }
+   },
+   "maybe": [
+    "foreign_investment",
+    "invested_abroad"
+   ],
+   "due": {
+    "every": "year",
+    "date": "12-31"
+   },
+   "steps": [
+    "Prepare one report for each foreign entity, from its audited accounts.",
+    "Report any new, sold or closed step-down subsidiary and any change in shareholding.",
+    "File it through your bank (authorised dealer) and keep the acknowledgement."
+   ],
+   "keep_ready": [
+    "Foreign entity's audited accounts",
+    "Unique identification number (UIN) of the investment",
+    "Shareholding pattern"
+   ],
+   "portal": "https://www.rbi.org.in",
+   "law": "FEM (Overseas Investment) Regulations 2022, regulation 10(4)",
+   "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12380&Mode=0",
+   "confidence": "sure",
+   "note": "If the foreign entity's accounting year ends on 31 December, its report is due by 31 December of the next year. Not needed below 10% of the equity with no control and no other money committed, or if the foreign entity is being wound up. If several Indian residents hold shares, the largest holder files."
+  },
+  {
    "id": "sebi_trading_window",
    "name": "Close the trading window",
    "form": "Trading window",
@@ -1386,21 +1589,20 @@
     "Tell the exchanges about the results Board meeting at least two working days before it.",
     "Get the limited review report, or the audit report for the year.",
     "After the audit committee and Board approve, upload the results within 30 minutes of the meeting ending (3 hours if it ends after trading hours).",
-    "Upload the full XBRL filing with loan defaults and use of issue money. Add related party transactions for September and March.",
-    "Publish the newspaper notice within 48 hours of the meeting."
+    "Upload the full XBRL filing with loan defaults and use of issue money. If paid-up capital is above Rs 10 crore or net worth above Rs 25 crore, add related party transactions for September and March."
    ],
    "keep_ready": [
     "Results in SEBI format",
     "Limited review or audit report",
-    "Related party transactions for the half-year",
+    "Related party transactions for the half-year, if needed",
     "Statement on use of issue money",
     "Loan default statement"
    ],
    "portal": "https://neaps.nseindia.com",
-   "law": "SEBI (LODR) Regulations 2015, regulations 23(9), 29, 32, 33 and 47; SEBI Master Circular of 30 January 2026",
+   "law": "SEBI (LODR) Regulations 2015, regulations 23(9), 15(2), 29, 32 and 33; SEBI Master Circular of 30 January 2026",
    "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
    "confidence": "check",
-   "note": "45 days from 30 September, and 60 days from 31 March for the half-year and full year. SEBI has been moving SME rules closer to the main board, so check the exchange's current circular."
+   "note": "45 days from 30 September, and 60 days from 31 March for the half-year and full year. SEBI has been moving SME rules closer to the main board, so check the exchange's current circular. The newspaper notice under regulation 47 is not needed for companies on an SME exchange."
   },
   {
    "id": "sebi_secretarial_compliance",
@@ -1694,12 +1896,18 @@
       "Notice with the director's profile",
       "Committee recommendation"
      ],
-     "law": "SEBI (LODR) Regulations 2015, regulation 17(1C)",
+     "law": "SEBI (LODR) Regulations 2015, regulation 17(1C) and 15(2)",
      "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
      "confidence": "sure",
-     "note": "At the next general meeting or within three months, whichever is earlier. If a general meeting comes first, that is the last date.",
+     "note": "At the next general meeting or within three months, whichever is earlier. If a general meeting comes first, that is the last date. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
      "task": true,
-     "early": true
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     }
     },
     {
      "id": "mr1",
@@ -1901,12 +2109,18 @@
      "keep_ready": [
       "Committee recommendation"
      ],
-     "law": "SEBI (LODR) Regulations 2015, regulation 17(1E)",
+     "law": "SEBI (LODR) Regulations 2015, regulation 17(1E) and 15(2)",
      "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
      "confidence": "check",
-     "note": "No later than three months from the vacancy. For an independent director, check the committees too.",
+     "note": "No later than three months from the vacancy. For an independent director, check the committees too. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
      "task": true,
-     "early": true
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     }
     }
    ]
   },
@@ -2205,7 +2419,18 @@
      "listed"
     ]
    },
-   "extra": [],
+   "extra": [
+    {
+     "key": "officer",
+     "label": "Was this person the compliance officer?",
+     "type": "yesno"
+    },
+    {
+     "key": "required",
+     "label": "Must the company have this post by law?",
+     "type": "yesno"
+    }
+   ],
    "forms": [
     {
      "id": "lodr_resignation",
@@ -2286,10 +2511,69 @@
      "keep_ready": [
       "Board or meeting resolution"
      ],
-     "law": "SEBI (LODR) Regulations 2015, regulations 6(1A) and 26A",
+     "law": "SEBI (LODR) Regulations 2015, regulations 15(2) and 26A",
      "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
      "confidence": "sure",
-     "note": "No later than three months for a CEO, managing or whole-time director, manager, CFO or compliance officer. Six months if a regulator's approval is needed.",
+     "note": "No later than three months for a CEO, managing or whole-time director, manager or CFO. Six months if a regulator's approval is needed. For a company secretary who was not the compliance officer, mark this not applicable. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
+     "task": true,
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     },
+     "when": {
+      "officer": false
+     }
+    },
+    {
+     "id": "lodr_vacancy_officer",
+     "name": "Appoint a new compliance officer",
+     "form": "Board appointment",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "law": "SEBI (LODR) Regulations 2015, regulation 6(1A)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "No later than three months from the vacancy. This applies to every listed company, on an SME exchange too.",
+     "task": true,
+     "early": true,
+     "when": {
+      "officer": true
+     }
+    },
+    {
+     "id": "fill_vacancy",
+     "name": "Fill the vacancy (Companies Act limit)",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 6,
+     "when": {
+      "required": true
+     },
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event so that DIR-12 is tracked."
+     ],
+     "keep_ready": [
+      "Board resolution"
+     ],
+     "law": "Companies Act 2013, section 203(4)",
+     "source": "https://ca2013.com/203-appointment-of-key-managerial-personnel/",
+     "confidence": "sure",
+     "note": "Six months from the vacancy. The post is required by law for public companies with paid-up capital of Rs 10 crore or more. A private company with that capital needs a company secretary. If a three-month SEBI limit is also listed here, that one comes first.",
      "task": true,
      "early": true
     }
@@ -2861,6 +3145,33 @@
      "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
      "confidence": "sure",
      "note": ""
+    },
+    {
+     "id": "lodr_memorandum",
+     "name": "Tell the stock exchanges that the memorandum changed",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Say briefly what changed in the memorandum, and in the articles if they changed.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "General meeting resolution",
+      "Altered memorandum"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. The Board's own decision to propose the change is disclosed after the Board meeting, within 30 minutes or 3 hours.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
     }
    ]
   },
@@ -3036,7 +3347,7 @@
      "law": "Companies Act 2013, section 12(4); Companies (Incorporation) Rules 2014, rules 25 and 27",
      "source": "https://ca2013.com/registered-office-of-company/",
      "confidence": "sure",
-     "note": "A move to another Registrar's area or another state needs Regional Director approval first (INC-23). MCA has proposed a combined form to replace INC-22; check which form is live."
+     "note": "A move to another Registrar's area or another state needs Regional Director approval first (INC-23). File a certified copy of the approval order in INC-28 within 30 days of receiving it. MCA has proposed a combined form to replace INC-22; check which form is live."
     },
     {
      "id": "mgt14_office",
@@ -3105,6 +3416,32 @@
      "source": "https://ca2013.com/appointment-of-auditors/",
      "confidence": "check",
      "note": "The law clearly gives 15 days for an auditor appointed at an AGM. For a first auditor named by the Board it is silent, but filing within 15 days is the usual practice."
+    },
+    {
+     "id": "lodr_auditor",
+     "name": "Tell the stock exchanges about the new auditor",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the reason, the date and term of appointment, and a short profile of the auditor.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or general meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. If a Board meeting decided it, use the 30-minute or 3-hour limit for Board outcomes, counted from the end of that meeting.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
     }
    ]
   },
@@ -4051,6 +4388,33 @@
      "source": "https://ca2013.com/alteration-of-memorandum/",
      "confidence": "check",
      "note": "The law gives no separate day limit. The reserved name lasts only about 60 days, so file soon after MGT-14. All overdue accounts and annual returns must be filed first. MCA has proposed a combined form to replace INC-24; check which form is live."
+    },
+    {
+     "id": "lodr_memorandum",
+     "name": "Tell the stock exchanges that the name and memorandum changed",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the old and new names, and say briefly what changed in the memorandum and articles.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "General meeting resolution",
+      "Altered memorandum and articles"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. The Board's own decision to propose the change is disclosed after the Board meeting, within 30 minutes or 3 hours. The exchanges have their own steps for a new name: ask them.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
     }
    ]
   },

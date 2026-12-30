@@ -157,7 +157,8 @@
      "12-25",
      "02-25",
      "03-25"
-    ]
+    ],
+    "label": "month_before"
    },
    "steps": [
     "This pays for the month before: 25 May is for April, 25 June is for May, and so on.",
@@ -696,7 +697,7 @@
   },
   {
    "id": "itr_trust_ay2627",
-   "name": "Trust income tax return (income of 2025-26)",
+   "name": "Trust income tax return, with audit (income of 2025-26)",
    "form": "ITR-7",
    "area": "Income tax",
    "regulator": "Income Tax Department",
@@ -704,9 +705,14 @@
    "applies": {
     "types": [
      "trust"
-    ]
+    ],
+    "facts": {
+     "trust_audit": true
+    }
    },
-   "maybe": [],
+   "maybe": [
+    "trust_audit"
+   ],
    "due": {
     "every": "year",
     "date": "11-21",
@@ -731,11 +737,54 @@
    "law": "Income-tax Act 1961 section 139(1)",
    "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
    "confidence": "check",
-   "note": "CBDT Circular 07/2026 moved the date for this year from 31 October to 21 November 2026. If no audit is needed, the date is earlier: 31 July, or 31 August if there is business income. Confirm which one applies. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+   "note": "CBDT Circular 07/2026 moved the date for this year from 31 October to 21 November 2026. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
+  },
+  {
+   "id": "itr_trust_noaudit_ay2627",
+   "name": "Trust income tax return, no audit (income of 2025-26)",
+   "form": "ITR-7",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Trusts and non-profits that need no audit.",
+   "applies": {
+    "types": [
+     "trust"
+    ],
+    "facts": {
+     "trust_audit": false
+    }
+   },
+   "maybe": [
+    "trust_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "07-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Finish the accounts and check that no law asks for an audit.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Registration order",
+    "Donation and application details",
+    "Form 26AS and AIS"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 1961 section 139(1)",
+   "source": "https://taxguru.in/income-tax/cbdt-extends-ay-2026-27-tax-audit-date-21-october-2026.html",
+   "confidence": "check",
+   "note": "The earliest date is shown. It is 31 August if the trust has business income and no audit, and 21 November 2026 if its accounts must be audited under any law. The 1961 Act still covers this year. If the date is missed, a late return can be filed up to 31 December 2026."
   },
   {
    "id": "itr_trust",
-   "name": "Trust income tax return",
+   "name": "Trust income tax return, with audit",
    "form": "ITR-7",
    "area": "Income tax",
    "regulator": "Income Tax Department",
@@ -743,9 +792,14 @@
    "applies": {
     "types": [
      "trust"
-    ]
+    ],
+    "facts": {
+     "trust_audit": true
+    }
    },
-   "maybe": [],
+   "maybe": [
+    "trust_audit"
+   ],
    "due": {
     "every": "year",
     "date": "10-31",
@@ -769,7 +823,49 @@
    "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
    "source": "https://taxguru.in/income-tax/finance-act-2026.html",
    "confidence": "check",
-   "note": "If no audit is needed, the date is earlier: 31 July, or 31 August if there is business income. Confirm which one applies. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+   "note": "For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
+  },
+  {
+   "id": "itr_trust_noaudit",
+   "name": "Trust income tax return, no audit",
+   "form": "ITR-7",
+   "area": "Income tax",
+   "regulator": "Income Tax Department",
+   "who": "Trusts and non-profits that need no audit.",
+   "applies": {
+    "types": [
+     "trust"
+    ],
+    "facts": {
+     "trust_audit": false
+    }
+   },
+   "maybe": [
+    "trust_audit"
+   ],
+   "due": {
+    "every": "year",
+    "date": "07-31",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Finish the accounts and check that no law asks for an audit.",
+    "Match income and TDS with Form 26AS and AIS.",
+    "Work out the tax and pay any balance.",
+    "Fill, check and submit the return on the income tax portal.",
+    "E-verify it and save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Final accounts",
+    "Registration order",
+    "Donation and application details",
+    "Form 26AS and AIS"
+   ],
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "law": "Income-tax Act 2025 section 263(1), as amended by the Finance Act 2026",
+   "source": "https://taxguru.in/income-tax/finance-act-2026.html",
+   "confidence": "check",
+   "note": "The earliest date is shown. It is 31 August if the trust has business income and no audit, and 31 October if its accounts must be audited under any law. For Tax Year 2026-27 onwards, under the Income-tax Act 2025. Check the form number when the forms for the year are notified."
   },
   {
    "id": "itr_other_ay2627",
@@ -1564,7 +1660,43 @@
    "law": "ESI (General) Regulations 2026, regulations 16, 18 and 19 (Code on Social Security 2020)",
    "source": "https://foxmandal.in/news/new-esic-regulations-2026-revised-employer-obligations/",
    "confidence": "sure",
-   "note": "New regulations were published on 21 November 2026. The 15-day limit did not change. Check the portal for the return format in use."
+   "note": "New regulations were published on 21 November 2026. The 15-day limit did not change. Check the portal for the return format in use. Form 8B is a separate monthly filing."
+  },
+  {
+   "id": "esi_form8b",
+   "name": "ESI monthly report on sick leave and benefits",
+   "form": "Form 8B",
+   "area": "PF and ESI",
+   "regulator": "ESIC",
+   "who": "Employers registered for employees' state insurance.",
+   "applies": {
+    "facts": {
+     "esi": true
+    }
+   },
+   "maybe": [
+    "esi"
+   ],
+   "due": {
+    "every": "month",
+    "day": "last",
+    "after_months": 0,
+    "from": "2026-12-31"
+   },
+   "steps": [
+    "List the insured employees who were certified unfit for work or claimed a benefit in the month.",
+    "File Form 8B on the ESIC employer portal. File it as nil if there were none.",
+    "Save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Medical certificates and leave records for the month",
+    "Insurance numbers"
+   ],
+   "portal": "https://www.esic.gov.in",
+   "law": "ESI (General) Regulations 2026, regulation 38(3)",
+   "source": "https://foxmandal.in/wp-content/uploads/2026/11/emplyee-state-insurance-regulations-2026.pdf",
+   "confidence": "check",
+   "note": "New from 21 November 2026. The law says at least once in every month, with no fixed day, so the last day of the month is shown. We could not confirm that the ESIC portal accepts Form 8B yet: check there."
   }
  ],
  "events": [
@@ -1603,7 +1735,10 @@
      "confidence": "sure",
      "note": "This is the date you entered from the notice. If the notice gives no date, ask the officer. Registration notices usually allow only 7 working days. To get more time, ask before this date."
     }
-   ]
+   ],
+   "date_is": "reply due",
+   "ref": true,
+   "keywords": "show cause scrutiny DRC-01 ASMT-10 GST audit"
   },
   {
    "id": "gst_order",
@@ -1637,7 +1772,7 @@
      },
      "steps": [
       "Decide the grounds of appeal and get the client's approval.",
-      "Pay the admitted part in full, and 10% of the disputed tax.",
+      "Pay the admitted part in full, and 10% of the disputed tax. If the order is only for a penalty, pay 10% of the penalty.",
       "File APL-01 on the GST portal with the order and grounds.",
       "Save the acknowledgement."
      ],
@@ -1681,7 +1816,9 @@
      "confidence": "sure",
      "note": "The officer can order payment sooner, so read the order. If you appeal, only the part not under appeal is due."
     }
-   ]
+   ],
+   "ref": true,
+   "keywords": "DRC-07 refund rejected"
   },
   {
    "id": "gst_appeal_order",
@@ -1717,7 +1854,8 @@
      "confidence": "sure",
      "note": "Three months applies to orders received on or after 1 May 2026. For orders received before that, the last date was 31 July 2026. The Tribunal can accept a delay of up to three more months for a good reason."
     }
-   ]
+   ],
+   "ref": true
   },
   {
    "id": "gst_limit_crossed",
@@ -1754,7 +1892,8 @@
      "confidence": "sure",
      "note": "The limit is Rs 20 lakh in most states and Rs 10 lakh in some. For sellers of goods only it can be Rs 40 lakh. Check the state. Some businesses must register whatever the turnover."
     }
-   ]
+   ],
+   "keywords": "threshold new registration"
   },
   {
    "id": "gst_registered",
@@ -1820,7 +1959,8 @@
      "confidence": "check",
      "note": "The law counts 30 days from the day the client became eligible for the credit, which can be earlier than the grant. File early."
     }
-   ]
+   ],
+   "keywords": "new GSTIN"
   },
   {
    "id": "gst_composition_crossed",
@@ -1950,8 +2090,8 @@
      "portal": "https://www.gst.gov.in",
      "law": "CGST Act section 45; rule 81",
      "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter9/section45_v1.00.html",
-     "confidence": "sure",
-     "note": "Not for composition dealers, TDS or TCS registrations, non-residents or input service distributors. Parliament passed a change in December 2026 that will drop this return, from 1 April 2027, for clients who asked for the cancellation. Check again then."
+     "confidence": "check",
+     "note": "Not for composition dealers, TDS or TCS registrations, non-residents or input service distributors. Parliament passed a change in December 2026 that will drop this return, from 1 April 2027, for clients who asked for the cancellation. From the same day the three months count from the date of the order only, even if the cancellation takes effect later. Check again then."
     }
    ]
   },
@@ -1985,10 +2125,11 @@
      "portal": "https://www.gst.gov.in",
      "law": "CGST Act section 30; rule 23",
      "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule23_v1.00.html",
-     "confidence": "sure",
-     "note": "A senior officer can extend this by up to 180 days for a good reason. If the client does not want it back, choose \"GST registration cancelled\"."
+     "confidence": "check",
+     "note": "A senior officer can extend this by up to 180 days for a good reason. If the client does not want it back, choose \"GST registration cancelled\". For registrations cancelled by the GST portal itself, a law passed in December 2026 lets the rules set a different limit from 1 April 2027. Check again then."
     }
-   ]
+   ],
+   "ref": true
   },
   {
    "id": "it_notice",
@@ -2025,7 +2166,10 @@
      "confidence": "sure",
      "note": "This is the date you entered from the notice. To get more time, ask on the portal before it. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026."
     }
-   ]
+   ],
+   "date_is": "reply due",
+   "ref": true,
+   "keywords": "scrutiny assessment reassessment 143(2) 142(1) 148 TDS notice"
   },
   {
    "id": "it_return_notice",
@@ -2096,7 +2240,9 @@
      "confidence": "sure",
      "note": "With no reply in 30 days of issue, the change is made and tax is worked out again."
     }
-   ]
+   ],
+   "ref": true,
+   "keywords": "143(1) 139(9) intimation CPC mismatch"
   },
   {
    "id": "it_order",
@@ -2175,7 +2321,9 @@
      "confidence": "sure",
      "note": "The notice can give less than 30 days. An appeal alone does not stop collection. Interest runs after this date."
     }
-   ]
+   ],
+   "ref": true,
+   "keywords": "143(1) 143(3) 156 intimation scrutiny assessment TDS default"
   },
   {
    "id": "it_appeal_order",
@@ -2211,7 +2359,9 @@
      "note": "Two months from the end of the month in which the order was received. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026.",
      "from": "month_end"
     }
-   ]
+   ],
+   "ref": true,
+   "keywords": "CIT(A) ITAT"
   },
   {
    "id": "it_tribunal_order",
@@ -2246,13 +2396,15 @@
      "confidence": "sure",
      "note": "Limits for the Tribunal to correct its own mistake are different."
     }
-   ]
+   ],
+   "ref": true,
+   "keywords": "ITAT"
   },
   {
    "id": "property_bought",
    "name": "Property bought (TDS)",
    "ask": "Date the tax was deducted",
-   "who": "The client bought land or a building and had to deduct tax from the payment. If a company, firm, LLP or trust bought it from a non-resident, choose the other property event.",
+   "who": "The client bought land or a building and had to deduct tax from the payment. If the seller is a non-resident, use this only when the buyer is an individual or HUF resident in India. Any other buyer uses the other property event.",
    "applies": {},
    "extra": [],
    "forms": [
@@ -2280,7 +2432,7 @@
      "law": "Income-tax Act 2025 section 393; Income-tax Rules 2026 rules 218(3) and 219(5); Notification 121/2026",
      "source": "https://taxguru.in/income-tax/income-tax-rules-2026.html",
      "confidence": "sure",
-     "note": "30 days from the end of the month in which tax was deducted. Farm land is left out for a resident seller. For a non-resident seller there is no Rs 50 lakh limit and the rate is much higher. An individual or HUF buyer uses this form for a non-resident seller only for tax deducted from 1 October 2026.",
+     "note": "30 days from the end of the month in which tax was deducted. Farm land is left out for a resident seller. For a non-resident seller there is no Rs 50 lakh limit and the rate is much higher. For a non-resident seller, only an individual or HUF resident in India uses this form, and only for tax deducted from 1 October 2026.",
      "from": "month_end"
     },
     {
@@ -2307,18 +2459,15 @@
      "task": true,
      "from": "month_end"
     }
-   ]
+   ],
+   "keywords": "26QB"
   },
   {
    "id": "property_bought_nonresident",
-   "name": "Property bought from a non-resident (company, firm, LLP or trust buying)",
+   "name": "Property bought from a non-resident (business or non-resident buyer)",
    "ask": "Date the tax was deducted",
-   "who": "A business bought land or a building from someone who lives outside India for tax. An individual or HUF buyer should use \"Property bought (TDS)\".",
-   "applies": {
-    "not_types": [
-     "proprietor"
-    ]
-   },
+   "who": "A company, firm, LLP, trust or non-resident buyer bought land or a building from someone who lives outside India for tax. An individual or HUF buyer resident in India should use \"Property bought (TDS)\".",
+   "applies": {},
    "extra": [],
    "forms": [
     {
@@ -2420,7 +2569,8 @@
      "confidence": "sure",
      "note": "It must be filed before the money is sent. Some payments that are not taxable, such as payment for imports, are on an exempt list."
     }
-   ]
+   ],
+   "keywords": "15CA 15CB foreign remittance"
   },
   {
    "id": "pf_started",
@@ -2457,7 +2607,8 @@
      "confidence": "sure",
      "note": "ESI has its own test, usually 10 employees. We found no fixed number of days for ESI registration in the 2026 rules, so apply for it at the same time."
     }
-   ]
+   ],
+   "keywords": "new employees staff ESI EPF 20 employees"
   },
   {
    "id": "pf_owner_changed",
@@ -2494,7 +2645,8 @@
      "confidence": "check",
      "note": "Paragraph 26 of the same scheme gives 30 days for ownership and signatory changes. Use the shorter limit."
     }
-   ]
+   ],
+   "keywords": "EPF"
   },
   {
    "id": "business_closed",
@@ -2595,7 +2747,8 @@
      "note": "This is sooner than the usual monthly date.",
      "early": true
     }
-   ]
+   ],
+   "keywords": "stopped shut down"
   },
   {
    "id": "udin_document_signed",

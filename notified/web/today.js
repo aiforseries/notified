@@ -42,7 +42,7 @@ window.Today = (() => {
   }
 
   /* ---------- filings ---------- */
-  const areaAt = (f) => { const i = S.boot.areas.indexOf(f.area); return i < 0 ? 99 : i; };  // the user's own work first
+  const areaAt = (f) => Filings.areaAt(f);  // the user's own work first
   /** One row per filing and date, with every client it is due for. */
   function grouped(filings) {
     const m = new Map();
@@ -95,9 +95,9 @@ window.Today = (() => {
   }
 
   /* ---------- hero ---------- */
-  /** "Due tomorrow: GST annual return and 2 more", most clients first. Names can start with a verb, so no "X is due". */
+  /** "Due tomorrow: GST annual return and 2 more", the user's own work first, then most clients. Names can start with a verb, so no "X is due". */
   function say(groups, when) {
-    const [top, ...more] = [...groups].sort((x, y) => y.filings.length - x.filings.length);
+    const [top, ...more] = [...groups].sort((x, y) => areaAt(x.filings[0]) - areaAt(y.filings[0]) || y.filings.length - x.filings.length);
     return `${when}: ${top.filings[0].name.split(":")[0]}${more.length ? ` and ${num(more.length)} more` : ""}`;
   }
   function headline() {
@@ -217,6 +217,7 @@ window.Today = (() => {
     const g = gid && [...LISTS.flatMap((n) => grouped(section(n))), ...grouped(toCheck())].find((x) => x.id === gid);
     if (act === "update") select(uid, { open: true });
     else if (act === "client") N.go("clients", { id: S.other.get(uid)?.clients?.find((c) => String(c.id) === b.dataset.id)?.id ?? g?.filings.find((f) => String(f.clientId) === b.dataset.id)?.clientId });
+    else if (act === "open" && unsure(g.filings[0]) && g.filings.length > 1) { const f = g.filings[0]; N.go("calendar", { date: f.due, group: `${f.ruleId}|${f.period}|${f.due}|true` }); }  // answer for all of them in one place
     else if (act === "open") N.go("calendar", { key: g.filings[0].key, clientId: g.filings[0].clientId, date: g.filings[0].due });
     else if (act === "day") { const f = (home.strip.find((x) => x.date === b.dataset.date)?.filings || [])[0]; N.go("calendar", { date: b.dataset.date, key: f?.key, clientId: f?.clientId }); }
     else if (act === "file") fileRow(g);
@@ -244,6 +245,8 @@ window.Today = (() => {
     $("#filedOnLabel").textContent = tasks ? "Done on" : "Filed on";
     $("#filedHead").textContent = names.length === 1 ? names[0] : plural(filings.length, "filing");
     $("#filedSub").textContent = many ? (names.length === 1 && who.length > 1 ? `Tick the clients it has been ${word} for.` : `${who.length === 1 ? `${f0.clientName}. ` : ""}Tick what has been ${word}.`) : `${f0.clientName}. Due ${N.fmtDate(f0.due)}.`;
+    const same = (k) => filings.every((f) => f[k] === f0[k]);  // which month's return this is, when it is one return
+    if (many && names.length === 1 && same("period")) $("#filedSub").prepend(`${[...N.unsaid(f0, f0.form, f0.period), same("due") && `due ${N.fmtDate(f0.due, "short")}`].filter(Boolean).join(", ")}. `);
     $("#filedOn").value = $("#filedOn").max = S.boot.today;
     $("#filedList").innerHTML = (many ? `<div class="fl is-all"><label><input type="checkbox" id="filedAll"><span>All ${num(filings.length)}</span></label></div>` : "") + filings.map((f, i) => (many
       ? `<div class="fl"><label><input type="checkbox" data-i="${i}"${ticked ? " checked" : ""}>${who.length > 1 ? `${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}${names.length > 1 ? `<small>${esc(N.withPeriod(f))}</small>` : ""}</span>` : `<span>${esc(N.withPeriod(f))}<small>Due ${esc(N.fmtDate(f.due, "short"))}</small></span>`}</label>

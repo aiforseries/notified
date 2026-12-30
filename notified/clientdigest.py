@@ -15,6 +15,7 @@ from .filings import OPEN
 from .palette import THEMES
 
 MAX_LOGO = 600   # pixels, longest side
+DEFAULT_MESSAGE = "Please find below the updates that affect you, and the dates coming up."   # as in panels.js
 FOOT = "Compiled from official websites. Dates are a guide: confirm them on the official site before filing."
 
 
@@ -50,6 +51,14 @@ def logo_bytes(uri: str) -> bytes:
 
 # ---------------------------------------------------------------- what goes in
 
+def _message(text: str, updates: bool, dates: bool) -> str:
+    """The user's message. The one the app suggests doesn't promise what this client's PDF has none of."""
+    text = text.replace("\r\n", "\n").strip()
+    if text != DEFAULT_MESSAGE or updates and dates:
+        return text
+    return "Please find below the updates that affect you." if updates else "Please find below the dates coming up." if dates else ""
+
+
 def _names_another(title: str, client: dict, clients: list[dict]) -> bool:
     return any(o["id"] != client["id"] and names_client(o["name"], title) and not names_client(o["name"], client["name"]) for o in clients)
 
@@ -81,10 +90,11 @@ def compose(client: dict, clients: list[dict], rows: list[dict], state: dict[str
     dues = [{"name": f["name"], "form": f["form"], "period": f["period"], "due": f["due"], "estimated": f["estimated"],
              "confirm": f["confidence"] != "sure"} for f in filings if f["state"] == OPEN and not f["maybe"] and not f["manual"]]
     return {"client": {"id": client["id"], "name": client["name"]}, "firm": firm, "since": since.isoformat(), "until": until.isoformat(),
-            "period": period_text(since, until), "title": "What changed for you", "message": message.replace("\r\n", "\n").strip(),
+            "period": period_text(since, until), "title": "What changed for you", "message": _message(message, bool(sure or maybe), bool(dues)),
             "affects": groups(sure), "mayAffect": groups(maybe), "topics": [{"name": g["topic"], "items": g["items"]} for g in groups(sure + maybe)],
             "filings": dues,
-            "counts": {"affects": len(sure), "mayAffect": len(maybe), "filings": len(dues)}, "leftOut": left, "ownLeftOut": len(own)}
+            "counts": {"affects": len(sure), "mayAffect": len(maybe), "filings": len(dues)}, "leftOut": left, "ownLeftOut": len(own),
+            "toAsk": list(dict.fromkeys(k for f in filings if f["state"] == OPEN for k in f["maybe"]))}
 
 
 # ---------------------------------------------------------------- the PDF
@@ -182,7 +192,7 @@ def _draw(c: dict, total: int = 0) -> _ClientDoc:
         pdf.cell(L + W - x, 5, pdf.safe(firm))
     if addr:
         pdf.use("sans", 8, FIELD_DIM)
-        lines = pdf.multi_cell(L + W - x, 3.8, pdf.safe(addr), dry_run=True, output="LINES", align="L")
+        lines = pdf.multi_cell(L + W - x, 3.8, "\n".join(map(pdf.safe, addr.split("\n"))), dry_run=True, output="LINES", align="L")
         if len(lines) > 2:   # the band has room for two: run the lines on rather than lose one
             lines = pdf.multi_cell(L + W - x, 3.8, pdf.safe(addr.replace(",\n", ", ").replace("\n", ", ")), dry_run=True, output="LINES", align="L")[:3]
         for n, line in enumerate(lines):

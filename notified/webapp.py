@@ -74,7 +74,7 @@ def _writes(fn):
     """Marks an Api call that saves something, so that finish() lets it end before the process does."""
     @functools.wraps(fn)
     def call(self, *a, **k):
-        with self._writing():
+        with self._writing(), self._data_lock:   # not into a folder that is being left, or data being replaced
             return fn(self, *a, **k)
     call.__signature__ = inspect.signature(fn)  # pywebview reads the parameters without following __wrapped__
     return call
@@ -219,10 +219,18 @@ class Api(ClientApi):
     # ---------- settings ----------
     @_writes
     def save_selection(self, enabled: list[str], pdf_regulators: list[str]):
-        s = self._s
-        s.enabled, s.pdf_regulators, s.known_ids = enabled, pdf_regulators, list(self._by_id)
-        s.save()
+        self._keep_settings(enabled=enabled, pdf_regulators=pdf_regulators, known_ids=list(self._by_id))
         return True
+
+    def _keep_settings(self, **new):
+        """Change settings and save them. If they can't be saved, the old ones stay in use, as the page then shows."""
+        was = {k: getattr(self._s, k) for k in new}
+        self._s.__dict__.update(new)
+        try:
+            self._s.save()
+        except OSError:
+            self._s.__dict__.update(was)
+            raise
 
     @_writes
     def set_setting(self, key: str, value):
@@ -231,18 +239,17 @@ class Api(ClientApi):
                    "autoWeekday": "auto_weekday", "trayOnClose": "tray_on_close", "notify": "notify",
                    "checkUpdates": "check_updates", "days": "days"}
         if key == "watchTerms":
-            s.watch_terms, dropped = watch.clean_terms(value)
-            s.save()
+            terms, dropped = watch.clean_terms(value)
+            self._keep_settings(watch_terms=terms)
         elif key == "startWithWindows":
             background.set_autostart(bool(value))
         elif key == "palette" and value in THEMES or key == "practice" and value in PRACTICES:
-            setattr(s, key, value)
-            s.save()
+            self._keep_settings(**{key: value})
         elif key in mapping:
-            setattr(s, mapping[key], value)
+            new = {mapping[key]: value}
             if key == "autoCheck" and value != "off" and not s.last_auto_run:
-                s.last_auto_run = datetime.now().isoformat(timespec="seconds")  # don't fire the moment it's enabled
-            s.save()
+                new["last_auto_run"] = datetime.now().isoformat(timespec="seconds")  # don't fire the moment it's enabled
+            self._keep_settings(**new)
         if key == "theme":
             self._titlebar()
         if s.auto_check != "off" or key == "startWithWindows" and value:

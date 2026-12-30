@@ -5,7 +5,7 @@ window.Calendar = (() => {
   const F = window.Filings, CHIPS = 3, STEP = 3;
   const WIDE = 900;  // room for the panel beside the month; under this it slides over
   let view = "month", month = null, clientId = null, area = "", sel = null;  // sel: {date, group?} what the panel shows
-  let data = null, updates = { rows: [], suggested: [] }, clients = [], no = 0, ahead = STEP, showDone = false, earlier = false;
+  let data = null, updates = { rows: [], suggested: [] }, clients = [], no = 0, loading = null, ahead = STEP, showDone = false, earlier = false;
   let picks = new Set(), offers = [], dismissed = new Set();
   const root = () => $("#view-calendar");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
@@ -25,8 +25,9 @@ window.Calendar = (() => {
     if (o) {
       if (o.list) view = "list";
       else if (o.date || o.key) view = "month";
-      clientId = o.clientId !== undefined && !o.key ? o.clientId : o.key ? null : clientId;
-      if (o.date) { month = monthStart(o.date); sel = { date: o.date, key: o.key, clientId: o.clientId }; }
+      if (o.group) area = "";
+      clientId = o.group ? null : o.clientId !== undefined && !o.key ? o.clientId : o.key ? null : clientId;
+      if (o.date) { month = monthStart(o.date); sel = o.group ? { date: o.date, id: o.group } : { date: o.date, key: o.key, clientId: o.clientId }; }
       else if (o.key) {
         const f = await findFiling(o);
         if (f) { month = monthStart(f.due); sel = { date: f.due, key: o.key, clientId: f.clientId }; }
@@ -46,7 +47,7 @@ window.Calendar = (() => {
   async function load(openSel = false) {
     const me = ++no, [from, to] = range();
     try {
-      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients")]);
+      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients"), F.options()]);
       if (me !== no) return;
       data = res; updates = dl; clients = cl.clients;
       if (clientId != null && !clients.some((c) => c.id === clientId)) clientId = null;
@@ -60,11 +61,12 @@ window.Calendar = (() => {
     if (openSel && sel) reveal();
   }
 
+  const groupId = (f) => `${f.ruleId}|${f.period}|${f.due}|${F.asks(f)}`;
   /** Filings that are the same work for several clients read as one entry; dates set on updates stand beside them. */
   function entries() {
     const by = new Map();
     for (const f of data.filings) {
-      const k = f.manual || !f.ruleId ? F.idOf(f) : `${f.ruleId}|${f.period}|${f.due}|${F.asks(f)}`;
+      const k = f.manual || !f.ruleId ? F.idOf(f) : groupId(f);
       if (!by.has(k)) by.set(k, { id: k, date: f.due, filings: [] });
       by.get(k).filings.push(f);
     }
@@ -74,7 +76,7 @@ window.Calendar = (() => {
       updates.suggested.forEach((r) => list.push({ id: `u:${r.uid}`, date: r.suggestedDue, update: r, tip: true }));
     }
     const rank = (e) => (e.update ? 2 : closed(e) ? 3 : F.asks(e.filings[0]) ? 1 : 0);
-    return list.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b));
+    return list.sort((a, b) => a.date.localeCompare(b.date) || rank(a) - rank(b) || (a.filings && b.filings ? F.areaAt(a.filings[0]) - F.areaAt(b.filings[0]) : 0));
   }
   const closed = (e) => !e.update && e.filings.every(F.isClosed);
   const nameOf = (e) => (e.update ? e.update.title : e.filings[0].name);
@@ -130,8 +132,9 @@ window.Calendar = (() => {
     const el = $("#calSide");
     if (!g && sel?.day) return paneFor(el, dayHtml(list));
     if (!g) {
-      const next = list.find((e) => !closed(e) && !e.tip && e.date >= N.today) || list.find((e) => !closed(e));
-      if (!next) { el.innerHTML = `<p class="note">Nothing is due this month.</p>`; return; }
+      const mine = list.filter((e) => e.date.slice(0, 7) === iso(month).slice(0, 7));  // not the days of its neighbours at the edges
+      const next = mine.find((e) => !closed(e) && !e.tip && e.date >= N.today) || mine.find((e) => !closed(e));
+      if (!next) { F.close({ focus: false }); el.innerHTML = `<p class="note">${mine.length ? "Everything this month is done." : "Nothing is due this month."}</p>`; return; }
       sel = { id: next.id, date: next.date }; g = next;
       $(`.ev[data-id="${CSS.escape(next.id)}"]`, root())?.classList.add("sel");
     }
@@ -145,7 +148,10 @@ window.Calendar = (() => {
     const list = entries(), host = docked() ? $("#calSide") : null;
     if (sel.day) return paneFor(host, dayHtml(list));
     g ||= groupOf(list, sel);
-    if (!g) return;
+    if (!g) {  // the last client was answered for
+      if (!host && F.isOpen() && !F.current()) { F.close({ focus: false }); $("[data-home]", root())?.focus({ preventScroll: true }); }
+      return;
+    }
     if (g.update) return paneFor(host, updateHtml(g));
     const one = sel.one || (sel.key && sel.clientId != null && `${sel.clientId}~${sel.key}`), f = g.filings.length === 1 ? g.filings[0] : one && F.find(g.filings, one);
     const back = sel.from ? { label: N.fmtDate(sel.from, "short"), fn: () => { sel = { day: true, date: sel.from }; paint(); reveal(); } }
@@ -157,12 +163,36 @@ window.Calendar = (() => {
   const unselect = () => { sel = null; $$(".ev.sel", root()).forEach((b) => b.classList.remove("sel")); };
   const dateHead = (date, done) => { const n = daysUntil(date), late = n < 0 && !done; return `<p class="fp-date${late ? " is-late" : ""}">${esc(N.fmtDate(date, "short"))}</p><p class="fp-rel${late ? " is-late" : ""}">${esc(done ? "Done" : N.relDay(n))}</p>`; };
   function groupHtml(g) {
-    const f = g.filings[0], open = g.filings.filter((x) => !F.isClosed(x)), ask = F.asks(f);
+    if (F.asks(g.filings[0])) return askHtml(g);
+    const f = g.filings[0], open = g.filings.filter((x) => !F.isClosed(x));
     return `<div class="fp" data-keep="panel" data-f="${esc(g.id)}">${dateHead(g.date, !open.length)}<h2 tabindex="-1" data-home>${esc(f.name)}</h2>
       <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, `${g.filings.length} clients`].filter(Boolean).join(", "))}</p>
-      ${ask ? `<p class="fp-meta">Open each client to answer whether this applies.</p>` : open.length ? `<div class="fp-main"><button class="btn" data-act="file-all">${open.length > 1 ? `${F.verb(f)} for ${open.length} clients` : F.verb(f)}</button></div>` : ""}
-      <ul class="cal-who">${g.filings.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${F.isClosed(x) ? F.stampOf(x) : ask ? `<button class="linkish" data-act="one">Check</button>` : `<button class="linkish" data-act="file-one">${F.verb(x)}</button>`}</li>`).join("")}</ul>
+      ${open.length ? `<div class="fp-main"><button class="btn" data-act="file-all">${open.length > 1 ? `${F.verb(f)} for ${open.length} clients` : F.verb(f)}</button></div>` : ""}
+      <ul class="cal-who">${g.filings.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${F.isClosed(x) ? F.stampOf(x) : `<button class="linkish" data-act="file-one">${F.verb(x)}</button>`}</li>`).join("")}</ul>
       <p class="fp-meta">Pick a client for the steps, the portal and notes.</p></div>`;
+  }
+  /** The same question for each client it is open for, answered here one after the other. */
+  function askHtml(g) {
+    const f = g.filings[0], by = new Map();
+    g.filings.forEach((x) => { const k = x.maybe[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
+    return `<div class="fp" data-keep="panel" data-f="${esc(g.id)}">${dateHead(g.date, false)}<h2 tabindex="-1" data-home>${esc(f.name)}</h2>
+      <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, plural(g.filings.length, "client")].filter(Boolean).join(", "))}</p>
+      <p class="fp-meta">Answer for each client to see whether this applies.</p>${[...by].map(([k, xs]) => { const q = F.question(k);
+        return `<section><h3>${esc(q?.text || options(xs[0], k))}</h3>${q?.help ? `<p>${esc(q.help)}</p>` : ""}<ul class="cal-who">${xs.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${
+          q ? `<span class="fp-acts cal-yn" role="group" aria-label="${esc(x.clientName)}">${F.answerButtons(k)}</span>` : `<button class="linkish" data-act="one">Check</button>`}</li>`).join("")}</ul></section>`; }).join("")}</div>`;
+  }
+  const options = (f, k) => f.questions?.[f.maybe.indexOf(k)] || "Check if this applies";
+  /** After an answer: the next client that still has to be answered, in the place of the one that left the list. */
+  async function answer(b, f) {
+    const at = $$(".cal-yn").indexOf(b.closest(".cal-yn"));
+    $$("button", b.parentElement).forEach((x) => (x.disabled = true));
+    try {
+      await F.setFact(f.clientId, b.dataset.k, b.dataset.v, false);
+      N.changed();
+      await loading;
+      const left = $$(".cal-yn");
+      (left.length ? $("button", left[Math.min(at, left.length - 1)]) : (F.isOpen() && $("#filingPane [data-home]")) || $("#calSide [data-home]") || $("[data-home]", root()))?.focus({ preventScroll: true });
+    } catch (e) { $$("button", b.parentElement).forEach((x) => (x.disabled = false)); fail("Not saved.", e); }
   }
   function dayHtml(list) {
     const es = list.filter((e) => e.date === sel.date);
@@ -181,7 +211,7 @@ window.Calendar = (() => {
 
   /* ---------------- the list ---------------- */
   function listHtml(list) {
-    const open = list.filter((e) => e.filings).flatMap((e) => e.filings).filter((f) => !F.isClosed(f)), late = data.overdue || [], lateIds = new Set(late.map(F.idOf));
+    const open = list.filter((e) => e.filings).flatMap((e) => e.filings).filter((f) => !F.isClosed(f)), late = [...(data.overdue || [])].sort(F.byDue), lateIds = new Set(late.map(F.idOf));
     const done = list.filter((e) => e.filings).flatMap((e) => e.filings).filter(F.isClosed), ahead_ = open.filter((f) => !lateIds.has(F.idOf(f)) && F.days(f) >= 0);
     const ups = clientId == null && !area ? updates : { rows: [], suggested: [] }, inWeek = (n) => n >= 0 && n <= 7;
     const mix = (fs, us, tip) => [...fs.map((f) => ({ date: f.due, html: F.row(f, { who: true, gap: true, tick: F.asks(f) ? null : picks.has(F.idOf(f)) }) })), ...us.map((r) => ({ date: tip ? r.suggestedDue : r.due, html: updateRow(r, tip) }))]
@@ -308,6 +338,7 @@ window.Calendar = (() => {
     else if (act === "manual") addManual();
     else if (act === "pick") { sel = { id: b.dataset.id, date: entries().find((x) => x.id === b.dataset.id)?.date, from: b.dataset.from }; $$(".ev", root()).forEach((x) => x.classList.toggle("sel", x.dataset.id === sel.id)); reveal(!docked() || !!b.dataset.from); }
     else if (act === "day") { sel = { day: true, date: b.dataset.date }; $$(".ev.sel", root()).forEach((x) => x.classList.remove("sel")); reveal(); }
+    else if (act === "fact") answer(b, f);
     else if (act === "one") { sel = { ...sel, one: fid }; reveal(); }
     else if (act === "file-one" || act === "file") F.file([f]);
     else if (act === "file-all") F.file(groupOf(entries(), sel).filings.filter((x) => !F.isClosed(x)));
@@ -343,7 +374,7 @@ window.Calendar = (() => {
   });
   let wide = null;
   new ResizeObserver(() => { if (N.view !== "calendar" || !data) return; const now = docked(); if (wide !== null && wide !== now) { F.close({ focus: false }); paint(); } wide = now; }).observe(el);
-  N.on("changed", () => { offersFor = ""; if (N.view === "calendar") load(!!sel?.key).then(lookForOffers); });
+  N.on("changed", () => { offersFor = ""; if (N.view === "calendar") (loading = load(!!sel?.key)).then(lookForOffers); });
   RW.on("fetch:done", () => { offersFor = ""; if (N.view === "calendar") show(); });
   const reload = debounce(async () => { await queue; if (N.view === "calendar") load(); }, 250);
   RW.on("rows", reload);  // an update was stamped or dated in the reading pane

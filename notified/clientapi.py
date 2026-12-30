@@ -284,18 +284,18 @@ class ClientApi:
         now = date.today()
         late = Counter(f["clientId"] for f in eng.overdue()[0])
         nxt: dict[int, dict] = {}
-        asks: dict[int, dict] = {}
+        asks = {i: dict.fromkeys(eng.questions(i)) for i in eng.clients}
         waiting = set(eng.clients)
         for far in (45, 400):   # most clients have something due soon, and a year of filings for each takes long
             for f in eng.window(now, now + timedelta(days=far), waiting, include_done=False):
-                if f["maybe"]:
-                    asks.setdefault(f["clientId"], {}).update(dict.fromkeys(f["maybe"]))
+                if f["maybe"]:   # of a recorded event
+                    asks[f["clientId"]].update(dict.fromkeys(f["maybe"]))
                 else:
                     nxt.setdefault(f["clientId"], _brief([f])[0])
             waiting -= nxt.keys()
         rows = {r["uid"]: r for r in cat.rows}
         return {"clients": [{**public(c), "toConfirm": len(self._to_confirm(why.get(i, {}), states[i], rows, user)), "next": nxt.get(i),
-                             "overdue": late[i], "toAsk": list(asks.get(i, {}))} for i, c in eng.clients.items()]}
+                             "overdue": late[i], "toAsk": list(asks[i])} for i, c in eng.clients.items()]}
 
     @_call()
     def client(self, client_id: int, earlier: bool = False):
@@ -563,19 +563,32 @@ class ClientApi:
         return {"events": sorted(book().events.values(), key=lambda e: order.get(e["forms"][0].get("area") or "Other", 99))}
 
     @_call()
-    def preview_event(self, client_id: int, event_id: str, on: str, extra: dict | None = None):
+    def preview_event(self, client_id: int, event_id: str, on: str, extra: dict | None = None, row_id: int | None = None):
+        """row_id: the recorded event that is being changed."""
         eng = self._engine(client_id)
-        row = eng.event_row(client_id, event_id, on, extra)
-        same = any(e["event_id"] == event_id and e["date"] == row["date"] for e in eng.events[client_id])
+        old = next((e for e in eng.events[client_id] if e["id"] == row_id), None) if row_id is not None else None
+        row = eng.event_row(client_id, event_id, on, extra, old)
+        same = any(e["id"] != row_id and e["event_id"] == event_id and e["date"] == row["date"] for e in eng.events[client_id])
         out = {"filings": self._sorted(eng.event_filings(eng.clients[client_id], row, preview=True)), "already": same}
         if fl.is_agm_event(event_id):
             c, day = eng.clients[client_id], date.fromisoformat(row["date"])
+            agm = c["agm"]
+            if old and agm.get(fl.event_agm_year(old)) == old["date"]:   # a date this event gave doesn't settle its own year
+                agm = {**agm, **self._agm_without(eng, client_id, old)}
+                agm = {k: v for k, v in agm.items() if v}
             last, before = fl.agm_years(day)
             born = fl.d_or_none(c["incorporated"])
-            late = before not in c["agm"] and c["agm"].get(last) != row["date"] and not (born and born > fy_end(parse_fy(before)))
+            late = before not in agm and agm.get(last) != row["date"] and not (born and born > fy_end(parse_fy(before)))
             fy = fl.event_agm_year(row)
             out.update(agmYear=fy, agmYears=[last, before] if late or fy == before else [last], follows=self._follows(eng, client_id, fy, row["date"]))
         return out
+
+    @staticmethod
+    def _agm_without(eng: Engine, cid: int, row: dict) -> dict[str, str]:
+        """The AGM date of an event's year once that event is gone: that of the same AGM recorded again, or none."""
+        fy = fl.event_agm_year(row)
+        rest = [e for e in eng.events[cid] if e["id"] != row["id"] and fl.is_agm_event(e["event_id"]) and fl.event_agm_year(e) == fy]
+        return {fy: max(rest, key=lambda e: e["id"])["date"] if rest else ""}
 
     @staticmethod
     def _follows(eng: Engine, cid: int, fy: str, on: str) -> list[dict]:
@@ -652,7 +665,7 @@ class ClientApi:
                             for k, s in eng.states[cid].items() if k.startswith(f"event:{row_id}|") and s["state"] == OPEN and s["due_override"]]
             was, now = (fl.event_agm_year(old), old["date"]), (fl.event_agm_year(new), new["date"])
             if fl.is_agm_event(old["event_id"]) and was != now:
-                gone = {was[0]: ""} if eng.clients[cid]["agm"].get(was[0]) == was[1] else {}
+                gone = self._agm_without(eng, cid, old) if eng.clients[cid]["agm"].get(was[0]) == was[1] else {}
                 changes += self._agm_rows(eng, cid, {**gone, now[0]: now[1]})
             return self._event_answer(st, cid, row_id, self._write(st, changes))
         finally:
@@ -670,7 +683,7 @@ class ClientApi:
             if fl.is_agm_event(row["event_id"]):
                 eng, fy = Engine(st, book(), cid), fl.event_agm_year(row)
                 if eng.clients[cid]["agm"].get(fy) == row["date"]:
-                    changes += self._agm_rows(eng, cid, {fy: ""})
+                    changes += self._agm_rows(eng, cid, self._agm_without(eng, cid, row))
             return {"undo": self._write(st, changes), "filed": sum(s["state"] == FILED for s in states)}
         finally:
             st.close()
@@ -825,6 +838,7 @@ class ClientApi:
                 raise Problem("Updates are being fetched. Wait until that is done, or stop it, then change the folder.")
             self._running = True
         try:
+            backup.check_folder(new)
             if copy:
                 backup.copy_to(old, new)
             before, self._s.output_dir = self._s.output_dir, str(new)
@@ -895,13 +909,20 @@ class ClientApi:
         people.sort(key=lambda c: (not c["name"].casefold().startswith(q.casefold()), c["name"].casefold()))
         near = eng.overdue()[0] + eng.window(now, now + timedelta(days=100), include_done=False)
         works = [f for f in near if fl.text_match(q, f["name"], f["form"], f["clientName"], f["period"])]
+        if len(q) >= 3:   # filed ones are found by the number they were filed under
+            for cid, states in eng.states.items():
+                for key in (k for k, s in states.items() if q.casefold() in (s["ack"] or "").casefold()):
+                    try:
+                        works.insert(0, eng.one(cid, key))
+                    except Problem:
+                        continue
         news = [r for r in cat.rows if fl.text_match(q, r["title"], r["ref_no"] or "", r["regulator"])]
         news.sort(key=lambda r: r["date"] or date.min, reverse=True)
 
         def day(d: date) -> str:
             return f"{d.day} {d:%b %Y}"
         out = [{"kind": "client", "id": c["id"], "title": c["name"], "sub": c["typeLabel"] or "Client"} for c in people[:6]]
-        events = [e for e in book().events.values() if fl.text_match(q, e["name"], *(f["form"] for f in e["forms"]))]
+        events = [e for e in book().events.values() if fl.word_match(q, e["name"], e.get("keywords", ""), *(f["form"] for f in e["forms"]))]
         events.sort(key=lambda e: fl.search_rank(q, e["name"]))
         works.sort(key=lambda f: fl.search_rank(q, f["name"]))
         out += [{"kind": "event", "id": e["id"], "title": e["name"], "sub": "Something happened"} for e in events[:4]]
