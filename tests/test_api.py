@@ -576,6 +576,95 @@ def test_impossible_dates_are_refused():
     assert fetch_with(api, result(), start=lambda: api.fetch(D(0)))[0][-1][0] == "fetch:done"
 
 
+def test_note_typed_just_before_closing():
+    """The window waits until the page has sent it: afterwards it can't."""
+    api, _ = make_api(SAMPLE)
+    did = []
+
+    class Window:
+        def hide(self): did.append("hide")
+
+        def evaluate_js(self, js):   # the page answers through another call, on another thread
+            did.append(js)
+            threading.Thread(target=lambda: (time.sleep(0.1), api.save_meta(U[0], None, None, "typed", None))).start()
+
+        def destroy(self): did.append("destroy " + next(r for r in api.results(scope="all")["rows"] if r["uid"] == U[0])["notes"])
+    api._window = Window()
+    assert api.on_closing() is False and api.on_closing() is False   # a second click on X changes nothing
+    t = time.monotonic()
+    while len(did) < 3 and time.monotonic() - t < 5:
+        time.sleep(0.01)
+    assert did == ["hide", "flushDraft()", "destroy typed"] and api.on_closing() is True
+
+
+def test_windows_may_shut_down():
+    api, _ = make_api()
+
+    class Closing(list):
+        __iadd__ = lambda self, f: (self.append(f), self)[1]  # noqa: E731
+    form = type("Form", (), {"FormClosing": Closing()})()
+    api._window = type("Window", (), {"native": form})()
+    api._heed_shutdown()
+    for reason, cancel in (("WindowsShutDown", False), ("UserClosing", True)):
+        args = type("Args", (), {"CloseReason": reason, "Cancel": True})()
+        form.FormClosing[0](None, args)
+        assert args.Cancel is cancel
+
+
+def test_documents_moved_to_onedrive():
+    from notified import paths
+    home = Path(tempfile.mkdtemp())
+    old, new, real = home / "Documents", home / "OneDrive" / "Documents", (paths._profile_documents, paths.documents)
+    paths._profile_documents, paths.documents = lambda: old, lambda: new
+    try:
+        (new / "Work" / "Notified").mkdir(parents=True)
+        old.mkdir()
+        assert paths.default_output_dir() == new / "Notified"
+        there = old / "Work" / "Notified"
+        assert paths.moved(there) == there                                   # nothing there either
+        (new / "Work" / "Notified" / "history.db").write_bytes(b"")
+        assert paths.moved(there) == new / "Work" / "Notified"
+        assert paths.moved(home / "Elsewhere") == home / "Elsewhere"
+        s = runner.Settings(output_dir=str(there))
+        s.save()
+        assert runner.Settings.load().output_dir == str(new / "Work" / "Notified")
+        there.mkdir(parents=True)
+        (there / "history.db").write_bytes(b"")
+        assert paths.moved(there) == there                                   # never away from data
+        (old / "RegWatch").mkdir()
+        (old / "RegWatch" / "history.db").write_bytes(b"")
+        assert paths.default_output_dir() == old / "RegWatch"
+    finally:
+        paths._profile_documents, paths.documents = real
+        (runner.config_dir() / "settings.json").unlink(missing_ok=True)
+
+
+def test_unpacked_files_are_tidied():
+    base = Path(tempfile.mkdtemp()) / "Notified-runtime"
+    for n in ("_MEI1", "_MEI2", "_MEI3.old", "other"):
+        (base / n).mkdir(parents=True)
+        (base / n / "x.dll").write_bytes(b"")
+    background.clear_unpacked(base / "_MEI1")
+    assert len(list(base.iterdir())) == 4                # a copy that is just starting
+    background.clear_unpacked(base / "_MEI1", now=time.time() + 90000)
+    assert sorted(p.name for p in base.iterdir()) == ["_MEI1", "other"]
+
+
+def test_first_notification_waits_for_the_icon():
+    shown = []
+    icon = type("Icon", (), {"visible": False, "notify": lambda self, m, t: shown.append((self.visible, t))})()
+    tray = object.__new__(background.Tray)
+    tray.icon = icon
+    tray.notify("Five new updates", "x")
+    time.sleep(0.15)
+    assert not shown
+    icon.visible = True
+    t = time.monotonic()
+    while not shown and time.monotonic() - t < 3:
+        time.sleep(0.01)
+    assert shown == [(True, "Five new updates")]
+
+
 def test_quit_stops_a_running_fetch():
     api, _ = make_api()
     seen = []
@@ -597,6 +686,8 @@ def test_quit_stops_a_running_fetch():
             api._cancel = api._quitting = False
             close()
             assert api._cancel
+        while not api._quitting:   # on_closing first asks the page for an unsaved note
+            time.sleep(0.01)
         api._running = True  # a source that never answers
         t = time.monotonic()
         api.finish(grace=0.2)

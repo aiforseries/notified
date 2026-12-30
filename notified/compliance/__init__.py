@@ -506,6 +506,8 @@ def book() -> Book:
     """The shipped rules, read again only when a file changes."""
     global _book
     files = sorted(resource("compliance").glob("rules_*.json"))
+    if not files and _book:
+        return _book[1]   # something cleared the unpacked files while the app was open
     key = tuple((str(p), p.stat().st_mtime_ns, p.stat().st_size) for p in files)
     if _book is None or _book[0] != key:
         _book = (key, load(files))

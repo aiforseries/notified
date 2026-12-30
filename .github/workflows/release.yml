@@ -8,6 +8,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,9 +23,16 @@ jobs:
       - name: Build
         shell: pwsh
         run: ./build.ps1
-      - name: Smoke test (list sources)
+      - name: Smoke test (open the window, start it twice, close it)
         shell: pwsh
-        run: ./dist/Notified.exe --list
+        timeout-minutes: 8
+        run: ./tools/smoke.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke
+          path: smoke
+          if-no-files-found: ignore
       - name: SHA-256
         shell: pwsh
         run: |

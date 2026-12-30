@@ -15,6 +15,20 @@ def _setup_logging():
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 
+def _console():
+    """The exe has no console of its own, so what is printed goes nowhere: write to the one it was started from."""
+    if sys.platform != "win32":
+        return
+    for s in (sys.stdout, sys.stderr):
+        if s is not None:   # sent to a file: Windows' code page has no rupee sign or Hindi
+            s.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stdout is None or sys.stderr is None:
+        import ctypes
+        if ctypes.windll.kernel32.AttachConsole(-1):
+            out = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)  # noqa: SIM115 - until the end
+            sys.stdout, sys.stderr = sys.stdout or out, sys.stderr or out
+
+
 def cli(argv: list[str]) -> int:
     from .runner import Settings, run, selected_sources
     from .sources import all_sources
@@ -106,6 +120,7 @@ def main() -> int:
     _setup_logging()
     args = sys.argv[1:]
     if args and args != ["--tray"]:
+        _console()
         return cli(args)
     from .webapp import main as gui_main
     gui_main(start_hidden=args == ["--tray"])  # --tray: launched at Windows start-up, stay in the tray

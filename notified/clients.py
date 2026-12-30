@@ -322,15 +322,13 @@ def _table(path: Path) -> list[list]:
         raise Problem("Choose an Excel workbook (.xlsx) or a CSV file. An older .xls has to be saved as .xlsx first.")
     from openpyxl import load_workbook
     try:
-        wb = load_workbook(path, read_only=True, data_only=True)
+        with open(path, "rb") as f:   # ours to close: openpyxl keeps a damaged workbook open, and it stays locked on Windows
+            wb = load_workbook(f, read_only=True, data_only=True)
+            sheets = [[list(r) for r in ws.iter_rows(max_row=MAX_ROWS + 50, max_col=60, values_only=True)] for ws in wb.worksheets]
     except PermissionError:
         raise Problem("That file is open in another program. Close it there and try again.") from None
     except Exception:  # noqa: BLE001 - damaged, password-protected or not a workbook
         raise Problem("That workbook can't be read. If it has a password, remove it first.") from None
-    try:
-        sheets = [[list(r) for r in ws.iter_rows(max_row=MAX_ROWS + 50, max_col=60, values_only=True)] for ws in wb.worksheets]
-    finally:
-        wb.close()
     return next((s for s in sheets if _header(s)), sheets[0] if sheets else [])
 
 

@@ -3,6 +3,7 @@
 JS calls `window.pywebview.api.<method>()`; Python pushes events with `RW.emit(name, payload)`."""
 from __future__ import annotations
 
+import ctypes
 import functools
 import inspect
 import json
@@ -117,6 +118,7 @@ class Api(ClientApi):
         self._cat_lock = threading.Lock()
         self._release: updater.Release | None = None
         self._quitting = False
+        self._leaving = False
         self._saves = 0  # calls that are saving something right now
         self._saves_lock = threading.Lock()
         self._init_clients()
@@ -207,7 +209,6 @@ class Api(ClientApi):
     def _titlebar(self):
         """Match the native title bar to the app theme (Windows 10 2004+ / 11)."""
         try:
-            import ctypes
             hwnd = self._window.native.Handle.ToInt64()
             val = ctypes.c_int(1 if self._is_dark() else 0)
             for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old id)
@@ -713,8 +714,11 @@ class Api(ClientApi):
                 out = build_digest(rows, since, until, path, title=title or "Regulatory Update", subtitle=subtitle or "",
                                    include_regulators=regulators or None, user_cols=user_cols, only=only, notes=bool(notes),
                                    rules_file=ensure_rules(self._out()))
-            os.startfile(str(out))  # noqa: S606 - file we just wrote
+            self._show_file(out)
             return {"ok": True, "path": str(out)}
+        except PermissionError:
+            log.exception("digest failed")
+            return {"ok": False, "error": f"{path.name} can't be written. Close it if it is open in another program, or save it under another name."}
         except Exception as e:  # noqa: BLE001
             log.exception("digest failed")
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -787,11 +791,31 @@ class Api(ClientApi):
     def _tray_action(self, action: str):
         if action == "show" and self._window:
             self._window.show()
-            self._window.restore()
+            self._unminimise()
         elif action == "check":
             self._scheduled_fetch(asked=True)
         elif action == "quit":
-            self.quit()
+            self._leave()
+
+    def _unminimise(self):
+        """restore() would also shrink a maximised window."""
+        try:
+            hwnd = ctypes.c_void_p(self._window.native.Handle.ToInt64())
+            if ctypes.windll.user32.IsIconic(hwnd):
+                ctypes.windll.user32.ShowWindow(hwnd, 9)   # SW_RESTORE: back to maximised if it was that before
+        except AttributeError:   # not on Windows
+            self._window.restore()
+
+    def _heed_shutdown(self):
+        """Closing the window may hide it or wait for a note to be saved, which Windows takes as "don't shut down".
+        This runs after on_closing and lets Windows go ahead."""
+        def closing(sender, args):
+            if str(args.CloseReason) == "WindowsShutDown":
+                args.Cancel = False
+        try:
+            self._window.native.FormClosing += closing
+        except AttributeError:   # not on Windows
+            pass
 
     def _scheduled_fetch(self, asked: bool = False):
         s, last = self._s, self._last_auto()
@@ -833,10 +857,28 @@ class Api(ClientApi):
                     self._tray.notify("Notified is still running", "It keeps checking on schedule. Right-click the tray icon to quit.")
                     self._hinted = True
                 return False  # cancel the close
-        self._quitting = self._cancel = True
-        if self._tray:
-            self._tray.stop()
-        return True
+        self._cancel = True
+        if not self._leaving:
+            threading.Thread(target=self._leave, daemon=True).start()
+        return False   # _leave() closes it
+
+    def _leave(self):
+        """Quit, once the note being typed is saved. The page can't send it any more when the window has gone."""
+        self._leaving = True
+        try:
+            self._window.hide()
+            ask = threading.Thread(target=lambda: self._window.evaluate_js("flushDraft()"), daemon=True)
+            ask.start()
+            ask.join(2)   # a page that hangs must not keep the app open
+        except Exception:  # noqa: BLE001 - no window (any more)
+            log.exception("saving before closing")
+        self._saved(time.monotonic())
+        self.quit()
+
+    def _saved(self, t: float, save_grace: float = 35.0):
+        """Wait for what is being saved, and first 0.3 s for the page's call to arrive."""
+        while time.monotonic() - t < 0.3 or self._saves and time.monotonic() - t < save_grace:
+            time.sleep(0.02)
 
     def finish(self, grace: float = 5.0, save_grace: float = 35.0):
         """The window is gone: let what is being saved be saved, and a fetch finish what it is writing. The caller then
@@ -845,9 +887,8 @@ class Api(ClientApi):
         somebody's note can't, so that gets longer than the 30 s the database may take to become free."""
         self._quitting = self._cancel = True
         t = time.monotonic()
-        # the page sends an unsaved note as it closes: 0.3 s for that call to arrive
-        while (time.monotonic() - t < 0.3 or self._saves and time.monotonic() - t < save_grace
-               or self._running and time.monotonic() - t < grace):
+        self._saved(t, save_grace)
+        while self._running and time.monotonic() - t < grace:
             time.sleep(0.02)
 
     def quit(self):
@@ -865,7 +906,6 @@ def main(start_hidden: bool = False):
     if not background.old_copy_gone():
         return
     try:  # own taskbar identity so Windows shows Notified's icon
-        import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Notified.Desktop")
     except Exception:  # noqa: BLE001
         pass
@@ -880,10 +920,12 @@ def main(start_hidden: bool = False):
                                 min_size=(980, 640), background_color=bg, hidden=start_hidden, text_select=True)
     api._window = win
     win.events.closing += api.on_closing
+    win.events.before_show += api._heed_shutdown
     win.events.shown += api._titlebar
     if start_hidden:
         api._ensure_tray()
     threading.Thread(target=api.scheduler_loop, daemon=True).start()
+    threading.Thread(target=background.clear_unpacked, daemon=True).start()
     instance.listen(api._tray_action)
     webview.start(gui="edgechromium", icon=str(resource("assets/notified.ico")), private_mode=True)
     api.finish()
