@@ -113,9 +113,9 @@ def _cell_text(col: str, v) -> str:
 def read_sheets(path: Path) -> dict[str, dict[str, dict[str, str]]]:
     """{sheet: {uid: {column: text}}} for the team's columns that the file has; blank cells are "". Sheets from older
     versions come first and the latest fetch last. Raises if the file can't be read or isn't a tracker."""
-    wb = load_workbook(path, read_only=True)
     out: dict[str, dict[str, dict[str, str]]] = {}
-    try:
+    with open(path, "rb") as f:   # ours to close: openpyxl keeps a damaged workbook open, and Windows then won't move it
+        wb = load_workbook(f, read_only=True)
         for name in (*LEGACY_SHEETS, NOISE_SHEET, HISTORY_SHEET, RUN_SHEET):
             if name not in wb.sheetnames:
                 continue
@@ -137,8 +137,6 @@ def read_sheets(path: Path) -> dict[str, dict[str, dict[str, str]]]:
             for r in rows:
                 if r and iu < len(r) and r[iu]:
                     sheet[str(r[iu])] = {c: _cell_text(c, r[i] if i < len(r) else None) for c, i in idx.items()}
-    finally:
-        wb.close()
     if not out:
         raise ValueError("no sheet with a UID column")
     return out
@@ -394,9 +392,9 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
     dv = DataValidation(type="list", formula1='"' + ",".join(STATUS_CHOICES) + '"', allow_blank=True)
     ws.add_data_validation(dv)
     dv.add(rng)
-    styles = {
-        "Relevant - action needed": (PatternFill("solid", fgColor="F6E3DF"), Font(color=DANGER, bold=True)),
-        "Reviewed / noted": (PatternFill("solid", fgColor="E6EAF7"), Font(color=ACCENT)),
+    styles = {   # Excel takes the colour of a conditional fill from bgColor, others from fgColor
+        "Relevant - action needed": (PatternFill("solid", fgColor="F6E3DF", bgColor="F6E3DF"), Font(color=DANGER, bold=True)),
+        "Reviewed / noted": (PatternFill("solid", fgColor="E6EAF7", bgColor="E6EAF7"), Font(color=ACCENT)),
         "Not relevant": (None, Font(color=INK3)),
         "To review": (None, Font(color=VIOLET)),
     }

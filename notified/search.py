@@ -94,8 +94,12 @@ def _query_tiers(q: str) -> list[str]:
 class PdfIndex:
     def __init__(self, db_path: Path):
         self.db = sqlite3.connect(db_path, timeout=30)
-        self.db.executescript(SCHEMA)
-        self.db.commit()
+        try:
+            self.db.executescript(SCHEMA)
+            self.db.commit()
+        except BaseException:
+            self.db.close()
+            raise
 
     def close(self):
         self.db.close()

@@ -73,7 +73,11 @@ class Store:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, timeout=30)
-        self.db.executescript(SCHEMA)
+        try:
+            self.db.executescript(SCHEMA)
+        except BaseException:
+            self.db.close()   # Windows will not replace a damaged file that is still open here
+            raise
 
     def upsert(self, items: list[Item], run_ts: str) -> set[str]:
         """Insert/refresh items; returns uids that were never seen before."""

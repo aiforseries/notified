@@ -19,6 +19,17 @@
 - The green look is gone, in the app, the icon, the Excel tracker and the PDFs
 - Changing the output folder can copy your data to the new one
 
+**Fixed**
+- Your data is found again after OneDrive moves your Documents folder
+- A note typed just before closing the window is saved
+- Notified no longer holds up a Windows shutdown or restart
+- The first notification after starting the app now appears
+- Opening Notified from the tray no longer shrinks a maximised window
+- Windows clearing its temporary files no longer breaks an app left running for days
+- `Notified.exe --search` and `--list` show their results again
+- Status colours show in Excel
+- On a small laptop screen the window opens to fit it
+
 **Decisions made while building this**
 - Ink is the default theme
 - The practice setting (CA, CS or both) starts on CA. It changes what comes first and never hides anything

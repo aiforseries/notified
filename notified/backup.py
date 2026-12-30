@@ -273,7 +273,10 @@ def restore(path: Path, out_dir: Path, settings: Settings) -> dict:
                 except OSError:
                     log.exception("could not put back %s", n)
             if isinstance(e, PermissionError):
-                raise Problem("The tracker is open in Excel. Close it there and restore again. Nothing was changed.") from None
+                log.warning("restore: %s", e)
+                name = Path(e.filename2 or e.filename or "").name.removesuffix(".part")
+                raise Problem("The tracker is open in Excel. Close it there and restore again. Nothing was changed." if name == TRACKER_NAME else
+                              f"{name or 'A file'} is in use by another program. Close it there and restore again. Nothing was changed.") from None
             log.exception("restore failed")
             raise Problem(f"The backup could not be put in place, so nothing was changed ({e}).") from None
         st = Store(out_dir / DB)   # adds whatever tables an older backup doesn't have

@@ -56,6 +56,8 @@ Notified.exe --search "related party"          # search history + PDF text
 Notified.exe --list                            # list source ids
 ```
 
+The prompt comes back before the results do. To wait for them, add `| more` (Command Prompt) or `| Out-Host` (PowerShell).
+
 ## Caveats
 
 - Compliance due dates are worked out from rules shipped with the app and from what you enter. They are a guide: confirm them on the official site before you rely on them.

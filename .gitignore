@@ -18,3 +18,4 @@ history.db
 /.tag_rules.shipped
 health.md
 health.json
+/smoke/

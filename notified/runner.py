@@ -16,7 +16,7 @@ from typing import Callable
 from . import pdfs
 from .dedupe import merge_duplicates
 from .excel import STATUS_CHOICES, TrackerChanged, _is_new, copy_path, is_locked, norm, signature, write_tracker
-from .paths import config_dir, default_output_dir
+from .paths import config_dir, default_output_dir, moved
 from .sources import all_sources
 from .store import META_COLS, Store
 from .tagger import Tagger, ensure_rules
@@ -118,7 +118,9 @@ class Settings:
         p = config_dir() / "settings.json"
         try:
             data = json.loads(p.read_text(encoding="utf-8"))
-            return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+            s = cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
+            s.output_dir = str(moved(Path(s.output_dir)))
+            return s
         except FileNotFoundError:
             return cls()
         except Exception:  # noqa: BLE001 - damaged: start from the defaults, but keep the file for a look
