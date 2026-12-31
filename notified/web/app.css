@@ -147,6 +147,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--violet); outline-offset: 2px; border-radius: 4px; }
+:is(h1, h2, section)[tabindex="-1"]:focus { outline: none; } /* read out when a page opens, but nothing to press */
 
 .app { position: relative; display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100vh; overflow: clip; }
 
@@ -225,7 +226,6 @@ button { cursor: pointer; }
 .main { background: var(--fibre); min-width: 0; min-height: 0; display: flex; flex-direction: column; container: main / inline-size; }
 .view { display: none; flex-direction: column; min-height: 0; flex: 1; padding: 22px 30px 0; }
 .view.is-active { display: flex; }
-.view:focus { outline: none; }
 /* one page width: lists and heads end on the same edge however wide the window is */
 .view > *, .hero > *, .cover > *, .scroll > *, .sources > * { max-width: var(--page); }
 .view > :is(.hero, .cover, .scroll, .sources, .form, .wk-foot, .cd, .digest, .veil) { max-width: none; }
@@ -544,7 +544,23 @@ mark { background: var(--violet-wash); color: var(--ink); border-radius: 2px; pa
 .d-clients .cl-name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .d-clients .is-no .cl-name { font-weight: 400; color: var(--ink-2); }
 #dClientMore { display: block; margin-top: 9px; font-size: 13px; }
-#dClientAdd { margin-top: 10px; max-width: 100%; }
+.d-cl-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
+.d-cl-b span:empty { display: none; } .d-cl-b .linkish { font-size: inherit; }
+/* the sheets behind it: tick clients, and a text for each */
+.pk-sheet { width: min(480px, calc(100vw - 48px)); } .wr-sheet { width: min(600px, calc(100vw - 48px)); }
+.pk-q, #wrText { width: 100%; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--sheet); padding: 9px 12px; }
+:is(.pk-list, .wr-list) { list-style: none; margin: 10px 0 14px; padding: 0; overflow-y: auto; border: 1px solid var(--rule-strong); border-radius: var(--r-md); }
+.pk-list { height: min(320px, 45vh); } .wr-list { max-height: min(220px, 28vh); }
+:is(.pk-list, .wr-list) li { border-bottom: 1px solid var(--rule); } :is(.pk-list, .wr-list) li:last-child { border-bottom: 0; }
+.pk-list label { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 38px; padding: 5px 12px; cursor: pointer; }
+.pk-list label:hover, .wr-who:hover { background: var(--hover); }
+.pk-list li:has(:checked) { background: var(--accent-wash); }
+.wr-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; }
+.wr-list label { display: flex; align-items: center; gap: 8px; min-width: 118px; padding: 0 14px 0 6px; font-size: 13px; cursor: pointer; }
+.wr-who { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: center; min-height: 40px; padding: 5px 12px; border: 0; background: none; text-align: left; font-weight: 600; }
+.wr-who[aria-current=true] { box-shadow: inset 3px 0 0 var(--accent); color: var(--accent); }
+.wr-who:focus-visible { outline-offset: -2px; }
+#wrText { font-size: 13.5px; line-height: 1.5; resize: vertical; }
 .d-move { margin-top: 14px; padding: 12px 14px; border: 1px solid var(--rule-strong); border-left: 3px solid var(--amber); border-radius: var(--r-sm); background: var(--hover); }
 .d-move p { margin: 0 0 9px; font-size: 13px; }
 .mv-list { max-height: 38vh; overflow-y: auto; margin: 0 0 14px; border-block: 1px solid var(--rule); }
@@ -653,7 +669,7 @@ button.cl:hover { color: var(--ink); text-decoration: underline; text-underline-
 .pal-foot { margin: 0; padding: 9px 20px 10px; border-top: 1px solid var(--rule); background: var(--band); font-size: var(--t1); color: var(--ink-2); }
 
 .back { align-self: flex-start; margin-bottom: 8px; }
-.btn > span { margin-left: 6px; color: var(--danger); font-weight: 600; }
+.btn > .pill { margin-left: 6px; }
 
 /* ---------- toast ---------- */
 .toast {
@@ -702,6 +718,7 @@ body:has(#toast:not([hidden])) :is(.list, .scroll) { scroll-padding-bottom: 76px
 .act-bar { display: flex; align-items: center; gap: 12px; flex: none; margin: 10px 0 14px; padding: 8px 8px 8px var(--pad); border: 1px solid var(--on-edge); border-radius: var(--r-lg); background: var(--accent-wash); box-shadow: var(--lay); }
 .act-bar > b { color: var(--accent); font-variant-numeric: tabular-nums; }
 .act-bar > .end { margin-left: auto; }
+.head .linkish, .sec-h .linkish, .foot-note .linkish, .group-head .linkish { min-height: 28px; }
 .one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ico { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 

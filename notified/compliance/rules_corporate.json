@@ -4071,6 +4071,10 @@
    "name": "Board meeting held",
    "ask": "Date of the Board meeting",
    "who": "The Board met.",
+   "planned": {
+    "name": "Board meeting planned",
+    "who": "The Board will meet."
+   },
    "applies": {
     "types": [
      "private",
@@ -4091,6 +4095,30 @@
     }
    ],
    "forms": [
+    {
+     "id": "notice",
+     "name": "Send the notice and agenda",
+     "form": "Board meeting notice",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 7,
+     "months": null,
+     "before": true,
+     "steps": [
+      "Write to every director at the address or e-mail the company has.",
+      "Send the agenda and the notes with it."
+     ],
+     "keep_ready": [
+      "Agenda and notes",
+      "Proof that it was sent"
+     ],
+     "law": "Companies Act 2013, section 173(3)",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "At least seven days before the meeting. Shorter notice is allowed only for urgent business.",
+     "task": true,
+     "early": true
+    },
     {
      "id": "draft_minutes",
      "name": "Send draft minutes to directors",
@@ -4194,6 +4222,10 @@
    "name": "Board meeting held (listed company)",
    "ask": "Date of the Board meeting",
    "who": "The Board met.",
+   "planned": {
+    "name": "Board meeting planned (listed company)",
+    "who": "The Board will meet."
+   },
    "applies": {
     "types": [
      "listed"
@@ -4207,6 +4239,30 @@
     }
    ],
    "forms": [
+    {
+     "id": "notice",
+     "name": "Send the notice and agenda",
+     "form": "Board meeting notice",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 7,
+     "months": null,
+     "before": true,
+     "steps": [
+      "Write to every director at the address or e-mail the company has.",
+      "Send the agenda and the notes with it."
+     ],
+     "keep_ready": [
+      "Agenda and notes",
+      "Proof that it was sent"
+     ],
+     "law": "Companies Act 2013, section 173(3)",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "At least seven days before the meeting. Shorter notice is allowed only for urgent business.",
+     "task": true,
+     "early": true
+    },
     {
      "id": "lodr_outcome",
      "name": "Send the outcome to the stock exchanges",

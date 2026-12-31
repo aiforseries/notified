@@ -13,6 +13,8 @@ build(kind, ctx, state) needs in ctx (what is missing counts as blank):
   "due"     the reply date, ISO; left out: job["due"]
   "gstin"   the notice's own GSTIN, for a client with several; may be left out
   "today"   date, default today
+  "asked_on" the day the client was first asked for the papers still missing, ISO; may be left out
+  "asked_all" False when the list has papers that the client was not asked for yet
 state is what job_letters.data holds. In state["fields"], "" is a field the user emptied and None is the automatic value."""
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ from pathlib import Path
 from .clients import Problem, squash
 from .digest import INK, INK2, INK3, RULE_STRONG, _Doc, long_date
 
+KINDS = ("reply", "request", "time")
 _CONTROL = re.compile("[\x00-\x08\x0b-\x1f\x7f\ud800-\udfff\ufffe\uffff]")   # not allowed in a Word file
 _HOLE = re.compile(r"\{(\w+)\}")
 
@@ -152,14 +155,14 @@ def text_of(block: dict) -> str:
 
 
 def build(kind: str, ctx: dict, state: dict | None) -> dict:
-    if kind not in ("reply", "request"):
+    if kind not in KINDS:
         raise Problem("That kind of letter isn't in the app.")
     job = ctx.get("job") or {}
     ctx = {**ctx, "job": job, "client": ctx.get("client") or {}, "firm": ctx.get("firm") or {}, "kind": ctx.get("kind") or {},
            "papers": (job.get("papers") if ctx.get("papers") is None else ctx["papers"]) or [],
            "sums": (job.get("sums") if ctx.get("sums") is None else ctx["sums"]) or {},
            "due": ctx.get("due") or job.get("due") or "", "today": ctx.get("today") or date.today()}
-    return (_reply if kind == "reply" else _request)(ctx, _Letter(state))
+    return {"reply": _reply, "request": _request, "time": _more_time}[kind](ctx, _Letter(state))
 
 
 def _area(ctx: dict) -> str:
@@ -196,6 +199,10 @@ def _notice(ctx: dict, L: _Letter) -> str:
     return "notice {ref} dated {dated}" + (" for {period}" if L.has("period") else "")
 
 
+def _awaited(ctx: dict) -> list[dict]:
+    return [p for p in ctx["papers"] if p.get("state") == "want"]
+
+
 def _head(L: _Letter, name: str, address: str, logo: bool = False) -> dict:
     if L.part("letterhead", "Print the name and address on top", True):
         return {"name": name, "address": address, "logo": logo}
@@ -221,7 +228,8 @@ def _reply(ctx: dict, L: _Letter) -> dict:
     for n, p in enumerate(points, 1):
         no, id_ = f"{n}. " if len(points) > 1 else "", p.get("id", n)
         ask = _clean(p.get("ask")) or f"Point {n}"
-        amount = f" ({money(p['amount'])})" if _number(p.get("amount")) else ""
+        own = _number(p.get("amount"))   # not twice, when the notice's own words have it
+        amount = f" ({money(own)})" if own and own not in [_number(x) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", ask)] else ""
         L.add(f"ask:{id_}", "h", [{"t": no + ask + amount}])
         said, key = _clean(p.get("answer")), f"answer:{id_}"
         L.add(f"answer:{id_}", "p", [{"f": key, "t": said} if said else
@@ -237,7 +245,8 @@ def _reply(ctx: dict, L: _Letter) -> dict:
         L.add("hear", "p", "If any point remains open, we request an opportunity to be heard before any order is passed.", "hear")
     if L.part("time", "Ask for more time", False):
         L.field("more_time", "More time until", "date")
-        L.add("time", "p", "We are still collecting some of the records. We request time until {more_time} to complete this reply.", "time")
+        why = "We are still collecting some of the records." if _awaited(ctx) else "We need more time to complete this reply."
+        L.add("time", "p", why + " We request time until {more_time}" + (" to complete this reply." if _awaited(ctx) else "."), "time")
     L.add("closing", "p", _sentence(kind.get("closing")) or "We request you to take this reply on record and consider it.")
 
     L.field("signatory", "Signed by", auto=client.get("contact"))
@@ -302,7 +311,8 @@ def _figures(ctx: dict, L: _Letter, keys: set[str]):
             L.add(f"part:{x.get('id', n)}", "li", [{"t": f"{_clean(x.get('label')) or 'Explained'}: {money(x['amount'])}"}], "figures")
         if "left" in keys:
             left = _number(L.fields["left"]["value"])
-            if left is None or left >= 0:   # below zero more is explained than was asked: the page says so
+            # an officer can read it as agreeing to that amount: it stands there only when the user says so, or edited it before
+            if (left is None or left >= 0) and L.part("say_left", "Say what amount is left", "left" in L.edits):
                 L.add("left", "p", "Nothing is left after this." if left == 0 else "This leaves {left}.", "figures")
     # paying is accepting, so only the user can say so: a payment date may have been entered just to see the interest
     if "left" in keys and (_number(L.fields["left"]["value"]) or 0) > 0:
@@ -332,7 +342,13 @@ def _request(ctx: dict, L: _Letter) -> dict:
     about = _clean(job.get("title")) or _clean(ctx["kind"].get("name")) or "reply to a notice"
     L.add("subject", "h", [{"t": f"Papers needed: {about}"}])
     L.add("salute", "p", "Dear {contact},")
-    L.add("opening", "p", f"We are preparing the reply to {notice}. Please send us these papers by {{by}}:")
+    first = _day(ctx.get("asked_on"))
+    if first and first < today and L.part("reminder", "Say when you first asked", True):
+        L.field("asked_on", "First asked on", "date", first.isoformat())
+        L.add("opening", "p", f"On {{asked_on}} we asked you for papers for the reply to {notice}. "
+              + ("These have not reached us yet. Please send them by {by}:" if ctx.get("asked_all", True) else "Please send us these papers by {by}:"))
+    else:
+        L.add("opening", "p", f"We are preparing the reply to {notice}. Please send us these papers by {{by}}:")
     want = [p for p in ctx["papers"] if p.get("state") == "want" and p.get("source") == "client"]
     for n, p in enumerate(want, 1):
         L.add(f"paper:{p.get('id', n)}", "li", [{"t": _paper_name(p)}], n=n)
@@ -349,6 +365,39 @@ def _request(ctx: dict, L: _Letter) -> dict:
     return L.model("request", f"Papers needed: {about}", head)
 
 
+def _more_time(ctx: dict, L: _Letter) -> dict:
+    """A request for time and nothing else: no word on what the notice says."""
+    job, client, today = ctx["job"], ctx["client"], ctx["today"]
+    L.field("date", "Letter dated", "date", today.isoformat())
+    L.field("to", "Addressed to", "long", job.get("to"))
+    notice, ids = _notice(ctx, L), _identity(ctx, L)
+    L.field("due", "Reply due on", "date", ctx["due"])
+    L.field("more_time", "More time until", "date")
+    L.add("date", "right", "{date}")
+    L.add("to", "p", "To\n{to}")
+    L.add("subject", "h", f"Subject: Request for more time to reply to {notice}")
+    if ids:
+        L.add("ids", "p", "\n".join(f"{L.fields[k]['label']}: {{{k}}}" for k in ids))
+    L.add("salute", "p", "Respected Sir or Madam,")
+    L.add("opening", "p", "We refer to the notice mentioned above. The reply is due on {due}.")
+    want = _awaited(ctx)
+    L.add("why", "p", ("We are still collecting some of the records needed for a complete reply." if want else "We need more time to prepare a complete reply.")
+          + " We request time until {more_time} to submit it.")
+    if want and L.part("awaited", "List the papers still awaited", False):
+        L.add("awaited", "p", "These records are still awaited:", "awaited")
+        for n, p in enumerate(want, 1):
+            L.add(f"paper:{p.get('id', n)}", "li", [{"t": _paper_name(p)}], "awaited", n=n)
+    L.add("closing", "p", "We request you to grant this time.")
+    L.field("signatory", "Signed by", auto=client.get("contact"))
+    L.field("position", "Position", auto=client.get("position") or ("Proprietor" if client.get("type") == "proprietor" else ""))
+    L.field("name", "Client", auto=client.get("name"))
+    L.add("sign", "sign", "Yours faithfully,\nFor {name}\n\n\n{signatory}\n{position}")
+    if L.on.get("letterhead", True) is not False:
+        L.field("address", "Client's address", "long", client.get("address"))
+    return L.model("time", _plain(L.fill(f"Request for more time to reply to {notice}")),
+                   _head(L, _plain([L.seg("name")]), _plain([L.seg("address")]) if "address" in L.fields else ""))
+
+
 # ---------------------------------------------------------------- plain text
 
 def as_text(model: dict) -> str:
@@ -362,7 +411,7 @@ def as_text(model: dict) -> str:
         if b["type"] == "li":
             t = (f"{b['n']}. " if b.get("n") else "- ") + t
         if b["type"] == "sign":
-            t = re.sub(r"\n{3,}", "\n\n", t) if model["kind"] == "reply" else re.sub(r"\n{2,}", "\n", t)
+            t = re.sub(r"\n{3,}", "\n\n", t) if model["kind"] != "request" else re.sub(r"\n{2,}", "\n", t)
         out.append(("\n" if b["type"] == "li" and before == "li" else "\n\n" if out else "") + t)
         before = b["type"]
     return "".join(out) + "\n"

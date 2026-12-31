@@ -56,7 +56,9 @@ button.ev:active { transform: translateY(1px); }
 .ev.sel small { color: var(--ink-2); }
 .ev.sel:focus-visible { outline-color: var(--violet); }
 /* the full name for someone who gets there by keyboard; the pointer has the title */
-.ev.is-tight small { display: none; }
+.ev.is-tight small:not(.part), .ev.is-tight .part i { display: none; } /* how many are left stays, however narrow */
+.ev .part { font-weight: 600; }
+.ev .part i { font-style: normal; font-weight: 400; }
 .month .ev { position: relative; }
 .month .ev:focus-visible { z-index: 3; }
 .month .ev:focus-visible::after { content: attr(data-say); position: absolute; left: -3px; top: calc(100% + 5px); width: max-content; max-width: 230px; padding: 5px 10px; border-radius: 6px; background: var(--tb); color: var(--tl); font: 500 12.5px/1.4 var(--sans); letter-spacing: 0; box-shadow: var(--shadow); pointer-events: none; }

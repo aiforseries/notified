@@ -89,9 +89,12 @@ class WorkApi:
         """What a letter is made from (see letters.build)."""
         d, kind, today = data or j["data"], jobs.kind_of(j["kind"]), date.today()
         shape = desk.shape({**j, "data": d})
+        asks = d.get("asked_for") or {}   # each paper by itself: one that came on the list later has not been asked for
+        want = [asks.get(str(p["id"])) for p in desk.papers[j["id"]] if p["state"] == "want" and p["source"] == "client"]
+        first = min((a.get("first") or a["on"] for a in want if a), default="")
         sums = jobs.figures(d.get("figures"), today, kind)
         return {"job": {**shape, "points": d.get("points") or [], "figures": d.get("figures") or {}, "gstin": d.get("gstin") or ""}, "kind": kind,
-                "client": {**desk.eng.clients[j["client_id"]], **self._signed(st, j)}, "firm": self._firm(st), "papers": desk.papers[j["id"]], "sums": sums, "due": shape["due"], "today": today}
+                "client": {**desk.eng.clients[j["client_id"]], **self._signed(st, j)}, "firm": self._firm(st), "papers": desk.papers[j["id"]], "sums": sums, "due": shape["due"], "today": today, "asked_on": first, "asked_all": all(want)}
 
     @staticmethod
     def _signed(st: Store, j: dict) -> dict:
@@ -130,15 +133,23 @@ class WorkApi:
         ctx, state = self._ctx(st, desk, j), self._letter_row(st, job_id, "reply")[1]
         letter = self._model(ctx, "reply", state, d.get("folder") or "")
         rows = [{"id": p["id"], "name": p["name"], "source": p["source"], "state": p["state"], "file": (p["file"] or "").rpartition("/")[2], "size": p["size"] or 0,
-                 "status": papers.status(self._out(), p), "enclose": bool(p["enclose"]), "added": p["created"] or ""} for p in desk.papers[job_id]]
+                 "status": papers.status(self._out(), p), "enclose": bool(p["enclose"]), "added": p["created"] or "",
+                 "asked": (d.get("asked_for") or {}).get(str(p["id"])) if p["state"] == "want" else None} for p in desk.papers[job_id]]
         ticks = d.get("checks") or {}
         said = {"blanks": len(letter["missing"]), "stale": sum(b["stale"] for b in letter["blocks"]), "differs": sum(bool(x.get("differs")) for x in letter["fields"]),
                 "saved": "no" if not any(f["there"] for f in letter["files"]) else "yes" if any(f["current"] for f in letter["files"]) else "old",
                 "read": bool(ticks.get("read")) and ticks.get("of") == self._as_of(ctx, "reply", state, ticks.get("on") or "")}
         points = d.get("points") or []
+        for s in out["steps"]:
+            if s["key"] == "reply" and out["state"] == "open" and said["blanks"]:
+                s["open"], s["say"] = said["blanks"], f"{said['blanks']} blank{'s' if said['blanks'] != 1 else ''}"
+            elif s["key"] == "check" and out["state"] == "open" and not said["read"]:
+                s["open"], s["say"] = 1, "Not read yet"
+        r = out["review"]
+        out["review"] = {**r, "changed": r.get("state") == "ok" and not said["read"]} if r else None
         return {**out, "points": points, "figures": jobs.clean_figures({}, d.get("figures")), "sums": ctx["sums"], "papers": rows,
                 "checks": jobs.checks({**out, "points": points}, rows, said), "notes": d.get("notes") or "", "outcome": d.get("outcome") or "",
-                "log": [{"at": r["created"], "text": r["text"]} for r in reversed(st.rows("job_log", job_id=job_id))],
+                "drafts": d.get("drafts") or {}, "log": [{"at": r["created"], "text": r["text"]} for r in reversed(st.rows("job_log", job_id=job_id))],
                 "kindInfo": {"about": kind["about"], "tip": kind["tip"], "replyForm": kind["reply_form"], "portal": kind["portal"], "law": kind["law"], "source": kind["source"],
                              "confidence": kind["confidence"], "note": kind["note"], "figures": kind["figures"], "interest": bool(kind["interest"]), "replyDays": kind["reply_days"]},
                 "folder": str(papers.root(self._out()) / (d.get("folder") or ""))}
@@ -179,6 +190,7 @@ class WorkApi:
             self._notices.popitem(last=False)
         return {"token": token, "name": name, "read": read,
                 "guess": {"clientId": got.get("clientId"), "type": self._type_of(got), "replyBy": got.get("reply_by") or "", "amounts": got.get("amounts") or {},
+                          "points": got.get("points") or [], "hearing": got.get("hearing"), "amountChoices": got.get("amountChoices") or [],
                           **{k: got.get(k) or "" for k in ("kind", "ref", "dated", "period", "to", "asked")}}}
 
     @staticmethod
@@ -275,7 +287,8 @@ class WorkApi:
             d = jobs.clean({"title": squash(data.get("title")) or f"{kind['short']}{', ' + period if period else ''}", "ref": ref, "period": period,
                             "dated": data.get("dated") or "", "to": data.get("to"), "asked": data.get("asked"),
                             "handler": data["handler"] if data.get("handler") is not None else c.get("owner"),
-                            "points": [{"ask": a} for a in asks if a], "figures": {**{k: amounts.get(k) for k in _ASKED[kind["figures"]]}, "use_interest": bool(kind["interest"])}},
+                            # those read from the notice, or typed on the form; the kind's own where there are none
+                            "points": [{"ask": p.get("ask"), "amount": p.get("amount")} for p in jobs._items(data["points"], "points") if squash(p.get("ask"))] if data.get("points") else [{"ask": a} for a in asks if a], "figures": {**{k: amounts.get(k) for k in _ASKED[kind["figures"]]}, "use_interest": bool(kind["interest"])}},
                            {"checks": {}, "notes": "", "outcome": ""}, kind, today)
             f = self._find_filing(eng, desk, cid, str(data.get("filingKey") or ""), kind, ref)
             changes: list = []
@@ -285,9 +298,13 @@ class WorkApi:
             d["gstin"] = gstin if gstin in c.get("gstin", []) else ""
             d["folder"] = folder = self._new_folder(st, c, d["title"])
 
+            hearing, n_hear = jobs.clean_hearing(data.get("hearing")), len(changes)
+            if hearing:
+                changes.append(("client_manual", {"id": None}, {"client_id": cid, "name": self._hearing_name(d, hearing), "due": hearing["on"], "created": _now()}))
             now, moves, n_job = _now(), [], len(changes)
             changes.append(("jobs", {"id": None}, lambda done: {"client_id": cid, "kind": kind["id"], "filing_key": filing_key(done), "step": "read", "created": now,
-                                                                "state": jobs.state_of({"state": "open"}, f), "data": json.dumps(d, ensure_ascii=False)}))
+                                                                "state": jobs.state_of({"state": "open"}, f),
+                                                                "data": json.dumps({**d, "hearing": {**hearing, "key": f"manual:{done[n_hear][1]['id']}"}} if hearing else d, ensure_ascii=False)}))
 
             def line(**row):
                 changes.append(("job_papers", {"id": None}, lambda done: {"client_id": cid, "job_id": done[n_job][1]["id"], "file": "", "size": 0, "sha": "", "enclose": 0, "created": now, **row}))
@@ -307,11 +324,28 @@ class WorkApi:
             key = done[n_job][3]["filing_key"]
             if not any(t == "filings_state" for t, *_ in done) and not f:
                 guard.append(("SELECT 1 FROM filings_state WHERE client_id=? AND filing_key=?", (cid, key)))
+            if hearing:
+                guard.append(("SELECT 1 FROM filings_state WHERE client_id=? AND filing_key=?", (cid, f"manual:{done[n_hear][1]['id']}")))
             self._undos[undo] = (done, guard, (), moves)
             self._notices.pop(data.get("token"), None)
             return {"job": self._full(st, job_id), "undo": undo}
         finally:
             st.close()
+
+    @staticmethod
+    def _hearing_name(d: dict, h: dict) -> str:
+        """As it stands in the calendar, and in a client digest."""
+        return squash(papers.scrub(f"Personal hearing{' at ' + h['time'] if h['time'] else ''}: {d['title']}"))[:200]
+
+    @staticmethod
+    def _hearing_gone(st: Store, j: dict) -> list[tuple]:
+        """The rows that take a hearing off the calendar."""
+        key = (j["data"].get("hearing") or {}).get("key") or ""
+        rid = key.partition(":")[2]
+        if not rid.isdigit() or not st.rows("client_manual", id=int(rid)):
+            return []
+        return [("client_manual", {"id": int(rid)}, None),
+                *(("filings_state", {"client_id": j["client_id"], "filing_key": key}, None) for _ in st.rows("filings_state", client_id=j["client_id"], filing_key=key))]
 
     @staticmethod
     def _date_rows(changes: list, eng: Engine, c: dict, kind: dict, d: dict, due: str, f: dict | None):
@@ -460,7 +494,7 @@ class WorkApi:
                 raise Problem("This notice is no longer open. Open it again to change its reply date.")
             if new == f["due"]:
                 raise Problem("That is the reply date already.")
-            data = {k: v for k, v in j["data"].items() if k != "moreTime"}
+            data = {k: v for k, v in j["data"].items() if k not in ("moreTime", "timeAsked")}
             if new > f["due"]:
                 data["moreTime"] = {"was": f["due"], "to": new, "reason": why}
             row = eng.changes(cid, f["key"], {"due": new})
@@ -497,9 +531,11 @@ class WorkApi:
                 if state == "replied" and on > date.today().isoformat():
                     raise Problem("The date the reply was sent is in the future.")
                 got = {"ack": squash(info.get("ack", j["data"].get("ack"))), "sent_on": on} if state == "replied" else {} if state == "closed" else {"ack": "", "sent_on": ""}
-                changes.append(jobs.data_row(j, {**j["data"], **got}))
+                changes.append(jobs.data_row(j, {**(jobs.without_drafts(j["data"], "ack", "on") if state == "replied" else j["data"]), **got}))
             if state == "replied" and j["step"] != "send":
                 changes.append(("jobs", {"id": id}, {"step": "send"}))
+            if state == "replied" and f and changes and j["data"].get("drafts"):
+                changes.append(jobs.data_row(j, jobs.without_drafts(j["data"], "ack", "on")))
             undo = self._write(st, changes) if changes else None
             return {"job": self._full(st, id), "undo": undo}
         finally:
@@ -514,7 +550,7 @@ class WorkApi:
             cid, head = j["client_id"], j["filing_key"].partition("|")[0]
             filed, folder = jobs.state_of(j, jobs.filing_of(eng, j)) == "replied", papers.root(self._out()) / (j["data"].get("folder") or "")
             table, rid = {"event": "client_events", "manual": "client_manual"}.get(head.partition(":")[0]), head.partition(":")[2]
-            changes = jobs.gone(st, id)
+            changes = [*jobs.gone(st, id), *self._hearing_gone(st, j)]
             if table and rid.isdigit():
                 changes += [("filings_state", {"client_id": cid, "filing_key": s["filing_key"]}, None) for s in st.rows("filings_state", client_id=cid)
                             if s["filing_key"] == head or s["filing_key"].startswith(head + "|")]
@@ -523,7 +559,137 @@ class WorkApi:
         finally:
             st.close()
 
+    @_call(writes=True)
+    def set_hearing(self, id: int, on: str, time: str = ""):  # noqa: A002
+        """The day of a personal hearing, also in the calendar; "" takes it away."""
+        new = jobs.clean_hearing({"on": on, "time": time})
+        st = self._data()
+        try:
+            desk, j, _ = self._desk(st, id)
+            cid, now = j["client_id"], desk.shape(j)["hearing"]
+            data = {k: v for k, v in j["data"].items() if k != "hearing"}
+            if not new:
+                changes = [*self._hearing_gone(st, j), jobs.data_row(j, data), jobs.log_row(cid, id, "Hearing taken off.")]
+            elif now:
+                rid = int(now["key"].partition(":")[2])
+                changes = [("client_manual", {"id": rid}, {"name": self._hearing_name(data, new), "due": new["on"]}),
+                           *(("filings_state", {"client_id": cid, "filing_key": now["key"]}, {"due_override": "", "moved_by": ""})
+                             for s in st.rows("filings_state", client_id=cid, filing_key=now["key"]) if s["due_override"]),
+                           jobs.data_row(j, {**data, "hearing": {**new, "key": now["key"]}}), jobs.log_row(cid, id, f"Hearing on {fl.nice(date.fromisoformat(new['on']))}.")]
+            else:
+                changes = [("client_manual", {"id": None}, {"client_id": cid, "name": self._hearing_name(data, new), "due": new["on"], "created": _now()}),
+                           ("jobs", {"id": id}, lambda done: {"data": json.dumps({**data, "hearing": {**new, "key": f"manual:{done[0][1]['id']}"}}, ensure_ascii=False)}),
+                           jobs.log_row(cid, id, f"Hearing on {fl.nice(date.fromisoformat(new['on']))}.")]
+            undo = self._write(st, changes)
+            return {"job": self._full(st, id), "undo": undo}
+        finally:
+            st.close()
+
+    @_call(writes=True)
+    def time_asked(self, id: int, until: str):  # noqa: A002
+        """Notes that more time was asked for, until a day; "" takes the note away. The reply date stays as it is."""
+        to = cl.to_date(until, "date asked for").isoformat() if until else ""
+        st = self._data()
+        try:
+            desk, j, _ = self._desk(st, id)
+            shape = desk.shape(j)
+            if shape["state"] != "open":
+                raise Problem("This notice is no longer open.")
+            if to and shape["due"] and to <= shape["due"]:
+                raise Problem("Ask for a date after the reply date.")
+            data = {k: v for k, v in j["data"].items() if k != "timeAsked"}
+            if to:
+                data["timeAsked"] = {"until": to, "on": date.today().isoformat()}
+            said = f"More time asked for, until {fl.nice(date.fromisoformat(to))}." if to else "Not asked for more time after all."
+            undo = self._write(st, [jobs.data_row(j, data), jobs.log_row(j["client_id"], id, said)])
+            return {"job": self._full(st, id), "undo": undo}
+        finally:
+            st.close()
+
+    @_call(writes=True)
+    def review(self, id: int, what: str, info: dict | None = None):  # noqa: A002
+        """The reading by a second person. what: "ask" (info: to, note), "ok" (it can go; info: by, note), "back" (info: note,
+        what has to be changed), "seen" (the remarks are dealt with) or "cancel"."""
+        info, today = info if isinstance(info, dict) else {}, date.today().isoformat()
+        note, who = jobs._long(info.get("note"), 4000), squash(info.get("to") or info.get("by"))[:80]
+        st = self._data()
+        try:
+            desk, j, _ = self._desk(st, id)
+            if desk.shape(j)["state"] != "open":
+                raise Problem("This notice is no longer open.")
+            data, old = jobs.without_drafts(j["data"], *(("to", "note") if what == "ask" else ("say",) if what in ("ok", "back", "cancel") else ())), j["data"].get("review") or {}
+            who = who or old.get("to") or ""
+            if what == "ask":
+                if not who:
+                    raise Problem("Say who should read it.")
+                data["review"], said = {"state": "asked", "to": who, "asked": today, "note": note, "on": ""}, f"Given to {who} to read."
+            elif what == "back":
+                if not note:
+                    raise Problem("Say what has to be changed.")
+                data["review"], said = {**old, "state": "back", "to": who, "on": today, "note": note}, f"Sent back with remarks{' by ' + who if who else ''}."
+                data["checks"] = {**(data.get("checks") or {}), "read": False}
+            elif what == "ok":
+                data["review"], said = {**old, "state": "ok", "to": who, "on": today, "note": note}, f"Read{' by ' + who if who else ''}: it can go."
+                ctx, state = self._ctx(st, desk, j, data), self._letter_row(st, id, "reply")[1]
+                data["checks"] = {**(data.get("checks") or {}), "read": True, "on": today, "of": self._as_of(ctx, "reply", state, today)}
+            elif what in ("seen", "cancel") and old:
+                data.pop("review")
+                said = "The remarks are dealt with." if what == "seen" else "Not given to anyone to read."
+            else:
+                raise Problem("There is nothing to save.")
+            undo = self._write(st, [jobs.data_row(j, data), jobs.log_row(j["client_id"], id, said)])
+            return {"job": self._full(st, id), "undo": undo}
+        finally:
+            st.close()
+
     # ---------- papers ----------
+    @_call(writes=True)
+    def papers_asked(self, id: int, paper_ids: list[int] | None = None, by: str | None = None):  # noqa: A002
+        """The client was asked today for papers: all that are still awaited from them, or only these. by: the day they are
+        wanted; None takes the one in the letter."""
+        st = self._data()
+        try:
+            desk, j, _ = self._desk(st, id)
+            want = [p for p in desk.papers[id] if p["state"] == "want" and (p["source"] == "client" if paper_ids is None else p["id"] in paper_ids)]
+            if not want:
+                raise Problem("No paper is awaited from the client.")
+            if by is None:
+                by = next((f["value"] for f in self._letter(st, id, "request")["fields"] if f["key"] == "by"), "")
+            by, today, old = cl.to_date(by, "date they are wanted by").isoformat() if by else "", date.today().isoformat(), j["data"].get("asked_for") or {}
+            new = {**old, **{str(p["id"]): {"on": today, "by": by, "first": (old.get(str(p["id"])) or {}).get("first") or (old.get(str(p["id"])) or {}).get("on") or today} for p in want}}
+            again = all(str(p["id"]) in old for p in want)
+            n = len(want)
+            undo = self._write(st, [jobs.data_row(j, {**j["data"], "asked_for": new}),
+                                    jobs.log_row(j["client_id"], id, f"Client {'reminded about' if again else 'asked for'} {n} paper{'s' if n != 1 else ''}.")])
+            return {"job": self._full(st, id), "undo": undo}
+        finally:
+            st.close()
+
+    @_call(writes=True)
+    def place_papers(self, job_id: int, items: list[dict]):
+        """Says which awaited paper a file is: items [{"file": id of the line it is on, "paper": id of the awaited one}]. The
+        file goes to the awaited line and its own line goes away."""
+        st = self._data()
+        try:
+            desk, j, _ = self._desk(st, job_id)
+            of, changes, names, used = {p["id"]: p for p in desk.papers[job_id]}, [], [], set()
+            for x in items or []:
+                a, b = of.get(x.get("file")), of.get(x.get("paper"))
+                if not a or not b or a is b or not a["file"] or a["source"] == "notice" or b["source"] == "notice":
+                    raise Problem("That paper is no longer on the list.")
+                if b["file"] or b["id"] in used or a["id"] in used:
+                    raise Problem(f"{b['name']} has a file already.")
+                used |= {a["id"], b["id"]}
+                changes += [("job_papers", {"id": b["id"]}, {k: a[k] for k in ("file", "size", "sha", "created")} | {"state": "in", "enclose": int(bool(a["enclose"] or b["enclose"]))}),
+                            ("job_papers", {"id": a["id"]}, None)]
+                names.append(b["name"])
+            if not changes:
+                raise Problem("Say which paper the file is.")
+            undo = self._write(st, [*changes, jobs.log_row(j["client_id"], job_id, f"{', '.join(names)}: received.")])
+            return {"job": self._full(st, job_id), "undo": undo}
+        finally:
+            st.close()
+
     @staticmethod
     def _paper(st: Store, paper_id) -> dict:
         row = next(iter(st.rows("job_papers", id=paper_id)), None) if isinstance(paper_id, int) and not isinstance(paper_id, bool) else None
@@ -625,7 +791,9 @@ class WorkApi:
                     papers.abandon(self._out(), moves)
                     raise
                 undo = self._put(st, changes, moves)
-                return {"job": self._full(st, job_id), "undo": undo}
+                new = [(k["id"], after["name"]) for t, k, before, after in self._undos[undo][0] if t == "job_papers" and not before] if not own else []
+                want = [p for p in st.rows("job_papers", job_id=job_id) if p["state"] == "want"]
+                return {"job": self._full(st, job_id), "undo": undo, "added": [{"id": i, "name": n, "guess": jobs.guess_paper(n, want)} for i, n in new]}
             finally:
                 st.close()
 
@@ -651,6 +819,49 @@ class WorkApi:
     @_call()
     def paper_drop(self, job_id: int, paper_id: int | str | None, name: str, b64: str):
         return self._add_files(job_id, paper_id, [(str(name or "Paper"), _bytes(b64))])
+
+    @_call()
+    def papers_drop(self, job_id: int, files: list[dict]):
+        """Several files at once, [{name, b64}], with one undo. added: the new lines, each with the awaited paper it looks like."""
+        if not isinstance(files, list) or not files or not all(isinstance(f, dict) for f in files):
+            raise Problem("Drop at least one file.")
+        got = [(str(f.get("name") or "Paper"), _bytes(f.get("b64"))) for f in files]
+        return self._add_files(job_id, None, got)
+
+    @_call()
+    def paper_peek(self, job_id: int, name: str, b64: str):
+        """Before a PDF is added to a notice's papers: is it another notice? other: True comes with what notice_drop() answers."""
+        self._check_job(job_id, None)
+        raw = _bytes(b64)
+        from . import noticeread
+        if b"%PDF-" not in raw[:1024] or not noticeread.like_a_notice(raw):
+            return {"other": False}
+        st = self._data()
+        try:
+            refs = {jobs.same_ref(j["data"].get("ref")) for j in jobs.load(st)} - {""}
+        finally:
+            st.close()
+        got = self._read_notice(re.split(r"[\\/]", str(name or "Notice.pdf"))[-1][:200], raw)
+        g = got["guess"]
+        if not g["kind"] or not g["ref"] or not g["replyBy"] or jobs.same_ref(g["ref"]) in refs:   # an older letter, or a notice that is in Work already
+            self._notices.pop(got["token"], None)
+            return {"other": False}
+        st = self._data()
+        try:
+            who = one(st, g["clientId"])["name"] if g["clientId"] else (got["read"]["found"].get("name") or "")
+        finally:
+            st.close()
+        return {"other": True, "kindName": jobs.kind_of(g["kind"])["name"], "clientName": who, **got}
+
+    @_call()
+    def notice_page(self, token: str, n: int = 1):
+        """A page of a scan as a picture, for the form that can't be filled from it."""
+        from . import noticeread
+        got = self._notices.get(token)
+        if not got:
+            raise Problem("Choose the PDF again.")
+        jpeg, pages = noticeread.page_picture(got["raw"], n)
+        return {"image": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode(), "pages": pages}
 
     @_call()
     def open_paper(self, paper_id: int):
@@ -683,7 +894,7 @@ class WorkApi:
     # ---------- letters ----------
     @staticmethod
     def _letter_kind(kind: str):
-        if kind not in ("reply", "request"):
+        if kind not in ("reply", "request", "time"):
             raise Problem("That kind of letter isn't in the app.")
 
     def _letter(self, st: Store, job_id: int, kind: str) -> dict:
@@ -763,7 +974,7 @@ class WorkApi:
             desk, j, _ = self._desk(st, job_id)
             ctx, (_, state) = self._ctx(st, desk, j), self._letter_row(st, job_id, kind)
             model = self._model(ctx, kind, state, j["data"].get("folder") or "")
-            rel, path = papers.reserve(self._out(), self._job_folder(j), "Reply" if kind == "reply" else "Papers needed", "." + what)
+            rel, path = papers.reserve(self._out(), self._job_folder(j), {"reply": "Reply", "request": "Papers needed", "time": "Request for more time"}[kind], "." + what)
             try:
                 self._write_letter(model, path, ctx["firm"])
                 files = [*(state.get("files") or []), {"name": path.name, "at": _now(), "sha_state": self._as_of(ctx, kind, state, _now())}]
@@ -814,11 +1025,12 @@ class WorkApi:
         return out
 
     @_call()
-    def request_text(self, job_id: int):
+    def request_text(self, job_id: int, kind: str = "request"):
         from . import letters
+        self._letter_kind(kind)
         st = self._data()
         try:
-            model = self._letter(st, job_id, "request")
+            model = self._letter(st, job_id, kind)
         finally:
             st.close()
         return {"subject": model["subject"], "text": letters.as_text(model)}

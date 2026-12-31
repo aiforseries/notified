@@ -71,6 +71,20 @@ p.form-status:empty { display: none; }
 .cd-find select { flex: 0 1 44%; width: auto; min-width: 0; font-size: var(--t2); }
 .cd-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 226px; overflow-y: auto; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); }
 .cd-list label { display: grid; grid-template-columns: 18px 20px minmax(0, 1fr); gap: 10px; align-items: center; padding: 5px 10px; font-size: var(--t2); cursor: pointer; }
+.cd-list label:has(small) { grid-template-columns: 18px 20px minmax(0, 1fr) auto; }
+.cd-list small { font-size: 12px; color: var(--ink-2); }
+.cd-sure { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: var(--t2); cursor: pointer; }
+.cd-done h4 { margin: 14px 0 6px; font: 600 var(--t2)/1.4 var(--sans); }
+.cd-done .cd-list { background: var(--sheet); }
+.cd-done > .linkish { margin-top: 8px; font-size: var(--t2); }
+.cf-sheet { width: min(700px, calc(100vw - 48px)); }
+.cf-list { list-style: none; margin: 12px 0 14px; padding: 0; max-height: min(420px, 50vh); overflow-y: auto; border: 1px solid var(--rule-strong); border-radius: var(--r-md); }
+.cf-list li { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 11px 14px; border-bottom: 1px solid var(--rule); }
+.cf-list li:last-child { border-bottom: 0; }
+.cf-list b { font: 600 var(--t3)/1.4 var(--sans); overflow-wrap: anywhere; }
+.cf-list p { margin: 2px 0; font-size: 12.5px; color: var(--ink-2); }
+.cf-list .linkish { font-size: 12.5px; }
+.cf-list .seg { flex: none; }
 .cd-list label:hover { background: var(--hover); }
 .cd-list li + li { border-top: 1px solid var(--rule); }
 .cd-list .hint { padding: 9px 10px; }

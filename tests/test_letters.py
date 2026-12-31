@@ -94,12 +94,14 @@ def test_reply_model():
     json.dumps(m)
     ids = [b["id"] for b in m["blocks"]]
     assert ids == ["date", "to", "subject", "ids", "salute", "opening", "ask:a", "answer:a", "ask:b", "answer:b", "figures", "difference", "explained",
-                   "part:x", "left", "hear", "closing", "sign", "enclosed", "enc:2", "enc:5"], ids
+                   "part:x", "hear", "closing", "sign", "enclosed", "enc:2", "enc:5"], ids
     assert said(m, "subject") == "Subject: Reply to notice ZD271226012345X dated 28 December 2026 for September 2026"
     assert said(m, "ids") == f"GSTIN: {GSTIN}"
     assert said(m, "ask:a") == "1. Why does the tax in GSTR-1 differ from GSTR-3B? (₹1,84,000)"
     assert said(m, "difference") == "The notice points out a difference of ₹1,84,000, between ₹9,96,400 and ₹8,12,400."
-    assert said(m, "part:x") == "October credit notes: ₹64,000" and said(m, "left") == "This leaves ₹1,20,000."
+    assert said(m, "part:x") == "October credit notes: ₹64,000" and not block(m, "left")
+    # what is left can be read as agreeing to it: only when the user asks for it
+    assert next(p for p in m["parts"] if p["key"] == "say_left")["on"] is False and said(L.build("reply", ctx(), LEFT), "left") == "This leaves ₹1,20,000."
     assert said(m, "answer:b") == "[Answer to point 2]"
     assert "[]" not in L.as_text(m)   # no closing text of its own
     assert m["missing"] == ["answer:b", "signatory", "position"], m["missing"]
@@ -112,7 +114,7 @@ def test_reply_model():
     assert {f["type"] for f in m["fields"]} <= {"text", "date", "money", "long"}
 
 
-PAY = {"parts": {"pay": True}}
+PAY, LEFT = {"parts": {"pay": True}}, {"parts": {"say_left": True}}
 
 
 def test_never_admits_by_itself():
@@ -134,7 +136,7 @@ def test_demand_none_and_all_explained():
     assert not block(m, "figures") and "shown" not in [f["key"] for f in m["fields"]]
     m = L.build("reply", ctx(sums={"difference": None, "left": None, "interest": None}, job={"figures": {}}), {})
     assert not block(m, "figures")
-    m = L.build("reply", ctx(sums={"difference": 64000, "left": 0, "interest": None}), {})
+    m = L.build("reply", ctx(sums={"difference": 64000, "left": 0, "interest": None}), LEFT)
     assert said(m, "left") == "Nothing is left after this." and not block(m, "pay")
     m = L.build("reply", ctx(sums={"difference": 50000, "left": -14000, "interest": None}), PAY)   # more explained than was asked
     assert block(m, "explained") and not block(m, "left") and not block(m, "pay")

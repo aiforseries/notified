@@ -76,7 +76,7 @@ def test_from_the_pdf_to_the_reply():
     r = ok(api.notice_drop("asmt.pdf", asmt10()))
     assert r["guess"] == {"clientId": cid, "type": "", "kind": "gst_asmt_10", "ref": "ZD270000001234A", "dated": D(-7), "replyBy": D(23), "period": "September 2025",
                           "to": "Superintendent, Range IV, Bhiwandi Division", "asked": f"You are hereby directed to explain the reasons for the aforesaid discrepancies by {said(23)}.",
-                          "amounts": {"shown": 996400, "paid": 812400, "claimed": 184000}}
+                          "amounts": {"shown": 996400, "paid": 812400, "claimed": 184000}, "points": [], "hearing": None, "amountChoices": []}
     job = from_pdf(api, asmt10())["job"]
     i = job["id"]
     assert (job["state"], job["step"], job["due"], job["handler"], job["sums"]["difference"]) == ("open", "read", D(23), "Asha", 184000)
@@ -103,6 +103,8 @@ def test_from_the_pdf_to_the_reply():
     # the reply
     ok(api.save_job(i, {"points": [{**p, "answer": "It comes from credit notes issued in October."} for p in job["points"]], "step": "reply"}))
     ok(api.save_letter(i, "reply", {"fields": {"signatory": "Meera Shah", "position": "Partner"}}))
+    assert "This leaves" not in str(ok(api.letter(i, "reply"))["letter"]["blocks"])   # only when the user asks for it
+    ok(api.save_letter(i, "reply", {"parts": {"say_left": True}}))
     letter = ok(api.letter(i, "reply"))["letter"]
     assert not letter["missing"], letter["missing"]
     left = next(b["id"] for b in letter["blocks"] if "This leaves" in "".join(s["t"] for s in b["auto"]))
