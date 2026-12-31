@@ -19,7 +19,7 @@ from pathlib import Path
 
 import webview
 
-from . import backup, clientdigest, clients as cl, duedates, filings as fl, jobs, papers
+from . import backup, clients as cl, duedates, filings as fl, jobs, papers
 from .clients import Problem, one, public
 from .compliance import area_order, book, fy_end, is_agm, parse_fy
 from .excel import STATUS_CHOICES
@@ -174,10 +174,14 @@ class ClientApi:
         return self._row(r, cat, combined(r.get("member_uids") or [r["uid"]], user), self._suggested(r, cat, dismissed))
 
     @staticmethod
-    def _to_confirm(why: dict, states: dict, rows: dict, user: dict) -> list[str]:
-        """Recent updates matched to a client that nobody has said yes or no to."""
-        return [u for u in why if u not in states and u in rows and cl.recent(rows[u])
-                and combined(rows[u].get("member_uids") or [u], user)["Status"] != IRRELEVANT]
+    def _current(rows, user: dict) -> set[str]:
+        """The uids of the recent updates among these rows that aren't stamped Not relevant. Only they are asked about."""
+        return {r["uid"] for r in rows if cl.recent(r) and combined(r.get("member_uids") or [r["uid"]], user)["Status"] != IRRELEVANT}
+
+    @staticmethod
+    def _to_confirm(why: dict, states: dict, current: set[str]) -> list[str]:
+        """Current updates matched to a client that nobody has said yes or no to."""
+        return [u for u in why if u in current and u not in states]
 
     @_call()
     def home(self):
@@ -305,9 +309,18 @@ class ClientApi:
                     nxt.setdefault(f["clientId"], _brief([f])[0])
             waiting -= nxt.keys()
         jobs.tag(owner, nxt.values())
-        rows = {r["uid"]: r for r in cat.rows}
-        return {"clients": [{**public(c), "toConfirm": len(self._to_confirm(why.get(i, {}), states[i], rows, user)), "next": nxt.get(i),
+        current = self._current(cat.rows, user)   # the same for every client
+        return {"clients": [{**public(c), "toConfirm": len(self._to_confirm(why.get(i, {}), states[i], current)), "next": nxt.get(i),
                              "overdue": late[i], "toAsk": list(asks[i])} for i, c in eng.clients.items()]}
+
+    @_call()
+    def client_names(self):
+        """For the lists a client is picked from: without the due dates and matches that make clients() slow."""
+        st = self._data()
+        try:
+            return {"clients": [{k: c[k] for k in ("id", "name", "type", "owner")} for c in cl.load(st)]}
+        finally:
+            st.close()
 
     @_call()
     def client(self, client_id: int, earlier: bool = False):
@@ -326,7 +339,7 @@ class ClientApi:
         shown = [f for f in every if earlier or not eng.hidden(f)]
         rows = {r["uid"]: r for r in cat.rows}
         mine, said = why.get(client_id, {}), states[client_id]
-        todo = self._to_confirm(mine, said, rows, user)
+        todo = self._to_confirm(mine, said, self._current((rows[u] for u in mine if u in rows), user))
         uids = [*todo, *(u for u, s in said.items() if s == "yes")]
         ups = sorted((rows[u] for u in uids), key=lambda r: (r["uid"] not in said, r["date"] or date.min), reverse=True)
         opt = cl.options(book())
@@ -723,21 +736,34 @@ class ClientApi:
     @_call()
     def extension_candidates(self, uid: str):
         """The open filings an update seems to extend. Nothing is changed: the user picks and confirms."""
+        got = self._extensions([uid])
+        if not got:
+            raise Problem("That update is no longer in the register.")
+        return got[0]
+
+    @_call()
+    def extension_offers(self, uids: list[str]):
+        """extension_candidates for several updates, with the open filings worked out once; the calendar looks through a dozen."""
+        return {"offers": [{**o, "filings": _brief(o["filings"])} for o in self._extensions(uids)]}
+
+    def _extensions(self, uids: list[str]) -> list[dict]:
         st = self._data()
         try:
-            r = self._catalog(st).member.get(uid)
-            if not r:
-                raise Problem("That update is no longer in the register.")
-            due = combined(r.get("member_uids") or [r["uid"]], self._user_cols(st))["Due"]
-            eng = Engine(st, book())
+            member = self._catalog(st).member
+            rows = [member[u] for u in uids if u in member]
+            if not rows:
+                return []
+            user, eng = self._user_cols(st), Engine(st, book())
         finally:
             st.close()
-        new = duedates.suggest(r["title"], r["date"]) or fl.d_or_none(due)
-        now = date.today()
+        now, out = date.today(), []
         open_ = [f for f in eng.window(now - timedelta(days=fl.OVERDUE_DAYS), now + timedelta(days=400), include_done=False)
                  if not eng.before_added(f) or f["due"] >= (now - timedelta(days=60)).isoformat()]
-        return {"uid": r["uid"], "title": r["title"], "newDate": new.isoformat() if new else "",
-                "filings": fl.extension_matches(r["title"], new, open_)}
+        for r in rows:
+            new = duedates.suggest(r["title"], r["date"]) or fl.d_or_none(combined(r.get("member_uids") or [r["uid"]], user)["Due"])
+            out.append({"uid": r["uid"], "title": r["title"], "newDate": new.isoformat() if new else "",
+                        "filings": fl.extension_matches(r["title"], new, open_)})
+        return out
 
     @_call(writes=True)
     def apply_extension(self, uid: str, items: list[dict], new_date: str):
@@ -786,6 +812,7 @@ class ClientApi:
             if "address" in data:
                 new["address"] = str(data["address"] or "").replace("\r\n", "\n").strip()[:400]
             if "logo" in data and data["logo"] != new["logo"]:
+                from . import clientdigest   # loads the PDF library, 0.1 s that the start should not wait for
                 new["logo"] = clientdigest.logo_uri(clientdigest.logo_bytes(data["logo"])) if data["logo"] else ""
             st.kv_set("firm", json.dumps(new, ensure_ascii=False))
             return new
@@ -800,6 +827,7 @@ class ClientApi:
             return {"cancelled": True}
         if Path(path).stat().st_size > 50 << 20:
             raise Problem("That picture is too large. Use one under 50 MB.")
+        from . import clientdigest
         return {"logo": clientdigest.logo_uri(Path(path).read_bytes())}
 
     def _digests(self, ids: list[int], since: str, until: str, message: str) -> tuple[list[dict], date, date]:
@@ -820,12 +848,13 @@ class ClientApi:
         finally:
             st.close()
         dropped = {r["uid"] for r in cat.rows if combined(r.get("member_uids") or [r["uid"]], user)["Status"] == IRRELEVANT}
-        now, out = date.today(), []
+        from . import clientdigest
+        now, out, named = date.today(), [], {}
         for i in dict.fromkeys(ids):
             ahead = eng.window(now, now + timedelta(days=60), {i}, include_done=False)
             late = eng.overdue({i})[0]
             rows = [r for r in cat.rows if r["uid"] not in dropped or states[i].get(r["uid"]) == "yes"]
-            got = clientdigest.compose(eng.clients[i], everyone, rows, states[i], why.get(i, {}), ahead, lo, hi, str(message or ""), firm)
+            got = clientdigest.compose(eng.clients[i], everyone, rows, states[i], why.get(i, {}), ahead, lo, hi, str(message or ""), firm, named)
             out.append({**got, "overdueLeftOut": len(late), "theme": self._s.palette})
         return out, lo, hi
 
@@ -836,6 +865,7 @@ class ClientApi:
 
     @_call()
     def make_client_digest(self, client_ids: list[int], since: str, until: str, message: str = ""):
+        from . import clientdigest
         got, lo, hi = self._digests(list(client_ids or []), since, until, message)
         names = [clientdigest.file_name(c["client"]["name"], lo, hi) for c in got]
         if len(got) == 1:

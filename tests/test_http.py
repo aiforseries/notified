@@ -117,6 +117,46 @@ def test_host_limit():
     assert peak[0] == http.HOST_LIMIT, peak
 
 
+def test_silent_site_is_tried_once_until_it_answers():
+    down = [ConnectionError("no answer")] * 3
+    try:
+        with client(*down, *down, Resp(500), Resp(), Resp(), ConnectionError("one slip"), Resp()) as (flags, _):
+            http.Fetch(lambda: False).join()
+            for tries in (3, 4, 5, 6):   # three tries, then one for each request
+                try:
+                    http.get(URL)
+                except ConnectionError:
+                    assert len(flags) == tries
+                else:
+                    raise AssertionError("expected ConnectionError")
+            assert http.get(URL).status_code == 200 and len(flags) == 8            # it answers: retried as ever
+            assert http.get(URL).status_code == 200 and http.get(URL).status_code == 200 and len(flags) == 11
+    finally:
+        del http._local.fetch
+
+
+def test_stop():
+    stop = []
+    try:
+        with client(Resp(503), Resp()) as (flags, waits):
+            f = http.Fetch(lambda: bool(stop) or bool(stop.append(1)))   # stopped after the first look
+            f.join()
+            for _ in range(2):   # in the wait before the second try, then at once
+                try:
+                    http.get(URL)
+                except http.Stopped:
+                    pass
+                else:
+                    raise AssertionError("expected Stopped")
+            assert flags == [True] and not waits and f.stopped
+    finally:
+        del http._local.fetch
+
+
+def test_time_limits():
+    assert http._limits(40) == (20, 20) and http._limits(120) == (20, 100) and http._limits(15) == 15   # the sum is the whole limit
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

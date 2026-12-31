@@ -979,6 +979,61 @@ def test_coloured_statuses_show_in_excel():
     assert len(fills) == 2 and all(a == b for a, b in fills)
 
 
+def test_source_stopped_halfway_is_read_again():
+    """One that was cut short may come back as if all were well: what it gives is not kept as read."""
+    from notified import http
+
+    class Slow(Fake):
+        def fetch(self, since):
+            stop.append(1)
+            try:
+                http._request("https://x/", lambda: None, 0)
+            except http.Stopped:   # as sources do that go on to the next page
+                pass
+            return super().fetch(since)
+    stop: list = []
+    d = Desk(Slow(data=[("Half a list", ago(2), 1)]))
+    real = runner.run
+    runner.run = lambda *a, **k: real(*a, cancel=lambda: bool(stop), **k)
+    try:
+        res = d.run()
+    finally:
+        runner.run = real
+    assert res.new_count == 0 and not res.all_failed and not d.rows()
+    assert d.store(lambda s: s.owed_from("fake")) and not any("FAIL" in x or "OK  " in x for x in d.lines)
+
+
+def test_look_of_every_row():
+    """Cells copy the style of the first one that looks alike; each must still end up with its own."""
+    def row(n, **kw):
+        return {"uid": f"u{n}", "source_id": "fake", "regulator": "SEBI", "title": f"Title {n}", "date": ago(n), "url": f"https://x/{n}", "doc_type": "Circular",
+                "ref_no": "", "pdf_url": "", "local_pdf": "", "tags": [], "first_seen": datetime(2026, 1, 1), **kw}
+    rows = [row(1, regulator="RBI", pdf_url="https://x/1.pdf"), row(2, tags=["Posted late", excel.KEY_TAG]), row(3, tags=["Deadline / Extension"], url=""),
+            row(4, title="=1+1", regulator="Nobody"), row(5, date=None, local_pdf=str(Path(tempfile.mkdtemp()) / "a.pdf"))]
+    out = Path(tempfile.mkdtemp()) / "t.xlsx"
+    excel.write_tracker(out, rows, {"u1"}, [], {}, run_uids={r["uid"] for r in rows}, user_cols={"u3": {"Due": "2026-12-31", "Notes": "x", "Status": "", "Owner": ""}}, premerged=True)
+    ws, tab = load_workbook(out)[HISTORY_SHEET], lambda reg: excel.FILE_TABS.get(reg, ("#" + excel.INK2,))[0].lstrip("#")
+    assert ws.max_row == 10 and tab("RBI") != tab("SEBI")
+    for n in range(6, 11):
+        c = {h: ws.cell(n, at) for h, at in COL.items()}
+        r = next(r for r in rows if r["uid"] == c["UID"].value)
+        body, bold = ("Segoe UI", 10, excel.INK), "Segoe UI Semibold"
+        want = dict.fromkeys(COL, (body, None)) | dict.fromkeys(("Type", "Reference", "Topic", "Also at"), (("Segoe UI", 9.5, excel.INK2), True)) \
+            | dict.fromkeys(("Owner", "Notes"), (body, True)) | {"Title": (("Sitka Text", 10.5, excel.INK), True), "Regulator": ((bold, 10, tab(r["regulator"])), None)}
+        if c["New"].value:
+            want["New"] = ((bold, 9.5, {"New": excel.VIOLET, "Late": excel.AMBER}[c["New"].value]), None)
+        if c["Key change"].value:
+            want["Key change"] = ((bold, 9.5, {"Key change": excel.ACCENT, "Deadline": excel.AMBER}[c["Key change"].value]), None)
+        if c["PDF"].value:
+            want["PDF"] = (("Segoe UI", 10, excel.ACCENT), None)
+        for h, (font, wrap) in want.items():
+            x = c[h]
+            assert ((x.font.name, x.font.sz, x.font.color.rgb[2:]), x.alignment.wrap_text) == (font, wrap) and x.alignment.vertical == "top", (r["uid"], h)
+            assert x.border.bottom.style == "thin" and x.number_format == ("DD-MMM-YY" if h in ("Date", "Due") else "General"), (r["uid"], h)
+        assert (c["PDF"].font.underline == "single") == bool(c["PDF"].value) and c["Title"].data_type == "s"
+        assert (c["Title"].hyperlink and c["Title"].hyperlink.target) == (r["url"] or None)
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

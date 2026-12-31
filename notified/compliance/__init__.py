@@ -291,10 +291,20 @@ def _periods(due: dict, first: int, last: int):
             yield fy
 
 
+def _first_looked_at(due: dict, lo: date) -> int:
+    """The earliest financial year with a period that can fall due on or after lo."""
+    return fy_year(lo) - 2 - (due.get("years_after") or 0) - (due.get("after_months") or 0) // 12
+
+
+def formed_before(due: dict, lo: date, who: Who) -> bool:
+    """The client is older than every period occurrences() looks at, so its incorporation date changes none of them. Not
+    for what is counted from the AGM, where the first financial year has rules of its own."""
+    return bool(who.incorporated) and kind_of(due) != "agm" and who.incorporated < date(_first_looked_at(due, lo), 4, 1)
+
+
 def occurrences(due: dict, lo: date, hi: date, who: Who = Who()) -> list[Occ]:
     """The periods whose due date falls in lo..hi, earliest first."""
-    back = 2 + (due.get("years_after") or 0) + (due.get("after_months") or 0) // 12
-    found = (occurrence(due, p, who) for p in _periods(due, fy_year(lo) - back, fy_year(hi)))
+    found = (occurrence(due, p, who) for p in _periods(due, _first_looked_at(due, lo), fy_year(hi)))
     return sorted((o for o in found if o and lo <= o.due <= hi), key=lambda o: (o.due, o.end))
 
 

@@ -418,6 +418,16 @@ def test_digest_preview():
     assert api.digest_preview(D(-30), D(0), ["RBI"], "all")["total"] == 1
     api.save_meta(U[2], ACTION, "", "")
     assert api.digest_preview(D(-30), D(0), [], "action")["total"] == 1
+    # made from the register's own rows, which must give what the stored ones would and stay as they are
+    from notified.digest import preview
+    from notified.tagger import ensure_rules
+    st = api._store()
+    raw, user, cat = st.all_rows(), api._user_cols(st), api._catalog(st)
+    st.close()
+    before, day = repr(cat.rows), lambda n: date.fromisoformat(D(n))
+    for only in ("all", "key", "action"):
+        assert api.digest_preview(D(-30), D(0), [], only) == preview(raw, day(-30), day(0), None, only, user, ensure_rules(api._out()))
+    assert repr(cat.rows) == before
 
 
 # ---------------------------------------------------------------- fetching and the schedule

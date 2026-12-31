@@ -57,7 +57,7 @@ window.Calendar = (() => {
   async function load(openSel = false) {
     const me = ++no, [from, to] = range();
     try {
-      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients"), F.options()]);
+      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("client_names"), F.options()]);
       if (me !== no) return;
       data = res; updates = dl; clients = cl.clients;
       if (clientId != null && !clients.some((c) => c.id === clientId)) clientId = null;
@@ -276,6 +276,15 @@ window.Calendar = (() => {
     const fs = picked(), n = fs.length;
     return n ? `<div class="act-bar cal-bulk" role="group" aria-label="Selected filings"><b role="status">${n} selected</b><button class="linkish" data-act="pick-all">Select all ${everyOpen().length}</button><button class="linkish" data-act="pick-none">Clear</button><button class="btn end" data-act="bulk-file">Mark ${n} ${fs.every((f) => f.task) ? "done" : "filed"}</button></div>` : "";
   }
+  /** After a tick only the boxes and the bar change; the list can have thousands of rows. */
+  function paintTicks() {
+    const of = new Map();
+    for (const f of everyOpen()) { const k = foldId([f]), g = of.get(k) || [0, 0]; g[0]++; if (picks.has(F.idOf(f))) g[1]++; of.set(k, g); }
+    for (const b of $$("[data-act=tick]", root())) b.checked = picks.has(b.closest("[data-f]").dataset.f);
+    for (const b of $$("[data-act=tick-all]", root())) { const [n, on] = of.get(b.closest("[data-g]").dataset.g) || [0, 0]; b.checked = on > 0; b.indeterminate = on > 0 && on < n; }
+    $(".cal-bulk", root())?.remove();
+    root().insertAdjacentHTML("beforeend", bulkHtml());
+  }
 
   /* ---------------- adding a date ---------------- */
   let dlg;
@@ -315,10 +324,6 @@ window.Calendar = (() => {
   }
 
   /* ---------------- an update that may move a due date ---------------- */
-  async function candidates(uid) {
-    const r = await N.call("extension_candidates", uid);
-    return { uid, title: r.title, newDate: r.newDate || "", filings: (r.filings || []).filter((f) => !F.isClosed(f) && f.due < (r.newDate || "")) };
-  }
   let offersFor = "";
   /** Look quietly through the dates read from titles for one that fits an open filing. */
   async function lookForOffers() {
@@ -326,7 +331,8 @@ window.Calendar = (() => {
     const rows = updates.suggested.filter((r) => r.tags?.includes("Deadline / Extension")).slice(0, 12), key = rows.map((r) => r.uid).join();
     if (key === offersFor) return;
     offersFor = key;
-    const found = (await Promise.all(rows.map((r) => candidates(r.uid).catch(() => null)))).filter((o) => o?.filings.length && o.newDate);
+    const got = rows.length ? (await N.call("extension_offers", rows.map((r) => r.uid)).catch(() => ({ offers: [] }))).offers : [];
+    const found = got.map((o) => ({ ...o, filings: o.filings.filter((f) => !F.isClosed(f) && f.due < o.newDate) })).filter((o) => o.filings.length);
     if (!found.length && !offers.length) return;
     offers = found;
     if (N.view === "calendar" && data) paint();
@@ -419,11 +425,11 @@ window.Calendar = (() => {
     else if (t.dataset.act === "tick") {
       const id = t.closest("[data-f]").dataset.f, ids = $$("[data-act=tick]", el).map((x) => x.closest("[data-f]").dataset.f), a = ids.indexOf(lastPick), z = ids.indexOf(id);
       (shift && a >= 0 ? ids.slice(Math.min(a, z), Math.max(a, z) + 1) : [id]).forEach((x) => (t.checked ? picks.add(x) : picks.delete(x)));
-      lastPick = id; shift = false; paint();
+      lastPick = id; shift = false; paintTicks();
     }
     else if (t.dataset.act === "tick-all") {
       const id = t.closest("[data-g]").dataset.g, all = everyOpen().filter((f) => foldId([f]) === id).map(F.idOf), on = !all.every((x) => picks.has(x));
-      all.forEach((x) => (on ? picks.add(x) : picks.delete(x))); paint();
+      all.forEach((x) => (on ? picks.add(x) : picks.delete(x))); paintTicks();
     }
   });
   el.addEventListener("keydown", (e) => {

@@ -299,7 +299,7 @@ window.Filings = (() => {
 /* ================ clients ================ */
 window.Clients = (() => {
   const F = window.Filings;
-  let mode = "list", list = [], page = null, opts = null, q = "", owner = null, only = "", sort = null, no = 0, loading = null, slow = 0, added = null, moreDue = false, moreUps = false, showDone = false, moreAsks = false, earlier = false, showIds = false;
+  let mode = "list", list = [], page = null, opts = null, q = "", owner = null, only = "", sort = null, no = 0, loading = null, slow = 0, added = null, moreDue = false, moreUps = false, showDone = false, moreAsks = false, earlier = false, showIds = false, turn = 0;  // turn: pages asked for so far
   let importing = null, freshUid = "";  // importing: {token, rows, picked:Set}
   const root = () => $("#view-clients");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
@@ -312,7 +312,9 @@ window.Clients = (() => {
   const btn = (act, label, quiet = true) => `<button class="btn${quiet ? " btn-quiet" : ""}" data-act="${act}">${label}</button>`;
 
   /* ---------------- which page ---------------- */
+  /** False when another page was asked for before this one was ready: whoever waits must then leave the page and the focus alone. */
   async function show(o) {
+    const me = ++turn;
     if (o) added = null;
     if (!o?.added) F.justAdded([]);
     opts = o || null;
@@ -321,14 +323,17 @@ window.Clients = (() => {
     if (toList) { mode = "list"; if (list.length && options.v) paintList(); }  // what is known already shows at once
     waitFor(() => toList || o?.id != null && !o.edit ? (toList ? !list.length && listGhost() : clientGhost(o.id)) : null, toList && !root().childElementCount);
     try { await options(); } catch (e) { return paintError(e); }
+    if (me !== turn) return false;
     if (o?.add) return form(null);
     if (o?.import) return paintImport();
     if (o?.id != null && o.edit) return form(o.id);
     if (o?.id != null) { mode = "client"; moreAsks = moreDue = moreUps = showDone = earlier = showIds = false; page = null; await load(); }
-    else { mode = "list"; page = null; await load(); }
+    else { mode = "list"; page = null; const fresh = load(); if (!list.length) await fresh; }  // the list as last read can be used meanwhile
+    if (me !== turn) return false;
     if (o?.event) Events.open({ clientId: o.id ?? null, eventId: typeof o.event === "string" ? o.event : null });
     if (o?.added && page) { moreDue = true; paintClient(); $(".fl-new", root())?.closest(".row").scrollIntoView({ block: "center" }); }
     if (o?.key && page) { const f = page.filings.find((x) => x.key === o.key); if (f) F.open(f); }
+    return true;
   }
   /** Show a stand-in when an answer takes long enough to be noticed. now: the heading and its buttons need no answer. */
   function waitFor(ghost, now = false) {
@@ -343,14 +348,14 @@ window.Clients = (() => {
     root().innerHTML = `<header class="hero cl-hero"><button class="linkish cl-back" data-act="back">All clients</button><div class="cl-who">${c ? N.monogram(c, true) : ""}<div><h1 tabindex="-1" data-home>${esc(c?.name || "")}&nbsp;</h1></div></div></header><div class="scroll" aria-busy="true">${N.ghost(6)}</div>`;
   }
   async function load() {
-    const me = ++no;
+    const me = ++no, on = turn, wanted = () => me === no && on === turn;
     try {
-      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (me === no) { clearTimeout(slow); page = p; paintClient(); } }
-      else if (mode === "list") { const r = await N.call("clients"); if (me === no) { clearTimeout(slow); list = r.clients; paintList(); } }
+      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (wanted()) { clearTimeout(slow); page = p; paintClient(); } }
+      else if (mode === "list") { const r = await N.call("clients"); if (wanted()) { clearTimeout(slow); list = r.clients; paintList(); } }
     } catch (e) {
-      if (me !== no) return;
+      if (!wanted()) return;
       const id = mode === "client" && page?.client.id;  // shown a moment ago and gone now: its adding was undone
-      if (id && !(await N.call("clients").catch(() => ({ clients: [{ id }] }))).clients.some((c) => c.id === id)) { if (me === no) N.go("clients"); return; }
+      if (id && !(await N.call("clients").catch(() => ({ clients: [{ id }] }))).clients.some((c) => c.id === id)) { if (wanted()) N.go("clients"); return; }
       paintError(e);
     }
   }
@@ -375,6 +380,7 @@ window.Clients = (() => {
     const shown = near.filter(ONLY.find(([k]) => k === only)[2]);
     if (sort) { const [k, up] = sort; shown.sort((a, b) => cmp(key(a, k), key(b, k), up) || a.name.localeCompare(b.name)); }
     const th = (k, label) => `<th${sort?.[0] === k ? ` aria-sort="${sort[1] > 0 ? "ascending" : "descending"}"` : ""}><button data-act="sort" data-v="${k}">${label}<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4-4 4 4M6 12l4 4 4-4"/></svg></button></th>`;
+    const find = $("#clQ"), caret = find && find === document.activeElement ? find.selectionStart : null;
     F.keepPlace(root(), () => {
       root().innerHTML = head("Clients", `${plural(list.length, "client")}${late ? `, ${plural(late, "filing")} overdue` : ", nothing overdue"}`, listTools())
         + `${many || owners.length > 1 ? `<div class="filters cl-bar">${many ? `<div class="search search-small"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="clQ" type="search" placeholder="Find a client" aria-label="Find a client" autocomplete="off" value="${esc(q)}"></div>` : ""}${
@@ -383,6 +389,7 @@ window.Clients = (() => {
         <div class="scroll" data-keep="list">${shown.length ? `<table class="cl-table cl-list"><thead><tr>${th("name", "Client")}<th>Type</th>${th("owner", "Owner")}${th("due", "Next due")}<th class="n">Date</th><th class="n" title="Updates that may affect them, waiting for a yes or no">To confirm</th><th class="n" title="Questions about the client that decide which filings apply">Questions</th></tr></thead><tbody>${shown.map(clientRow).join("")}</tbody></table>`
           : `<div class="card cl-nothing"><p>${esc(nothing(near.length))}</p><button class="btn btn-quiet" data-act="all">Show all clients</button></div>`}</div>`;
     });
+    if (caret != null) $("#clQ")?.setSelectionRange(caret, caret);
   }
   const inWeek = (c) => { const n = c.next ? F.days(c.next) : -1; return n >= 0 && n <= 7; };
   const ONLY = [["", "All", () => true], ["late", "Overdue", (c) => c.overdue > 0], ["week", "Due this week", inWeek], ["ask", "Questions", (c) => c.toAsk?.length > 0]];
@@ -487,8 +494,13 @@ window.Clients = (() => {
   let editing = null, saving = false, folded = true;
   const FIRST = ["gst", "tds", "pf", "esi"];  // nearly every client is asked these
   async function form(id) {
-    mode = "form"; F.close({ focus: false });
-    try { editing = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client; } catch (e) { return paintError(e); }
+    const me = ++turn;
+    clearTimeout(slow); mode = "form"; F.close({ focus: false });
+    try {
+      const c = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client;
+      if (me !== turn) return;
+      editing = c;
+    } catch (e) { if (me === turn) paintError(e); return; }
     folded = true;
     const c = editing, extra = c.industry || c.owner || c.cin || c.incorporated || c.notes || c.pan || c.address || (c.gstin || []).length || (c.watch || []).length;
     root().innerHTML = `<button class="linkish cl-back" data-act="cancel">${id == null ? "All clients" : esc(c.name)}</button>${head(id == null ? "Add a client" : "Edit client", "")}
@@ -545,10 +557,10 @@ window.Clients = (() => {
         cin: $("#cfCin").value.trim(), incorporated: inc.value, watch: splitWatch($("#cfWatch").value), notes: $("#cfNotes").value.trim(),
         gstin: splitWatch($("#cfGstin").value.toUpperCase()), pan: $("#cfPan").value.trim().toUpperCase(), address: $("#cfAddress").value.trim() });
       N.changed();
-      await show({ id: client.id });
-      if (isNew) { added = client.id; paintClient(); }
+      const here = await show({ id: client.id });
+      if (isNew && here) { added = client.id; paintClient(); }
       N.toast(isNew ? `${client.name} added.` : "Client saved.", { undo });
-      $("[data-home]", root())?.focus({ preventScroll: true });
+      home(here);
     } catch (e) { say(`Not saved. ${e.message.replace(/[^.!?]$/, "$&.")} Nothing you typed was lost.`); $("#cfSave") && ($("#cfSave").disabled = false); }
     saving = false;
   }
@@ -556,7 +568,7 @@ window.Clients = (() => {
 
   /* ---------------- import ---------------- */
   function paintImport(message = "") {
-    mode = "import"; F.close({ focus: false });
+    turn++; clearTimeout(slow); mode = "import"; F.close({ focus: false });
     const rows = importing?.rows, n = importing?.picked.size;
     root().innerHTML = `<button class="linkish cl-back" data-act="back">All clients</button>${head("Import clients", rows ? "Nothing is added until you press the button." : "From an Excel or CSV file, one client on each row.", rows ? btn("pick", "Choose another file") : "")}
     <div class="scroll" data-keep="import">${!rows ? `<ol class="cl-steps"><li><b>Get the template</b><p>It opens in Excel, with a column for each detail. The name and type are enough to start.</p>${btn("template", "Open the template")}</li>
@@ -701,7 +713,7 @@ window.Clients = (() => {
     const at2 = document.activeElement;
     if (N.view === "clients" && mode === "client" && page?.client.id === id && (at2 === document.body || at2?.dataset?.home !== undefined)) F.land(same($$("#clAsks .ask", root())[at]) || same($("#clAsks .ask", root())) || $("#clSoon h2", root()));
   }
-  const home = () => $("[data-home]", root())?.focus({ preventScroll: true });
+  const home = (here = true) => { if (here) $("[data-home]", root())?.focus({ preventScroll: true }); };  // here: what show() answered
   const idNum = (s) => (/^\d+$/.test(s) ? Number(s) : s);
 
   async function saveAgm(el) {
@@ -715,7 +727,7 @@ window.Clients = (() => {
 
   const el = root();
   el.addEventListener("click", onClick);
-  el.addEventListener("input", (e) => { if (e.target.id === "clQ") { q = e.target.value; const at = e.target.selectionStart; paintList(); $("#clQ")?.setSelectionRange(at, at); } });
+  el.addEventListener("input", (e) => { if (e.target.id === "clQ") { q = e.target.value; paintList(); } });
   el.addEventListener("change", (e) => {
     const t = e.target;
     if (t.id === "clOwner") { owner = t.value === "*" ? null : t.value; paintList(); }
@@ -749,7 +761,7 @@ window.Events = (() => {
       dlg.addEventListener("input", onInput);
       dlg.addEventListener("submit", (e) => { e.preventDefault(); add(); });
     }
-    try { [{ events: all }, { clients }] = await Promise.all([N.call("events"), N.call("clients")]); }
+    try { [{ events: all }, { clients }] = await Promise.all([N.call("events"), N.call("client_names")]); }
     catch (e) { N.toast(`Events couldn't be read. ${e.message}`, { bad: true }); return; }
     if (!clients.length) { N.toast("Add a client first. Then record what happened to them."); N.go("clients", { add: true }); return; }
     st = { clientId: clientId ?? (clients.length === 1 ? clients[0].id : null), fixed: clientId != null, eventId: edit?.eventId || eventId, date: edit?.date || "", extra: { ...edit?.extra }, edit };

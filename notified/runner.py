@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from . import pdfs
+from . import http, pdfs
 from .dedupe import merge_duplicates
 from .excel import STATUS_CHOICES, TrackerChanged, _is_new, copy_path, is_locked, norm, signature, write_tracker
 from .paths import config_dir, default_output_dir, moved
@@ -205,9 +205,13 @@ def _run(store: Store, since: date, source_ids: list[str], pdf_regulators: list[
     partly: dict[str, str] = {}  # sources that could be read only in part: what is missing
     for s in chosen:
         s.problems = []
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    net = http.Fetch(cancel)
+    with ThreadPoolExecutor(max_workers=6, initializer=net.join) as ex:
         futs = {ex.submit(s.fetch, read_from[s.id] - timedelta(days=LATE_BUFFER_DAYS)): s for s in chosen}
         for f in as_completed(futs):
+            if net.stopped:   # in the middle of a source, which may not say so: what ends from here on is read again next time
+                ex.shutdown(cancel_futures=True)
+                break
             s = futs[f]
             try:
                 items = f.result()

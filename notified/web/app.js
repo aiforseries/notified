@@ -1259,7 +1259,7 @@ async function reopen(h) {
   jump(h);
 }
 
-let hits = [], hitAt = 0, palNo = 0, palWords = [];
+let hits = [], hitAt = 0, palNo = 0, palWords = [], palBusy = false, palNext = null;
 let palFound = [], palWait = false, palEnter = false;  // the last answer from Python; one is on its way; Enter was pressed meanwhile
 const asDo = (group) => ([title, , run, icon]) => ({ group, title, sub: "", icon, run });
 /** Screens and actions show with every key typed. Clients, notices and filings follow when Python has answered; until
@@ -1280,11 +1280,18 @@ function findAll() {
   askPython(q);
 }
 const fitsWords = (text) => palWords.every((w) => text.toLowerCase().includes(w));
+/** One search at a time. Of the texts typed meanwhile only the last is looked for, or they queue up behind each other. */
+async function askPalette(q) {
+  if (palBusy) { palNext?.({}); return new Promise((done) => (palNext = done)).then((r) => r || askPalette(q)); }
+  palBusy = true;
+  try { return await N.call("palette", q); }
+  finally { palBusy = false; const go = palNext; palNext = null; go?.(); }
+}
 const askPython = debounce(async (q) => {
   const no = palNo;
   if (q !== $("#palQ").value.trim()) return;
   let found = [];
-  try { found = ((await N.call("palette", q)).hits || []).filter((h) => HIT[h.kind]); }
+  try { found = ((await askPalette(q)).hits || []).filter((h) => HIT[h.kind]); }
   catch (e) { console.warn(e); }
   if (no !== palNo || !$("#pal").open) return;
   const at = hitAt && hits[hitAt];  // someone has moved down the list: the choice stays on the same line

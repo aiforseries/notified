@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from . import clients as cl
 from .clients import Problem, squash, to_date
-from .compliance import QUESTIONS, TYPES, Book, Occ, Who, applies, event_due, first_fy, fy_name, fy_year, is_agm, kind_of, occurrence, occurrence_end, occurrences, parse_fy
+from .compliance import QUESTIONS, TYPES, Book, Occ, Who, applies, event_due, first_fy, formed_before, fy_name, fy_year, is_agm, kind_of, occurrence, occurrence_end, occurrences, parse_fy
 from .store import Store
 
 OPEN, FILED, NA = "open", "filed", "na"
@@ -77,7 +77,8 @@ class Engine:
 
     def _occurrences(self, rule: dict, c: dict, lo: date, hi: date) -> list[Occ]:
         w = self.who(c)
-        if not w.incorporated and (kind_of(rule["due"]) != "agm" or not w.agm):   # the same for most clients
+        plain = not w.incorporated and (kind_of(rule["due"]) != "agm" or not w.agm)
+        if plain or formed_before(rule["due"], lo, w):   # the same for most clients
             key = (rule["id"], lo, hi)
             if key not in self._occ:
                 self._occ[key] = occurrences(rule["due"], lo, hi, w)
@@ -212,7 +213,7 @@ class Engine:
     def window(self, lo: date, hi: date, client_ids=None, area: str | None = None, include_done: bool = True, older: bool = False) -> list[dict]:
         """Every filing due in lo..hi, as moved by the user, earliest first. older: also open ones due before lo that the
         user entered or changed."""
-        out = []
+        out, a, b = [], lo.isoformat(), hi.isoformat()
         for cid, c in self.clients.items():
             if client_ids is not None and cid not in client_ids:
                 continue
@@ -232,15 +233,25 @@ class Engine:
             mine += [self._manual(c, m) for m in self.manual[cid]]
             seen = {f["key"] for f in mine}
             for key, s in self.states[cid].items():   # moved into this period, or on record
-                if key not in seen and (s["due_override"] or s["state"] != OPEN or older and s["note"]):
+                if key not in seen and (s["due_override"] or s["state"] != OPEN or older and s["note"]) and not self._closed_outside(s, a, b, include_done):
                     try:
                         mine.append(self.one(cid, key))
                     except Problem:
                         pass
             out += mine
-        a, b = lo.isoformat(), hi.isoformat()
         out = [f for f in out if (a <= f["due"] or older and f["state"] == OPEN and self._touched(f)) and f["due"] <= b and (not area or f["area"] == area) and (include_done or f["state"] == OPEN)]
         return sorted(out, key=lambda f: (f["due"], f["name"], f["clientName"].casefold()))
+
+    @staticmethod
+    def _closed_outside(s: dict, a: str, b: str, include_done: bool) -> bool:
+        """A filing on record as filed or not applicable that window() would leave out again. There are tens of thousands
+        after a few years, so they are told apart by their row alone, by the date _dress() would give them."""
+        if (s["state"] or OPEN) == OPEN:
+            return False
+        if not include_done:
+            return True
+        due = d_or_none(s["due_override"]) or d_or_none(json.loads(s["snap"]).get("due") if s["snap"] else "")
+        return due is not None and not a <= due.isoformat() <= b
 
     @staticmethod
     def _touched(f: dict) -> bool:

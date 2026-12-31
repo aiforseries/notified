@@ -405,6 +405,25 @@ def test_pib_cache_expires():
         pib.time.monotonic = real
 
 
+def test_pib_stops_when_its_start_page_fails():
+    """Also hours after a fetch that worked, when an expired start page is still in memory."""
+    page = [_pib_page("Ministry of Corporate Affairs", "First")]
+    real, clock = pib.time.monotonic, [1000.0]
+    pib.time.monotonic = lambda: clock[0]
+    try:
+        with site(lambda url: page[0]) as asked, today_is(pib, date(2026, 12, 29)):
+            assert pib.PibMca().fetch(date(2026, 12, 1))
+            clock[0] += 3600
+            page[0] = ("", 503)
+            asked.clear()
+            fails(pib.PibMca().fetch, date(2026, 6, 1))
+            assert len(asked) == 1, asked
+            page[0] = _pib_page("Ministry of Corporate Affairs", "Second")
+            assert [i.title for i in pib.PibMca().fetch(date(2026, 12, 1))] == ["Second"]
+    finally:
+        pib.time.monotonic = real
+
+
 def test_month_and_year_lists_keep_what_was_read():
     page = _pib_page("Ministry of Corporate Affairs", "First")
     n = [0]

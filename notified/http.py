@@ -10,6 +10,7 @@ import time
 import warnings
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from typing import Callable
 from urllib.parse import urljoin, urlsplit
 
 import requests as _plain
@@ -20,6 +21,7 @@ warnings.filterwarnings("ignore")
 log = logging.getLogger("notified.http")
 
 DEFAULT_TIMEOUT = 40
+CONNECT_TIMEOUT = 20         # of that, to be let in at all; a lost first packet is sent again after 1, 3, 7 and 15 seconds
 BACKOFF = 1.5                # seconds before the first retry; doubles each time, with jitter
 MAX_RETRY_AFTER = 60         # a site asking for a longer pause than this is left alone until the next run
 HOST_LIMIT = 3               # requests in flight per site, however many sources share it
@@ -30,6 +32,28 @@ _local = threading.local()
 _lock = threading.Lock()
 _slots: dict[str, threading.BoundedSemaphore] = {}
 _unverified: dict[str, float] = {}   # host -> when its certificate last failed to verify
+
+
+class Stopped(Exception):
+    """The fetch was stopped by the user."""
+
+
+class Fetch:
+    """What the threads of one fetch share: whether to stop, and which sites don't answer. A site that is down would
+    otherwise be tried three times over for each page and month of each source on it, for up to 25 minutes."""
+
+    def __init__(self, cancel: Callable[[], bool]):
+        self._cancel, self.stopped = cancel, False
+        self.silent: set[str] = set()   # hosts that failed every try; asked once per request until they answer again
+
+    def join(self):
+        """The calling thread works for this fetch from now on."""
+        _local.fetch = self
+
+    def check(self):
+        if self._cancel():
+            self.stopped = True
+            raise Stopped("stopped")
 
 
 def session() -> _cr.Session:
@@ -90,17 +114,25 @@ def _retry_after(r) -> float | None:
 
 def _request(url: str, send, retries: int):
     """Send with retries on network errors, 5xx and 429. The last answer is returned whatever its status."""
-    host = _host(url)
+    host, fetch = _host(url), getattr(_local, "fetch", None)
     for attempt in range(retries + 1):
         wait = BACKOFF * 2 ** attempt * random.uniform(0.75, 1.25)
         try:
             with _slot(host):   # not held while waiting
+                if fetch:
+                    fetch.check()
                 r = send()
+        except Stopped:
+            raise
         except Exception as e:  # noqa: BLE001
-            if attempt >= retries:
+            if fetch and attempt and attempt >= retries:
+                fetch.silent.add(host)
+            if attempt >= retries or fetch and host in fetch.silent:
                 raise
             log.debug("%s: %s, retrying in %.1fs", host, type(e).__name__, wait)
         else:
+            if fetch:
+                fetch.silent.discard(host)
             if attempt >= retries or not (r.status_code == 429 or r.status_code >= 500):
                 return r
             asked = _retry_after(r)
@@ -108,28 +140,37 @@ def _request(url: str, send, retries: int):
                 if asked > MAX_RETRY_AFTER:
                     return r
                 wait = max(wait, asked)
+        while fetch and wait > 0.5:
+            fetch.check()
+            time.sleep(0.5)
+            wait -= 0.5
         time.sleep(wait)
     raise AssertionError("unreachable")
+
+
+def _limits(timeout: int):
+    """curl_cffi takes (to connect, for the rest) and adds the two up for the whole request."""
+    return (CONNECT_TIMEOUT, timeout - CONNECT_TIMEOUT) if timeout > CONNECT_TIMEOUT else timeout
 
 
 def get(url: str, *, params=None, headers=None, timeout: int = DEFAULT_TIMEOUT, retries: int = 2,
         verify: bool | None = None):
     """GET with retries. verify: None = verify, falling back per site on certificate errors; True/False = as said."""
     def send(v):
-        return session().get(url, params=params, headers=headers, timeout=timeout, verify=v, allow_redirects=True)
+        return session().get(url, params=params, headers=headers, timeout=_limits(timeout), verify=v, allow_redirects=True)
     return _request(url, lambda: _checked(_host(url), send, verify), retries)
 
 
 def post(url: str, *, data=None, json=None, headers=None, timeout: int = DEFAULT_TIMEOUT, retries: int = 2,
          verify: bool | None = None):
     def send(v):
-        return session().post(url, data=data, json=json, headers=headers, timeout=timeout, verify=v)
+        return session().post(url, data=data, json=json, headers=headers, timeout=_limits(timeout), verify=v)
     return _request(url, lambda: _checked(_host(url), send, verify), retries)
 
 
 def plain_get(url: str, *, headers=None, timeout: int = DEFAULT_TIMEOUT, retries: int = 2):
     """GET with the ordinary `requests` client, for sites that serve it but not the browser profile. Always verified."""
-    return _request(url, lambda: _plain.get(url, headers=headers, timeout=timeout), retries)
+    return _request(url, lambda: _plain.get(url, headers=headers, timeout=(min(CONNECT_TIMEOUT, timeout), timeout)), retries)
 
 
 def text(r) -> str:

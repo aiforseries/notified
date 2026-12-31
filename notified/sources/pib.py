@@ -57,6 +57,7 @@ def _month_rows(ministry_id: str, ministry_name: str, y: int, m: int) -> list[tu
         with _lock:
             # the blank page's form state is valid for any postback
             if "f" not in _form_cache or time.monotonic() - _form_cache["f"][0] >= CACHE_SECONDS:
+                _form_cache.pop("f", None)  # fetch() sees by its absence that the start page can't be read
                 b, r = http.soup(LISTING)
                 _form_cache["f"] = (time.monotonic(), r.url, _form(b))
             _, post_url, form = _form_cache["f"]
@@ -119,6 +120,8 @@ class _PibMinistry(Source):
             except Exception as e:  # noqa: BLE001 - keep the months that could be read
                 self.problem(f"{m:02d}/{y}", e)
                 last = e
+                if "f" not in _form_cache:   # not even the start page, which every month needs
+                    break
                 continue
             read += 1
             for d, title, url in rows:
