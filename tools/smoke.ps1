@@ -55,7 +55,7 @@ try {
   if (-not (Wait-Until 30 { -not (Get-Process Notified -ErrorAction SilentlyContinue) })) { throw "still running 30 seconds after closing" }
   if (Get-ChildItem "$env:LOCALAPPDATA\Notified-runtime\_MEI*" -ErrorAction SilentlyContinue) { throw "unpacked files were left behind" }
   "closed cleanly"
-  if (Test-Path $log) { if (Select-String -Quiet "ERROR|Traceback" $log) { throw "errors in the log" } }
+  if (Test-Path $log) { if (Select-String -Quiet -CaseSensitive " (ERROR|CRITICAL) |^Traceback" $log) { throw "errors in the log" } }
 } catch {
   Picture "failed"
   throw

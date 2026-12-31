@@ -69,6 +69,8 @@ class CertInAdvisories(Source):
             rows += got
         if not read:
             raise last
+        if january:   # a passing fault looks just like "no list yet": once the list reads, give all of it since New Year
+            since = min(since, date(today.year, 1, 1))
         return [self.item(title=t, date=d, url=u, doc_type="Advisory", ref_no=code)
                 for code, d, t, u in rows if not d or d >= since]
 
