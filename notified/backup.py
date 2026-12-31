@@ -1,7 +1,9 @@
-"""Everything the app knows, in one zip: the history with clients, filings and stamps, the tracker, topic rules, settings.
+"""Everything the app knows, in one zip: the history with clients, filings and stamps, the tracker, topic rules, settings,
+and the files under Papers.
 
-Saved PDFs are not in it: they can run to gigabytes and are fetched again when opened. A restore checks the whole file
-before it touches anything, and first makes a backup of what it is about to replace."""
+Saved PDFs of updates are not in it: they can run to gigabytes and are fetched again when opened. A restore checks the
+whole file before it touches anything, and first makes a backup of what it is about to replace. Papers are only ever added
+by it: none is deleted or overwritten."""
 from __future__ import annotations
 
 import hashlib
@@ -12,11 +14,12 @@ import shutil
 import sqlite3
 import tempfile
 import zipfile
+import zlib
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__
+from . import __version__, papers as pp
 from .clients import Problem
 from .runner import TRACKER_NAME, Settings
 from .store import Store
@@ -24,11 +27,14 @@ from .tagger import RULES_FILE
 
 log = logging.getLogger("notified")
 
-FORMAT = 1
+FORMAT = 2   # 1: without papers
 DB, SETTINGS, MANIFEST, NOTE = "history.db", "settings.json", "manifest.json", ".tag_rules.shipped"
 IN_FOLDER = (TRACKER_NAME, RULES_FILE, NOTE)   # files kept beside the history
 ALLOWED = {DB, SETTINGS, MANIFEST, *IN_FOLDER}
 MAX_BYTES = 8 * 1024 ** 3
+MAX_PAPERS, MAX_FILES = 200 * 1024 ** 3, 200_000
+PAPERS = pp.ROOT + "/"
+_PACKED = {".pdf", ".zip", ".docx", ".xlsx", ".xlsm", ".pptx", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".7z", ".rar"}   # gain nothing
 NOT_OURS = "That file isn't a Notified backup."
 DAMAGED = "That backup is damaged, so nothing was changed. Try another copy of it."
 # what belongs to this PC rather than to the data
@@ -54,8 +60,34 @@ def _counts(db: Path) -> dict[str, int]:
                 for k, t in (("updates", "items"), ("clients", "clients"), ("stamps", "user_meta"))}
 
 
-def make(out_dir: Path, settings: Settings, target: Path) -> dict:
-    """Write the backup to `target` (complete or not at all). Returns {path, size, clients, updates, stamps}."""
+def sizes(out_dir: Path) -> dict:
+    """What there is to back up, in bytes: {data, papers, files: how many papers}."""
+    size, files = pp.size(out_dir)
+    return {"data": sum((out_dir / n).stat().st_size for n in (DB, *IN_FOLDER) if (out_dir / n).exists()), "papers": size, "files": files}
+
+
+def _pack(z: zipfile.ZipFile, name: str, p: Path) -> dict:
+    """Add one paper, and say what was added: a file can be saved again while it is being read."""
+    st, h, size = p.stat(), hashlib.sha256(), 0
+    when = datetime.fromtimestamp(max(st.st_mtime, 0)).timetuple()[:6]
+    info = zipfile.ZipInfo(name, when if 1980 <= when[0] <= 2107 else (1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_STORED if p.suffix.lower() in _PACKED else zipfile.ZIP_DEFLATED
+    info.external_attr = 0o600 << 16
+    try:
+        src = open(p, "rb")
+    except PermissionError:
+        raise Problem(f"{p.name} is open in another program, so it can't be read. Close it there and make the backup again.") from None
+    with src, z.open(info, "w", force_zip64=True) as dst:
+        while chunk := src.read(1 << 20):
+            dst.write(chunk)
+            h.update(chunk)
+            size += len(chunk)
+    return {"sha256": h.hexdigest(), "size": size}
+
+
+def make(out_dir: Path, settings: Settings, target: Path, papers: bool | set[str] = True) -> dict:
+    """Write the backup to `target` (complete or not at all). papers: with the files under Papers, or only these.
+    Returns {path, size, clients, updates, stamps, papers: how many files}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
@@ -78,29 +110,47 @@ def make(out_dir: Path, settings: Settings, target: Path) -> dict:
                     **counts, "files": {n: {"sha256": _sha(p), "size": p.stat().st_size, "mtime_ns": p.stat().st_mtime_ns} for n, p in files.items()}}
         try:
             with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
-                z.writestr(MANIFEST, json.dumps(manifest, indent=2))
                 for n, p in files.items():
                     z.write(p, n)
+                seen: dict[str, str] = {}
+                for _ in range(2 if papers else 0):   # again at the end, for what was moved or saved anew while this ran
+                    for rel, p in pp.walk(out_dir):
+                        # the backup may be saved under Papers itself
+                        if PAPERS + rel in manifest["files"] or papers is not True and rel not in papers or p.resolve() == part.resolve():
+                            continue
+                        if pp.same(rel) in seen:
+                            raise Problem(f"Two papers have the same name but for capital letters: {p.name}. Rename one of them and make the backup again.")
+                        try:
+                            manifest["files"][PAPERS + rel] = _pack(z, PAPERS + rel, p)
+                        except FileNotFoundError:   # removed, or being saved
+                            continue
+                        seen[pp.same(rel)] = rel
+                manifest["papers"] = len(seen)
+                z.writestr(MANIFEST, json.dumps(manifest, indent=2))
             os.replace(part, target)
         finally:
             part.unlink(missing_ok=True)
-    return {"path": str(target), "size": target.stat().st_size, **counts}
+    return {"path": str(target), "size": target.stat().st_size, **counts, "papers": manifest["papers"]}
 
 
 def unpack(path: Path, into: Path) -> dict:
-    """Check a backup and unpack it into an empty folder. Returns its manifest; Problem if anything about it is off.
-    Only the names a backup can have are ever written, so an entry can't end up anywhere else."""
+    """Check a backup and unpack it into an empty folder, but for the papers, which are only checked: there can be
+    gigabytes of them. Returns its manifest; Problem if anything about it is off. Only the names a backup can have are
+    ever written, so an entry can't end up anywhere else."""
     try:
         with zipfile.ZipFile(path) as z:
             infos = z.infolist()
             names = [i.orig_filename for i in infos]
             if MANIFEST not in names or DB not in names:
                 raise Problem(NOT_OURS)
-            if set(names) - ALLOWED or len(names) != len(set(names)):
+            kept = [n for n in names if n.startswith(PAPERS)]
+            if set(names) - ALLOWED - set(kept) or len(names) != len(set(names)) or len({pp.same(n) for n in kept}) != len(kept) or not all(
+                    pp.good(n[len(PAPERS):]) for n in kept):
                 raise Problem("That backup has files in it that don't belong there, so it was not used.")
-            if sum(i.file_size for i in infos) > MAX_BYTES:
+            if sum(i.file_size for i in infos if not i.orig_filename.startswith(PAPERS)) > MAX_BYTES or len(kept) > MAX_FILES or (
+                    sum(i.file_size for i in infos) > MAX_BYTES + MAX_PAPERS):
                 raise Problem("That backup is too large to be one of Notified's.")
-            if z.getinfo(MANIFEST).file_size > 1 << 20:
+            if z.getinfo(MANIFEST).file_size > (1 << 20) + 1000 * len(kept):
                 raise Problem(DAMAGED)
             m = json.loads(z.read(MANIFEST))
             if not isinstance(m, dict) or m.get("app") != "Notified" or not isinstance(m.get("files"), dict):
@@ -111,6 +161,15 @@ def unpack(path: Path, into: Path) -> dict:
                 raise Problem(DAMAGED)
             for i in infos:
                 if i.filename == MANIFEST:
+                    continue
+                if i.orig_filename.startswith(PAPERS):
+                    h = hashlib.sha256()
+                    with z.open(i) as src:
+                        while chunk := src.read(1 << 20):
+                            h.update(chunk)
+                    if h.hexdigest() != m["files"][i.orig_filename]["sha256"]:
+                        raise Problem(DAMAGED)
+                    m["files"][i.orig_filename]["size"] = i.file_size
                     continue
                 with z.open(i) as src, open(into / i.orig_filename, "xb") as dst:
                     shutil.copyfileobj(src, dst, 1 << 20)
@@ -143,20 +202,24 @@ def unpack(path: Path, into: Path) -> dict:
 
 
 def look(path: Path) -> dict:
-    """What a backup holds, after checking all of it: {made, version, clients, updates, stamps}."""
+    """What a backup holds, after checking all of it: {made, version, clients, updates, stamps, papers, papersSize}."""
     with tempfile.TemporaryDirectory(prefix="notified-") as tmp:
         m = unpack(path, Path(tmp))
-        return {"file": path.name, "made": str(m.get("made") or ""), "version": str(m.get("version") or ""), **_counts(Path(tmp) / DB)}
+        return {"file": path.name, "made": str(m.get("made") or ""), "version": str(m.get("version") or ""), **_counts(Path(tmp) / DB),
+                "papers": sum(n.startswith(PAPERS) for n in m["files"]), "papersSize": sum(f["size"] for n, f in m["files"].items() if n.startswith(PAPERS))}
 
 
-def _keep_current(out_dir: Path, settings: Settings) -> Path | None:
-    """A backup of what is there now; if the history is too damaged for that, plain copies of the files."""
+def _keep_current(out_dir: Path, settings: Settings, replaced: set[str]) -> Path | None:
+    """A backup of what is there now, with the papers that will be replaced (the others stay where they are); if the
+    history is too damaged for that, plain copies of the files."""
     if not any((out_dir / n).exists() for n in (DB, *IN_FOLDER)):
         return None
-    now = datetime.now()
-    target = out_dir / "Before restore" / default_name(now).replace(".zip", f"{now:%S}.zip")
+    now, n = datetime.now(), 1
+    name = default_name(now).replace(".zip", f"{now:%S}")
+    while (target := out_dir / "Before restore" / f"{name}{f' {n}' if n > 1 else ''}.zip").exists():   # it may be the one being restored
+        n += 1
     try:
-        make(out_dir, settings, target)
+        make(out_dir, settings, target, papers=replaced)
         return target
     except (sqlite3.DatabaseError, Problem) as e:
         log.warning("backup before restore: %s", e)
@@ -185,14 +248,34 @@ def _fill(live: Path, new: Path):
     os.replace(part, live)
 
 
+def _papers_in(path: Path, m: dict):
+    """The papers of a checked backup, for papers.place()."""
+    with zipfile.ZipFile(path) as z:
+        for n, f in m["files"].items():
+            if n.startswith(PAPERS):
+                yield n[len(PAPERS):], lambda n=n: z.open(n), f["sha256"]
+
+
+def _room(folder: Path, need: int):
+    free = shutil.disk_usage(folder).free
+    if need > free:
+        raise Problem(f"There is not enough room on that disk for the papers: they need {need / 1e9:.1f} GB and {free / 1e9:.1f} GB is free. Nothing was changed.")
+
+
 def copy_to(out_dir: Path, new_dir: Path):
-    """The app's data, copied into a folder that has none. Saved PDFs stay where they are, and are still found there."""
+    """The app's data and papers, copied into a folder that has none. Saved PDFs of updates stay where they are, and are
+    still found there."""
     if (new_dir / DB).exists():
         raise Problem("That folder already has Notified data in it. Nothing was copied.")
     new_dir.mkdir(parents=True, exist_ok=True)
+    found = pp.walk(out_dir)
+    pp.fits(new_dir, (rel for rel, _ in found))
+    _room(new_dir, sum(p.stat().st_size for _, p in found))
+    placed: tuple = ([], [])
     done: list[Path] = []
     aside: list[tuple[Path, Path]] = []   # an old tracker there would be read as changes just made in Excel
     try:
+        placed = pp.place(new_dir, ((rel, lambda p=p: open(p, "rb"), "") for rel, p in found))
         for n in IN_FOLDER:
             there, k = new_dir / n, 1
             if there.exists():
@@ -213,6 +296,7 @@ def copy_to(out_dir: Path, new_dir: Path):
             p.unlink(missing_ok=True)
         for to, there in aside:
             os.replace(to, there)
+        pp.unplace(*placed)
         raise
 
 
@@ -255,10 +339,17 @@ def restore(path: Path, out_dir: Path, settings: Settings) -> dict:
         new, old = Path(tmp) / "new", Path(tmp) / "old"
         new.mkdir()
         old.mkdir()
-        unpack(path, new)
-        kept = _keep_current(out_dir, settings)
+        m = unpack(path, new)
+        want = {n[len(PAPERS):]: f for n, f in m["files"].items() if n.startswith(PAPERS)}
+        pp.fits(out_dir, want)
+        have = {rel: p for rel in want if (p := pp.locate(out_dir, rel)).is_file()}
+        replaced = {rel for rel, p in have.items() if p.stat().st_size != want[rel]["size"] or pp.known(p) != want[rel]["sha256"]}
+        _room(out_dir, sum(f["size"] for rel, f in want.items() if rel not in have or rel in replaced) + sum(have[rel].stat().st_size for rel in replaced))
+        kept = _keep_current(out_dir, settings, replaced)
         swapped: list[str] = []
+        placed: tuple = ([], [])
         try:
+            placed = pp.place(out_dir, _papers_in(path, m))
             for n in IN_FOLDER:
                 if (out_dir / n).exists():
                     shutil.copy2(out_dir / n, old / n)
@@ -266,12 +357,15 @@ def restore(path: Path, out_dir: Path, settings: Settings) -> dict:
                     swapped.append(n)
                     _swap(new / n, out_dir / n)
             _fill(out_dir / DB, new / DB)
-        except (OSError, sqlite3.Error) as e:
+        except (OSError, sqlite3.Error, Problem, zipfile.BadZipFile, zlib.error) as e:
+            pp.unplace(*placed)
             for n in swapped:
                 try:
                     _swap(old / n, out_dir / n)
                 except OSError:
                     log.exception("could not put back %s", n)
+            if isinstance(e, Problem):
+                raise
             if isinstance(e, PermissionError):
                 log.warning("restore: %s", e)
                 name = Path(e.filename2 or e.filename or "").name.removesuffix(".part")

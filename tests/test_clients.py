@@ -360,8 +360,9 @@ def test_errors_are_sentences():
 def test_page_can_call_everything():
     """pywebview passes positional arguments by the signature it reads, so the wrapped calls must show theirs."""
     want = "home clients client save_client delete_client undo client_options import_clients_pick import_clients client_template filings set_filing set_filings add_manual " \
-           "events preview_event add_event edit_event delete_event set_agm match extension_candidates apply_extension client_digest_preview make_client_digest firm save_firm " \
-           "pick_logo backup restore_pick restore palette update_clients skip_welcome delete_manual"
+           "events preview_event add_event edit_event delete_event set_agm match extension_candidates extension_offers client_names apply_extension client_digest_preview make_client_digest firm save_firm " \
+           "pick_logo backup restore_pick restore palette update_clients skip_welcome delete_manual whose set_whose import_clients_columns questions set_facts " \
+           "set_owner add_events pending_text filing"
     api = make_api()
     for n in want.split():
         assert callable(getattr(api, n)) and "a" not in inspect.signature(getattr(api, n)).parameters, n
@@ -491,6 +492,55 @@ def test_several_updates_are_answered_together_or_not_at_all():
     bad(api.match(a, [], "no"), "no longer")
 
 
+def test_an_update_for_several_clients():
+    api = with_updates()
+    a, b, c = client(api, "Astra Components Ltd", gst="yes"), client(api, "Beta Pvt Ltd", gst="yes"), client(api, "Gamma LLP", "llp", gst="no")
+    ok(api.save_firm({"name": "Rao and Co"}))
+    waits = {u["uid"]: [x["id"] for x in u["clients"]] for u in ok(api.to_confirm([a, b, c]))["updates"]}
+    assert waits[GST.uid] == [a, b] and sum(a in v for v in waits.values()) == next(x["toConfirm"] for x in ok(api.clients())["clients"] if x["id"] == a)
+    assert ok(api.to_confirm([]))["updates"] == []
+    r = ok(api.match_many([{"clientId": i, "uid": GST.uid, "state": "yes"} for i in (a, b, c)]))
+    got = {x["id"]: x for x in ok(api.update_clients(GST.uid))["clients"]}
+    assert {i: x["state"] for i, x in got.items()} == {a: "yes", b: "yes", c: "yes"} and got[c]["byHand"] and not got[a]["byHand"] and got[a]["told"] == ""
+    assert GST.uid not in {u["uid"] for u in ok(api.to_confirm([a, b, c]))["updates"]}
+    texts = ok(api.update_text(GST.uid, [a, c]))["texts"]
+    assert [x["clientId"] for x in texts] == [a, c] and GST.title in texts[0]["text"] and "may concern Astra Components Ltd" in texts[0]["text"] and "Gamma" not in texts[0]["text"] and texts[0]["text"].endswith("Rao and Co")
+    link = "https://example.gov.in/ABCDE1234F/27ABCDE1234F1Z5.pdf"   # a link that looks like it holds a PAN still opens
+    real, api._catalog = api._catalog, lambda st: (lambda cat: setattr(cat, "member", {GST.uid: {**cat.member[GST.uid], "url": link}}) or cat)(real(st))
+    assert link in ok(api.update_text(GST.uid, [a]))["texts"][0]["text"]
+    api._catalog = real
+    told = ok(api.set_told([a, c], GST.uid))
+    assert {x["id"]: x["told"] for x in ok(api.update_clients(GST.uid))["clients"]} == {a: T.isoformat(), b: "", c: T.isoformat()}
+    ok(api.undo(told["undo"]))
+    ok(api.undo(r["undo"]))
+    assert rows(api, "client_told", a) == rows(api, "client_match", a) == []
+    bad(api.match_many([]), "no longer")
+    bad(api.match_many([{}]), "affects")
+    bad(api.match_many([{"clientId": 99, "uid": GST.uid, "state": "yes"}]), "no longer")
+    assert rows(api, "client_match", a) == []
+    bad(api.update_text("nope", [a]), "no longer")
+    bad(api.update_text(GST.uid, []), "Tick")
+    bad(api.set_told([], GST.uid), "Tick")
+
+
+def test_a_digest_of_what_is_certain():
+    api = with_updates()
+    a = client(api, "Astra Components Ltd", gst="yes")
+    since, until = (T - timedelta(days=30)).isoformat(), T.isoformat()
+    n = lambda *more: ok(api.client_digest_preview(a, since, until, "", *more))["counts"]  # noqa: E731
+    assert n()["mayAffect"] and n(True) == {**n(), "mayAffect": 0}
+    ok(api.match(a, GST.uid, "yes"))
+    assert n(True)["affects"] == 1 and n(True)["mayAffect"] == 0
+    api._window = Dialogs(str(Path(tempfile.mkdtemp()) / "one.pdf"))
+    assert ok(api.make_client_digest([a], since, until, "", True))["made"] == [{"id": a, "name": "Astra Components Ltd"}]
+    sent = lambda: ok(api.clients())["clients"][0]["digestSent"]  # noqa: E731
+    assert sent() == ""
+    ok(api.set_told([a], f"digest:{since}:{until}"))
+    assert sent() == T.isoformat()
+    ok(api.set_told([a], f"digest:{since}:{until}", False))
+    assert sent() == ""
+
+
 def test_what_goes_with_a_deleted_client_is_counted():
     api = make_api()
     a, b = client(api, "Alpha Tools Pvt Ltd"), client(api, "Beta Foods Pvt Ltd")
@@ -555,6 +605,190 @@ def test_palette_finds_more():
     assert "it_notice" in events("scrutiny") and "it_return_notice" in events("143(1)") and "it_return_notice" in events("intimation")
     assert not any("resigned" in e for e in events("ESI")) and "director_resigned" in events("resign")
     clientapi.book = lambda: test_filings.BOOK
+
+
+def test_calls_that_do_the_work_once():
+    api = with_updates()
+    a, b = client(api, "Astra Ltd", "listed", gst="yes"), client(api, "Beta Pvt Ltd", gst="yes")
+    # several updates at once: what each gives alone, without the long texts
+    many = ok(api.extension_offers([GST.uid, "gone", SEBI.uid]))["offers"]
+    assert [o["uid"] for o in many] == [GST.uid, SEBI.uid] and {f["clientId"] for f in many[0]["filings"]} == {a, b} and ok(api.extension_offers([]))["offers"] == []
+    for o in many:
+        alone = ok(api.extension_candidates(o["uid"]))
+        assert {**alone, "filings": clientapi._brief(alone["filings"])} == {"ok": True, **o}
+    bad(api.extension_candidates("gone"), "no longer")
+    names = ok(api.client_names())["clients"]
+    assert names == [{k: c[k] for k in ("id", "name", "type", "owner")} for c in ok(api.clients())["clients"]] and [c["id"] for c in names] == [a, b]
+    # which clients a title names is looked up once for all digests of one go
+    k = client(api, "Kaveri Finserv Pvt Ltd")
+    ok(api.save_client({"id": a, "watch": ["KYC lapses"]}))
+    since, until = (T - timedelta(days=30)).isoformat(), T.isoformat()
+    together = api._digests([a, b, k], since, until, "")[0]
+    assert together == [api._digests([c], since, until, "")[0][0] for c in (a, b, k)] and together[0]["leftOut"] == 1 and together[2]["leftOut"] == 0
+
+
+# ---------------------------------------------------------------- a list from an office, and many clients at once
+
+def gstin(first14: str) -> str:
+    return next(first14 + c for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ" if cl.gstin_ok(first14 + c))
+
+
+def picked(api, text: str) -> dict:
+    p = Path(tempfile.mkdtemp()) / "list.csv"
+    p.write_text(text, encoding="utf-8")
+    api._window = Dialogs((str(p),))
+    return ok(api.import_clients_pick())
+
+
+def test_import_an_offices_own_list():
+    api, good = make_api(), gstin("27AAKFM1234C1Z")
+    r = picked(api, f"Name of Assessee,GST No.,PAN No.,Staff,Mobile\nMeera Textiles LLP,{good},,Asha,98\nKaveri Foods Pvt. Ltd.,27AAKFM1234C1ZX,AABCK4321D,Ravi,98\n"
+                    f"Astra Ltd,,,Asha,\nSuresh Rao,,ABCPR1111K,,\nOrchid (OPC) Pvt Ltd,{good},AABCK4321D,,\n")
+    assert not r["needsColumns"] and [(c["heading"], c["use"]) for c in r["columns"]] == [("Name of Assessee", "name"), ("GST No.", "gstin"), ("PAN No.", "pan"), ("Staff", "owner"), ("Mobile", "")]
+    a, b, c, d, e = r["rows"]
+    assert a["data"]["type"] == "llp" and a["typeFrom"] == "name" and a["data"]["gstin"] == [good] and a["data"]["pan"] == "AAKFM1234C" and a["data"]["facts"]["gst"] == "yes" and a["canAdd"]
+    assert b["data"]["type"] == "private" and b["data"]["gstin"] == [] and "27AAKFM1234C1ZX" in b["problems"][0] and b["data"]["pan"] == "AABCK4321D" and b["canAdd"]
+    assert not c["canAdd"] and c["needsType"] and d["data"]["type"] == "proprietor" and d["typeFrom"] == "PAN"
+    assert e["data"]["type"] == "opc" and e["data"]["gstin"] == [] and e["data"]["pan"] == "" and "don't belong together" in e["problems"][0]
+    bad(api.import_clients(r["token"], [0, 2]), "kind of client")
+    got = ok(api.import_clients(r["token"], [0, 1, 2], {"2": "listed"}))
+    assert got["added"] == 3 and {c["name"]: c["type"] for c in ok(api.clients())["clients"]} == {"Meera Textiles LLP": "llp", "Kaveri Foods Pvt. Ltd.": "private", "Astra Ltd": "listed"}
+
+
+def test_import_when_no_column_is_called_name():
+    api = make_api()
+    r = picked(api, "Sl,Party,Kind\n1,Alpha Tools Pvt Ltd,Pvt\n2,Beta LLP,LLP\n")
+    assert r["needsColumns"] and r["rows"] == [] and r["headings"] and [c["use"] for c in r["columns"]] == ["", "name", "type"] and r["columns"][1]["example"] == "Alpha Tools Pvt Ltd"
+    assert {"name", "gstin", "pan", "owner"} <= {c["key"] for c in r["choices"]}
+    bad(api.import_clients_columns(r["sheet"], [{"index": 2, "use": "type"}]), "names")
+    bad(api.import_clients_columns(r["sheet"], [{"index": 1, "use": "name"}, {"index": 2, "use": "name"}]), "Two columns")
+    bad(api.import_clients_columns(r["sheet"], [{"index": 1, "use": "nope"}]))
+    bad(api.import_clients_columns("gone", [{"index": 1, "use": "name"}]), "again")
+    got = ok(api.import_clients_columns(r["sheet"], [{"index": 1, "use": "name"}, {"index": 2, "use": "type"}]))
+    assert [x["data"]["name"] for x in got["rows"]] == ["Alpha Tools Pvt Ltd", "Beta LLP"] and all(x["canAdd"] for x in got["rows"])
+    assert ok(api.import_clients(got["token"], [0, 1]))["added"] == 2
+    # no headings at all: the first row is a client
+    r = picked(api, "1,Gamma Pvt Ltd,27\n2,Delta LLP,28\n")
+    assert r["needsColumns"] and next(c for c in r["columns"] if c["use"] == "name")["index"] == 1
+    got = ok(api.import_clients_columns(r["sheet"], [{"index": 1, "use": "name"}], r["headings"] and False))
+    assert [x["data"]["name"] for x in got["rows"]] == ["Gamma Pvt Ltd", "Delta LLP"]
+
+
+def test_questions_for_all_clients():
+    api = test_filings.shipped_api()
+    a, b, c = client(api, "Alpha Pvt Ltd"), client(api, "Beta LLP", "llp", gst="yes"), client(api, "Gamma Pvt Ltd", gst="no", tds="no", pf="no")
+    q = ok(api.questions())
+    by = {x["key"]: x for x in q["questions"]}
+    assert q["clients"] == q["open"] == 3 and [x["id"] for x in by["gst"]["clients"]] == [a] and by["gst"]["answered"] == 2 and by["gst"]["decides"] and by["gst"]["area"] == "GST"
+    assert [x["id"] for x in by["gst_scheme"]["clients"]] == [b] and by["gst_scheme"]["choices"][0] == {"value": "yes", "label": "Quarterly"} and "tds_salary" not in by
+    keys = [x["key"] for x in q["questions"]]
+    assert keys.index("gst") < keys.index("gst_scheme")
+    # the same questions as on the list of clients
+    assert {(x["id"], k) for x in ok(api.clients())["clients"] for k in x["toAsk"]} == {(who["id"], x["key"]) for x in q["questions"] for who in x["clients"]}
+    before = ok(api.clients())["clients"]
+    got = ok(api.set_facts([{"clientId": a, "key": "gst", "value": "yes"}, {"clientId": a, "key": "tds", "value": "no"}, {"clientId": b, "key": "gst_scheme", "value": "yes"}]))
+    assert got["changed"] == 2 and ok(api.client(a))["client"]["facts"]["gst"] == "yes" and ok(api.client(b))["client"]["gst_scheme"] == "qrmp"
+    assert "gst" not in {x["key"] for x in ok(api.questions())["questions"]}
+    ok(api.undo(got["undo"]))
+    now = ok(api.clients())["clients"]
+    assert [{**x, "updated": 0} for x in now] == [{**x, "updated": 0} for x in before]
+    for wrong in ([], [{"clientId": a, "key": "nope", "value": "yes"}], [{"clientId": a, "key": "gst", "value": "maybe"}], [{"clientId": a, "key": "gst", "value": "yes"}, {"clientId": 999, "key": "gst", "value": "yes"}]):
+        bad(api.set_facts(wrong))
+    assert ok(api.client(a))["client"]["facts"]["gst"] == "" and c
+    bad(api.set_facts([{}]), "Answer yes, no or not sure.")
+    # a recorded event with an open question
+    ok(api.add_event(a, "director_appointed", T.isoformat(), {}))
+    e = ok(api.questions())["events"]
+    assert [(x["clientId"], x["key"]) for x in e] == [(a, "managerial")]
+    ok(api.edit_event(e[0]["rowId"], e[0]["date"], {**e[0]["extra"], "managerial": True}))
+    assert ok(api.questions())["events"] == []
+
+
+def test_one_event_question_for_many_clients():
+    api = test_filings.shipped_api()
+    ids = [client(api, f"Client {n} Pvt Ltd") for n in range(4)]
+    ok(api.add_events(ids, "director_appointed", T.isoformat(), {}))
+    get = lambda: ok(api.questions())["events"]  # noqa: E731
+    evs = get()
+    assert len(evs) == 4 and evs[0]["decides"] and evs[0]["typeLabel"] == "Private limited company"
+    r = ok(api.set_facts([{"clientId": e["clientId"], "rowId": e["rowId"], "key": e["key"], "value": "no" if n else "yes"} for n, e in enumerate(evs)] + [{"clientId": ids[0], "key": "gst", "value": "yes"}]))
+    assert r["changed"] == 4 and get() == [] and ok(api.client(ids[0]))["events"][0]["extra"] == {"managerial": True} and ok(api.client(ids[1]))["events"][0]["extra"] == {"managerial": False}
+    assert ok(api.client(ids[0]))["client"]["facts"]["gst"] == "yes"
+    ok(api.undo(r["undo"]))
+    assert get() == evs and ok(api.client(ids[0]))["client"]["facts"]["gst"] == ""
+    for wrong in ({"key": "nope", "value": "yes"}, {"key": "managerial", "value": "x"}, {"rowId": 999, "key": "managerial", "value": "yes"}):
+        bad(api.set_facts([{"clientId": ids[1], "rowId": evs[1]["rowId"], "key": "managerial", "value": "yes"}, {"clientId": ids[0], "rowId": evs[0]["rowId"], **wrong}]))
+    assert get() == evs
+
+
+def test_owner_and_event_for_several():
+    api = test_filings.shipped_api()
+    a, b, c, d = client(api, "Alpha Pvt Ltd"), client(api, "Beta Ltd", "listed"), client(api, "Gamma LLP", "llp"), client(api, "Delta Pvt Ltd")
+    got = ok(api.set_owner([a, b, a], " Asha  Rao "))
+    assert got["changed"] == 2 and ok(api.client(b))["client"]["owner"] == "Asha Rao" and ok(api.client(b))["filings"][0]["owner"] == "Asha Rao"
+    ok(api.undo(got["undo"]))
+    assert ok(api.client(b))["client"]["owner"] == ""
+    bad(api.set_owner([], "x"), "Tick")
+    bad(api.set_owner([a, 999], "x"))
+    assert ok(api.client(a))["client"]["owner"] == ""
+    on = T.isoformat()
+    bad(api.add_events([a, c], "director_appointed", on), "Gamma LLP")
+    assert ok(api.client(a))["events"] == []
+    got = ok(api.add_events([a, b, d], "director_appointed", on, {"managerial": False}))
+    assert got["added"] == 3 and ok(api.client(b))["events"][0]["eventId"] == "director_appointed_listed" and got["rows"][0]["toAsk"] == 0 and got["rows"][0]["filings"]
+    bad(api.add_events([a], "director_appointed", on), "already")
+    ok(api.undo(got["undo"]))
+    assert not any(ok(api.client(i))["events"] for i in (a, b, d))
+    agm = ok(api.add_events([a, d], "agm_held", on))
+    assert len(ok(api.client(d))["events"]) == 1 and any(x["date"] == on for x in ok(api.client(d))["agm"])
+    key = next(f["key"] for f in ok(api.client(d))["events"][0]["filings"])
+    ok(api.set_filing(d, key, {"note": "sent"}))
+    bad(api.undo(agm["undo"]), "changed since")
+
+
+def test_whose_work():
+    api = test_filings.shipped_api()
+    a, b = client(api, "Alpha Pvt Ltd"), client(api, "Beta Pvt Ltd")
+    ok(api.set_owner([a], "Asha"))
+    ok(api.set_owner([b], "Ravi"))
+    for i in (a, b):
+        ok(api.add_manual(i, {"name": "Send it", "due": T.isoformat()}))
+    h = ok(api.home())
+    assert h["whose"] == "" and h["owners"] == ["Asha", "Ravi"] and {f["clientId"] for f in h["today"]} == {a, b}
+    f = next(f for f in h["today"] if f["clientId"] == a)
+    assert "steps" not in f and ok(api.filing(a, f["key"]))["filing"]["steps"] is not None
+    bad(api.filing(a, "nope|x"))
+    ok(api.set_whose("asha"))
+    h = ok(api.home())
+    assert h["whose"] == "Asha" and h["mine"] == 1 and h["counts"]["clients"] == 2 and {f["clientId"] for k in ("today", "week", "next", "overdue", "check") for f in h[k]} == {a}
+    assert {f["clientId"] for s in h["strip"] for f in s["filings"]} == {a}
+    ok(api.set_owner([a], "Meera"))   # nobody of that name any more: everyone's again
+    assert ok(api.home())["whose"] == "" and ok(api.whose())["name"] == "" and ok(api.whose())["owners"] == ["Meera", "Ravi"]
+
+
+def test_what_is_pending_for_a_client():
+    api = test_filings.shipped_api()
+    a = client(api, "Alpha Pvt Ltd")
+    ok(api.save_firm({"name": "Rao and Co"}))
+    ok(api.add_manual(a, {"name": "Lease papers", "due": T.isoformat(), "note": "private remark"}))
+    ok(api.add_manual(a, {"name": "Old one", "due": (T - timedelta(days=3)).isoformat()}))
+    r = ok(api.pending_text(a))
+    assert "Lease papers" in r["text"] and "Old one" not in r["text"] and r["late"] == 1 and "private remark" not in r["text"] and r["text"].endswith("Regards,\nRao and Co")
+    assert "past their due date" in ok(api.pending_text(a, True))["text"]
+    bad(api.pending_text(999))
+    b = client(api, "Bare Pvt Ltd", facts={})
+    r = ok(api.pending_text(b, days=1))
+    assert ("no confirmed due dates" in r["text"]) == (r["asks"] > 0 and not r["soon"])   # "nothing is due" is only said when that is known
+
+
+def test_forms_named_in_a_title():
+    def why(title, type_, **facts):
+        row = {"uid": "u", "title": title, "regulator": "MCA", "tags": ["Companies Act / LLP"]}
+        c = {"type": type_, "facts": facts}
+        return cl._reasons(*cl.flags([row])[0], c, {k for k in cl.FACT_KEYS if cl.fact(c, k) is True})
+    t = "Extension of time for filing AOC-4 and MGT-7 without additional fees"
+    assert why(t, "private") == ["Files AOC-4 and MGT-7"] and why(t, "opc") == ["Files AOC-4"] and why(t, "llp") == [] and why(t, "partnership") == []
+    assert why("Relaxation of fees for Form 11 by LLPs", "llp") == ["LLP"] and why("Extension for AOC-4 XBRL by companies", "private") == ["Private limited company"]
 
 
 if __name__ == "__main__":

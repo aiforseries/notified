@@ -148,7 +148,7 @@ def test_bad_backups_change_nothing():
         token = api._keep(api._restores, p)      # even when it is swapped between picking and restoring
         bad(api.restore(token))
         assert dump(api) == was and sorted(x.name for x in api._out().iterdir()) == files, p
-    api._window = Dialogs((str(rebuilt(z, lambda f: with_manifest(f, format=2).items())),))
+    api._window = Dialogs((str(rebuilt(z, lambda f: with_manifest(f, format=3).items())),))
     bad(api.restore_pick(), "newer")
     assert not list(Path(tempfile.gettempdir()).glob("evil*")) and not Path("/tmp/evil.txt").exists() and not list(api._out().parent.glob("evil*"))
 

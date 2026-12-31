@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from . import clients as cl
 from .clients import Problem, squash, to_date
-from .compliance import QUESTIONS, TYPES, Book, Occ, Who, applies, event_due, first_fy, fy_name, fy_year, is_agm, kind_of, occurrence, occurrence_end, occurrences, parse_fy
+from .compliance import QUESTIONS, TYPES, Book, Occ, Who, applies, event_due, first_fy, formed_before, fy_name, fy_year, is_agm, kind_of, occurrence, occurrence_end, occurrences, parse_fy
 from .store import Store
 
 OPEN, FILED, NA = "open", "filed", "na"
@@ -26,8 +26,15 @@ def nice(d: date) -> str:
     return f"{d.day} {d:%B %Y}"
 
 
-def event_when(e: dict, on: date) -> str:
+def is_planned(e: dict, on: date, today: date) -> bool:
+    """An event that is recorded ahead, like a Board meeting that has been called."""
+    return bool(e.get("planned")) and on > today
+
+
+def event_when(e: dict, on: date, today: date) -> str:
     """"AGM held on 5 May 2027". Of a notice the date entered is the last day to reply, not the day it came."""
+    if is_planned(e, on, today):
+        return f"{e['planned']['name']} for {nice(on)}"
     return f"{e.get('name', '')}, {e['date_is']} {nice(on)}" if e.get("date_is") else f"{e.get('name', '')} on {nice(on)}"
 
 
@@ -77,7 +84,8 @@ class Engine:
 
     def _occurrences(self, rule: dict, c: dict, lo: date, hi: date) -> list[Occ]:
         w = self.who(c)
-        if not w.incorporated and (kind_of(rule["due"]) != "agm" or not w.agm):   # the same for most clients
+        plain = not w.incorporated and (kind_of(rule["due"]) != "agm" or not w.agm)
+        if plain or formed_before(rule["due"], lo, w):   # the same for most clients
             key = (rule["id"], lo, hi)
             if key not in self._occ:
                 self._occ[key] = occurrences(rule["due"], lo, hi, w)
@@ -106,7 +114,7 @@ class Engine:
         if state != OPEN:
             estimated, ask = False, ()
         return {
-            "key": key, "clientId": c["id"], "clientName": c["name"], "ruleId": base.get("ruleId", ""),
+            "key": key, "clientId": c["id"], "clientName": c["name"], "owner": c.get("owner") or "", "ruleId": base.get("ruleId", ""),
             "name": base["name"], "form": base.get("form", ""), "area": base.get("area", "Other"), "regulator": base.get("regulator", ""),
             "period": base.get("period", ""), "fy": base.get("fy", ""), "due": final.isoformat(), "origDue": orig.isoformat(),
             "estimated": estimated and not moved, "moved": moved, "movedBy": s.get("moved_by") or "" if moved else "",
@@ -151,7 +159,10 @@ class Engine:
         if not e:
             return []
         rid, out, labels = row.get("id") or "new", [], {x["key"]: x["label"] for x in e.get("extra") or ()}
+        ahead = is_planned(e, on, self.today)
         for f in e["forms"]:
+            if f.get("before") and not ahead:
+                continue
             key = f"event:{rid}|{f['id']}"
             when = f.get("when") or {}
             if any(isinstance(extra.get(k), bool) and extra[k] != v for k, v in when.items()):
@@ -161,7 +172,7 @@ class Engine:
                 continue
             open_q = [k for k in when if not isinstance(extra.get(k), bool)]
             base = self._base({**f, "area": f.get("area") or e.get("area") or "MCA", "regulator": f.get("regulator") or e.get("regulator") or f.get("area") or "MCA",
-                               "checked": e.get("checked", "")}, ruleId="", why=event_when(e, on), who=e.get("who", ""), eventRowId=row.get("id"),
+                               "checked": e.get("checked", "")}, ruleId="", why=event_when(e, on, self.today), who=(e["planned"] if ahead else e).get("who", ""), eventRowId=row.get("id"),
                               period=extra.get("ref") or "")
             got = self._dress(c, key, base, event_due(f, on), ask=[*ask, *open_q])
             got["notBefore"] = on.isoformat() if got["origDue"] > on.isoformat() and not f.get("early") else ""
@@ -212,7 +223,7 @@ class Engine:
     def window(self, lo: date, hi: date, client_ids=None, area: str | None = None, include_done: bool = True, older: bool = False) -> list[dict]:
         """Every filing due in lo..hi, as moved by the user, earliest first. older: also open ones due before lo that the
         user entered or changed."""
-        out = []
+        out, a, b = [], lo.isoformat(), hi.isoformat()
         for cid, c in self.clients.items():
             if client_ids is not None and cid not in client_ids:
                 continue
@@ -232,15 +243,25 @@ class Engine:
             mine += [self._manual(c, m) for m in self.manual[cid]]
             seen = {f["key"] for f in mine}
             for key, s in self.states[cid].items():   # moved into this period, or on record
-                if key not in seen and (s["due_override"] or s["state"] != OPEN or older and s["note"]):
+                if key not in seen and (s["due_override"] or s["state"] != OPEN or older and s["note"]) and not self._closed_outside(s, a, b, include_done):
                     try:
                         mine.append(self.one(cid, key))
                     except Problem:
                         pass
             out += mine
-        a, b = lo.isoformat(), hi.isoformat()
         out = [f for f in out if (a <= f["due"] or older and f["state"] == OPEN and self._touched(f)) and f["due"] <= b and (not area or f["area"] == area) and (include_done or f["state"] == OPEN)]
         return sorted(out, key=lambda f: (f["due"], f["name"], f["clientName"].casefold()))
+
+    @staticmethod
+    def _closed_outside(s: dict, a: str, b: str, include_done: bool) -> bool:
+        """A filing on record as filed or not applicable that window() would leave out again. There are tens of thousands
+        after a few years, so they are told apart by their row alone, by the date _dress() would give them."""
+        if (s["state"] or OPEN) == OPEN:
+            return False
+        if not include_done:
+            return True
+        due = d_or_none(s["due_override"]) or d_or_none(json.loads(s["snap"]).get("due") if s["snap"] else "")
+        return due is not None and not a <= due.isoformat() <= b
 
     @staticmethod
     def _touched(f: dict) -> bool:
@@ -335,13 +356,18 @@ class Engine:
             extra["agm_fy"] = fy
         if ref:
             extra["ref"] = ref
+        if row and e.get("planned") and d <= self.today:   # said again once its day has come: so it was held
+            extra["held"] = True
         return {"client_id": cid, "event_id": event_id, "date": d.isoformat(), "extra": json.dumps(extra), "snap": json.dumps(e, ensure_ascii=False)}
 
     def event_info(self, row: dict, filings: bool = True) -> dict:
         e = self.book.events.get(row["event_id"]) or json.loads(row["snap"] or "{}")
-        c = self._client(row["client_id"])
-        return {"id": row["id"], "eventId": row["event_id"], "name": e.get("name", ""), "date": row["date"], "dateIs": e.get("date_is", ""), "extra": json.loads(row["extra"] or "{}"),
-                "clientId": c["id"], "clientName": c["name"], "planned": row["date"] > self.today.isoformat(),
+        c, on, extra = self._client(row["client_id"]), date.fromisoformat(row["date"]), json.loads(row["extra"] or "{}")
+        ahead = is_planned(e, on, self.today)
+        # its day has passed since it was recorded, and nobody has said that it took place
+        ask = bool(e.get("planned")) and not ahead and not extra.get("held") and (row.get("created") or row["date"])[:10] < row["date"]
+        return {"id": row["id"], "eventId": row["event_id"], "name": (e["planned"] if ahead else e).get("name", ""), "askHeld": ask, "date": row["date"], "dateIs": e.get("date_is", ""), "extra": extra,
+                "clientId": c["id"], "clientName": c["name"], "planned": on > self.today,
                 **({"filings": sorted(self.event_filings(c, row), key=lambda f: f["due"])} if filings else {})}
 
 

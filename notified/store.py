@@ -40,7 +40,17 @@ CREATE TABLE IF NOT EXISTS client_events (id INTEGER PRIMARY KEY AUTOINCREMENT, 
   extra TEXT DEFAULT '', snap TEXT DEFAULT '', created TEXT, updated TEXT);
 CREATE TABLE IF NOT EXISTS client_manual (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, name TEXT, due TEXT,
   created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS client_told (client_id INTEGER, what TEXT, day TEXT, updated TEXT, PRIMARY KEY (client_id, what));
 CREATE TABLE IF NOT EXISTS client_agm (client_id INTEGER, fy TEXT, date TEXT, updated TEXT, PRIMARY KEY (client_id, fy));
+CREATE TABLE IF NOT EXISTS jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, kind TEXT, filing_key TEXT DEFAULT '',
+  state TEXT DEFAULT 'open', step TEXT DEFAULT 'read', data TEXT DEFAULT '', created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS job_papers (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, job_id INTEGER, name TEXT,
+  source TEXT DEFAULT 'client', state TEXT DEFAULT 'want', file TEXT DEFAULT '', size INTEGER DEFAULT 0, sha TEXT DEFAULT '',
+  enclose INTEGER DEFAULT 0, created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS job_letters (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, job_id INTEGER, kind TEXT,
+  data TEXT DEFAULT '', created TEXT, updated TEXT);
+CREATE TABLE IF NOT EXISTS job_log (id INTEGER PRIMARY KEY AUTOINCREMENT, client_id INTEGER, job_id INTEGER, text TEXT,
+  created TEXT, updated TEXT);
 """
 # doc_group: the entries that are one document in the register (main = the row's uid), so a stamp reaches all of them.
 # tracker_seen: what each tracker cell held when last read or written.
@@ -48,10 +58,14 @@ CREATE TABLE IF NOT EXISTS client_agm (client_id INTEGER, fy TEXT, date TEXT, up
 # new column there would break a copy of the old version that is still in the tray. Never add columns to old tables.
 # user_extra.stamps: {column: when it last changed}, valid while user_extra.updated equals user_meta.updated.
 # clients.data: the profile as JSON. filings_state: only what the user recorded; due dates are worked out from the rules.
+# client_told: what was written to a client about, as the user said: the uid of an update, or "digest:" and the period.
 # filings_state.snap and client_events.snap: how it read then, so a record outlives a change of the rules. Ids are never
 # used again (AUTOINCREMENT), as filing keys contain them.
+# jobs: what a notice says, as JSON; its reply date is that of the filing in filing_key and stands nowhere else (see jobs.py).
+# job_papers.file: relative to the Papers folder, with "/".
 CLIENT_TABLES = {"clients": ("id",), "client_match": ("client_id", "uid"), "filings_state": ("client_id", "filing_key"),
-                 "client_events": ("id",), "client_manual": ("id",), "client_agm": ("client_id", "fy")}
+                 "client_events": ("id",), "client_manual": ("id",), "client_agm": ("client_id", "fy"), "client_told": ("client_id", "what"),
+                 "jobs": ("id",), "job_papers": ("id",), "job_letters": ("id",), "job_log": ("id",)}
 META_COLS = {"Status": "status", "Owner": "owner", "Due": "due", "Notes": "notes"}
 
 
@@ -347,12 +361,14 @@ class Store:
 
     def write_rows(self, changes: list[tuple[str, dict, dict | None]]) -> list[tuple]:
         """Write several rows of the client tables in one transaction: (table, key, values), where the values are laid
-        over the row that is there, and None deletes it. A key without an id adds a row. Returns
+        over the row that is there, and None deletes it. A key without an id adds a row. Key and values may be functions
+        of what was written so far, for a row that needs the id of another new one. Returns
         [(table, key, row before, row after)], which undo_rows() takes back."""
         done = []
         self._begin()
         try:
             for table, key, values in changes:
+                key, values = (x(done) if callable(x) else x for x in (key, values))
                 before = self._row(table, key)
                 if values is None:
                     after = None

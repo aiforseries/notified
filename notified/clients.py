@@ -4,6 +4,7 @@ Nothing here decides for the user: a missing answer stays "unknown", and a match
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import json
 import re
@@ -20,6 +21,8 @@ from .tagger import NOISE_TAGS
 MAX_ROWS = 5000
 CIN = re.compile(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}")
 LLPIN = re.compile(r"[A-Z]{3}-?\d{4}")
+PAN = re.compile(r"[A-Z]{5}\d{4}[A-Z]")
+GSTIN = re.compile(r"\d{2}(?:[A-Z]{5}\d{4}|[A-Z]{4}\d{5})[A-Z][0-9A-Z]{3}")   # the second form is that of one who only deducts TDS
 CIN_HELP = "A CIN has 21 characters and starts with L or U, for example U + 5 digits + state + year + 3 letters + 6 digits."
 LLPIN_HELP = "An LLPIN is three letters and four digits, with a hyphen between them."
 
@@ -53,6 +56,16 @@ def to_date(v, what: str) -> date:
     return d
 
 
+def gstin_ok(s: str) -> bool:
+    """The pattern, and the last character, which is worked out from the others: a slip in typing shows."""
+    if not GSTIN.fullmatch(s):
+        return False
+    chars, total = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0
+    for n, c in enumerate(s[:14]):
+        total += sum(divmod(chars.index(c) * (1 + n % 2), 36))
+    return s[14] == chars[-total % 36]
+
+
 # ---------------------------------------------------------------- profile
 
 def clean(data: dict, old: dict | None = None) -> dict:
@@ -60,8 +73,8 @@ def clean(data: dict, old: dict | None = None) -> dict:
     if not isinstance(data, dict):
         raise Problem("There is nothing to save.")
     old = old or {}
-    out = {k: old.get(k, "") for k in ("name", "type", "industry", "owner", "notes", "cin", "gst_scheme", "incorporated")}
-    out.update(watch=old.get("watch", []), facts=dict(old.get("facts") or {}))
+    out = {k: old.get(k, "") for k in ("name", "type", "industry", "owner", "notes", "cin", "gst_scheme", "incorporated", "pan", "address")}
+    out.update(watch=old.get("watch", []), gstin=list(old.get("gstin") or []), facts=dict(old.get("facts") or {}))
     for k in ("name", "type", "industry", "owner", "gst_scheme", "incorporated"):
         if k in data:
             out[k] = squash(data[k])
@@ -79,6 +92,24 @@ def clean(data: dict, old: dict | None = None) -> dict:
         raise Problem("Choose monthly or quarterly GST returns.")
     if "notes" in data:
         out["notes"] = str(data["notes"] or "").replace("\r\n", "\n").strip()
+    if "address" in data:
+        out["address"] = str(data["address"] or "").replace("\r\n", "\n").strip()[:600]
+    if "gstin" in data:
+        got = data["gstin"] or []
+        got = [re.sub(r"\s", "", str(g)).upper() for g in (re.split(r"[,;\n]", got) if isinstance(got, str) else got)]
+        out["gstin"] = list(dict.fromkeys(g for g in got if g))
+        wrong = next((g for g in out["gstin"] if not gstin_ok(g)), None)
+        if wrong:
+            raise Problem(f"Check the GSTIN {wrong[:20]}: it has 15 characters, and one of these is wrong or missing.")
+    if "pan" in data:
+        out["pan"] = re.sub(r"\s", "", str(data["pan"] or "")).upper()
+    if out["pan"] and not PAN.fullmatch(out["pan"]):
+        raise Problem("Check the PAN. It has five letters, four digits and a letter.")
+    if {"gstin", "pan"} & set(data):
+        pans = [g[2:12] for g in out["gstin"] if PAN.fullmatch(g[2:12])]
+        out["pan"] = out["pan"] or next(iter(pans), "")
+        if any(p != out["pan"] for p in pans):
+            raise Problem("The GSTIN and the PAN don't belong together: characters 3 to 12 of a GSTIN are the PAN.")
     if "cin" in data:
         out["cin"] = squash(data["cin"]).upper().replace(" ", "")
     if out["cin"] and out["type"] in COMPANIES and not CIN.fullmatch(out["cin"]):
@@ -100,6 +131,8 @@ def clean(data: dict, old: dict | None = None) -> dict:
             if v not in ANSWERS:
                 raise Problem(f"{QUESTIONS[k]} Answer yes, no or not sure.")
             out["facts"][k] = ANSWERS[v]
+    if out["gstin"] and "gstin" in data and out["facts"].get("gst") is None:
+        out["facts"]["gst"] = True
     if out["facts"].get("gst") is False:
         out["gst_scheme"] = ""
     out["facts"] = {k: out["facts"].get(k) for k in FACT_KEYS}
@@ -108,7 +141,7 @@ def clean(data: dict, old: dict | None = None) -> dict:
 
 def from_row(row: dict, agm: dict[str, str] | None = None) -> dict:
     d = json.loads(row["data"] or "{}")
-    return {"id": row["id"], **d, "name": row["name"], "type": row["type"] or "", "typeLabel": TYPES.get(row["type"], ""),
+    return {"id": row["id"], "gstin": [], "pan": "", "address": "", **d, "name": row["name"], "type": row["type"] or "", "typeLabel": TYPES.get(row["type"], ""),
             "facts": {k: (d.get("facts") or {}).get(k) for k in FACT_KEYS}, "agm": agm or {},
             "fy_end": "31 March", "created": (row["created"] or "")[:10], "updated": row["updated"]}
 
@@ -192,13 +225,17 @@ def clean_agm(client: dict, fy: str, on: str) -> tuple[str, dict, dict | None]:
 # ---------------------------------------------------------------- import
 
 _COLS = {
-    "name": ("name", "client", "client name", "company", "company name", "name of client", "name of the client", "name of company"),
-    "type": ("type", "kind", "constitution", "entity type", "client type", "status"),
+    "name": ("name", "client", "client name", "company", "company name", "name of client", "name of the client", "name of company", "name of the company",
+             "client's name", "clients name", "name of assessee", "name of the assessee", "assessee", "assessee name", "party name", "name of party", "name of the party", "firm name", "entity name"),
+    "type": ("type", "kind", "constitution", "entity type", "client type", "status", "type of client", "type of entity"),
     "industry": ("industry", "business", "nature of business", "sector"),
-    "owner": ("owner", "handled by", "assigned to", "person in charge", "in charge"),
+    "owner": ("owner", "handled by", "assigned to", "person in charge", "in charge", "staff", "partner", "handler", "incharge", "responsible"),
     "watch": ("watch terms", "watch", "terms", "keywords"),
     "notes": ("notes", "remarks", "note"),
-    "cin": ("cin", "llpin", "cin/llpin", "cin / llpin", "cin or llpin"),
+    "cin": ("cin", "llpin", "cin/llpin", "cin / llpin", "cin or llpin", "cin no", "llpin no"),
+    "gstin": ("gstin", "gstin/uin", "gst no", "gst number", "gst in", "gstin no", "gstin number", "gst registration no", "gst registration number"),
+    "pan": ("pan", "pan no", "pan number", "pan card"),
+    "address": ("address", "registered office", "registered address", "office address"),
     "incorporated": ("incorporated", "incorporation date", "date of incorporation", "incorporated on"),
     "gst_scheme": ("gst returns", "gst scheme", "gst return", "gst frequency"),
     "gst": ("gst", "gst registered", "registered for gst"),
@@ -230,9 +267,12 @@ TEMPLATE = (
     ("Name", "Required. Each client once."),
     ("Type", "Required. Private, Public, Listed, OPC, LLP, Partnership, Proprietor, Trust or Other."),
     ("CIN / LLPIN", "If you have it."),
+    ("GSTIN", "15 characters. Several are separated by commas."),
+    ("PAN", "Ten characters. It is read from the GSTIN if you leave it blank."),
+    ("Address", "Printed at the head of letters."),
     ("Incorporation date", "Day-month-year, for example 15-08-2019."),
     ("Industry", "In a few words. Updates that mention it are pointed out."),
-    ("Owner", "Who in your team looks after this client."),
+    ("Handled by", "Who in your team looks after this client."),
     ("GST", "Yes or No. Leave blank if you are not sure."),
     ("GST returns", "Monthly or Quarterly (QRMP)."),
     ("Turnover above Rs 2 crore", "Yes or No: is it above Rs 2 crore a year? It decides the GST annual return."),
@@ -271,6 +311,19 @@ def _type(s: str) -> str | None:
         if re.search(rx, t):
             return key
     return None
+
+
+def type_from(name: str, pan: str = "") -> tuple[str, str]:
+    """(kind of client, "name" or "PAN") when the name or the PAN says it for sure; ("", "") otherwise. "Ltd" alone is
+    listed or not, and the PAN of a firm is also that of an LLP: those are asked."""
+    n = " ".join(re.sub(r"[^a-z ]", " ", name.casefold()).split())
+    for key, rx in (("opc", r"\bopc\b"), ("llp", r"\bllp\b|\blimited liability partnership$"), ("private", r"\b(?:private|pvt|p) (?:limited|ltd)\b"), ("other", r"\bhuf\b")):
+        if re.search(rx, n):
+            return key, "name"
+    if PAN.fullmatch(pan) and not re.search(r"\b(?:limited|ltd)\b", n):
+        got = {"P": "proprietor", "H": "other", "T": "trust"}.get(pan[3], "")
+        return got, "PAN" if got else ""
+    return "", ""
 
 
 def _yes_no(s: str) -> bool | None:
@@ -336,7 +389,7 @@ def _header(table: list[list]) -> tuple[int, dict[int, str]] | None:
     for n, row in enumerate(table[:20]):
         cols, used = {}, set()
         for i, v in enumerate(row):
-            k = _HEAD.get(_cell(v).casefold().strip(" *:?"))
+            k = _HEAD.get(_cell(v).casefold().strip(" *:?."))
             if k and k not in used:
                 cols[i] = k
                 used.add(k)
@@ -345,17 +398,86 @@ def _header(table: list[list]) -> tuple[int, dict[int, str]] | None:
     return None
 
 
-def read_import(path: Path, existing: list[dict]) -> list[dict]:
-    """[{line, data, problems, duplicate, repeats, canAdd}] for each row. repeats: the line of this file that has the
-    same client, 0 when it is in the app already. What can't be understood stays blank and is reported."""
+def open_table(path: Path) -> list[list]:
     try:
-        table = _table(path)
+        return _table(path)
     except PermissionError:
         raise Problem("That file is open in another program. Close it there and try again.") from None
+
+
+def read_import(path: Path, existing: list[dict]) -> list[dict]:
+    """The rows of a file that has a Name column (see read_rows)."""
+    table = open_table(path)
     head = _header(table)
     if not head:
         raise Problem('No column called "Name" was found. Use the template, or name the column with the clients "Name".')
-    at, cols = head
+    return read_rows(table, *head, existing)
+
+
+def columns_of(table: list[list]) -> dict:
+    """{at, headings, columns: [{index, heading, use, example}]}: what each column of a list is taken for ("" for nothing).
+    at: the row of the headings, -1 when there are none. Without a Name column the names are guessed, for the user to say."""
+    head = _header(table)
+    if head:
+        at, cols = head
+    else:
+        at = next((n for n, r in enumerate(table[:20]) if sum(bool(_cell(v)) for v in r) >= 2), next((n for n, r in enumerate(table[:20]) if any(map(_cell, r))), -1))
+        if at < 0:
+            raise Problem("That file is empty.")
+        first = [_cell(v) for v in table[at]]
+        if any(re.search(r"\d{3}", v) for v in first):   # a number, a GSTIN, a date: this is a client already
+            at -= 1
+        cols = {} if at < 0 else {i: k for i, v in reversed(list(enumerate(first))) if (k := _HEAD.get(v.casefold().strip(" *:?.")))}
+        named = [i for i, v in enumerate(first) if i not in cols and re.search(r"(?i)\b(?:name|party|client|assessee|firm|company|m/s)\b", v)] if at >= 0 else []
+        below = table[at + 1:at + 40]
+
+        def texts(i: int) -> int:
+            return len({_cell(r[i]) for r in below if i < len(r) and re.search(r"[^\W\d_]{3}", _cell(r[i])) and not re.search(r"\d{4}|@", _cell(r[i]))})
+        free = named or [i for i in range(max(map(len, below), default=0)) if i not in cols]
+        if free:
+            cols[max(free, key=lambda i: (texts(i), -i))] = "name"
+    width = max((len(r) for r in table[max(at, 0):at + 60]), default=0)
+    out = []
+    for i in range(width):
+        heading = _cell(table[at][i]) if at >= 0 and i < len(table[at]) else ""
+        example = next((_cell(r[i]) for r in table[at + 1:at + 60] if i < len(r) and _cell(r[i])), "")
+        if heading or example:
+            out.append({"index": i, "heading": heading[:60], "use": cols.get(i, ""), "example": example[:60]})
+    return {"at": at, "found": bool(head), "columns": out}
+
+
+def column_choices() -> list[dict]:
+    """What a column can be taken for, in the words of the template."""
+    return [{"key": _HEAD[t.casefold()], "label": t} for t, _ in TEMPLATE]
+
+
+def _numbers(got: dict, problems: list[str]) -> dict:
+    """GSTINs and the PAN as far as they are right; what is not is named and left blank."""
+    out = {}
+    gst = [g.upper() for g in re.split(r"[,;/\s]+", _cell(got.get("gstin"))) if g]
+    good = [g for g in gst if gstin_ok(g)]
+    bad = [g for g in gst if g not in good]
+    if bad:
+        problems.append(f"GSTIN {bad[0][:20]} is not right: it has 15 characters, and one is wrong or missing. It is left blank.")
+    pan = re.sub(r"\s", "", _cell(got.get("pan"))).upper()
+    if pan and not PAN.fullmatch(pan):
+        problems.append(f"PAN {pan[:20]} is not right: it has five letters, four digits and a letter. It is left blank.")
+        pan = ""
+    pans = {g[2:12] for g in good if PAN.fullmatch(g[2:12])}
+    if len(pans | ({pan} if pan else set())) > 1:
+        problems.append("The GSTIN and the PAN don't belong together. Both are left blank.")
+        return out
+    if good:
+        out["gstin"] = good
+    if pan:
+        out["pan"] = pan
+    return out
+
+
+def read_rows(table: list[list], at: int, cols: dict[int, str], existing: list[dict]) -> list[dict]:
+    """[{line, data, problems, duplicate, repeats, canAdd, needsType, typeFrom}] for each row. repeats: the line of this file
+    that has the same client, 0 when it is in the app already. What can't be understood stays blank and is reported.
+    typeFrom: "name" or "PAN" when the kind of client was read from there; needsType: only that is missing."""
     seen, out = {same_name(c["name"]): 0 for c in existing}, []   # name -> line it is on; 0: already in the app
     for line, row in enumerate(table[at + 1:], at + 2):
         got = {k: row[i] for i, k in cols.items() if i < len(row) and _cell(row[i])}
@@ -364,8 +486,13 @@ def read_import(path: Path, existing: list[dict]) -> list[dict]:
         if len(out) == MAX_ROWS:
             raise Problem(f"That file has more than {MAX_ROWS:,} clients. Split it into smaller files.")
         data, problems = {"facts": {}}, []
+        if "gst" in got and "gstin" not in got and GSTIN.fullmatch(re.sub(r"\s", "", _cell(got["gst"])).upper()):
+            got["gstin"] = got.pop("gst")   # a column headed GST that holds the numbers
+        data.update(_numbers(got, problems))
         for k, v in got.items():
             s = _cell(v)
+            if k in ("gstin", "pan"):
+                continue
             if k == "type":
                 data["type"] = _type(s) or ""
                 if not data["type"]:
@@ -388,13 +515,18 @@ def read_import(path: Path, existing: list[dict]) -> list[dict]:
                 except ValueError:
                     problems.append(f'{QUESTIONS[k]} "{s[:40]}" is neither yes nor no. It is left blank.')
             else:
-                data[k] = str(v).strip() if k == "notes" else s
+                data[k] = str(v).strip() if k in ("notes", "address") else s
+        read_from = ""
+        if not data.get("type") and data.get("name"):
+            pan = data.get("pan") or next((g[2:12] for g in data.get("gstin") or ()), "")
+            data["type"], read_from = type_from(data["name"], pan)
         if data.get("cin"):
             try:
                 clean({"name": "x", "type": data.get("type") or "other", "cin": data["cin"]})
             except Problem as e:
                 problems.append(f"{e} It is left blank.")
                 data["cin"] = ""
+        asks = bool(data.get("name")) and not data.get("type")
         try:
             data = clean(data)
             ok = True
@@ -407,12 +539,21 @@ def read_import(path: Path, existing: list[dict]) -> list[dict]:
                 problems.insert(0, str(e))
         key = same_name(data.get("name", ""))
         duplicate = bool(key) and key in seen
-        out.append({"line": line, "data": data, "problems": problems, "duplicate": duplicate, "repeats": seen.get(key, 0), "canAdd": ok and not duplicate})
+        out.append({"line": line, "data": data, "problems": problems, "duplicate": duplicate, "repeats": seen.get(key, 0), "canAdd": ok and not duplicate,
+                    "needsType": asks and not duplicate and _only_type(data), "typeFrom": read_from})
         if ok:   # a row that can't be added doesn't stand in the way of a later one that can
             seen.setdefault(key, line)
     if not out:
         raise Problem("There are no clients under the headings in that file.")
     return out
+
+
+def _only_type(data: dict) -> bool:
+    try:
+        clean({**data, "type": "other"})
+        return True
+    except Problem:
+        return False
 
 
 def write_template(path: Path):
@@ -428,7 +569,7 @@ def write_template(path: Path):
     for n, (title, how) in enumerate(TEMPLATE, 1):
         c, col = ws.cell(1, n, title), get_column_letter(n)
         c.fill, c.font, c.alignment = head, bold, Alignment(vertical="center", wrap_text=True)
-        ws.column_dimensions[col].width = 34 if title == "Name" else 24 if title in ("CIN / LLPIN", "Industry", "Watch terms", "Notes") else 15
+        ws.column_dimensions[col].width = 34 if title == "Name" else 24 if title in ("CIN / LLPIN", "Industry", "Watch terms", "Notes", "GSTIN", "Address") else 15
         choices = lists.get(title) or ("Yes,No" if how.startswith("Yes or No") else "")
         if choices:
             dv = DataValidation(type="list", formula1=f'"{choices}"', allow_blank=True)
@@ -480,16 +621,27 @@ _FORM_OF_FIRM = re.compile(r"\b(?:private|pvt|public|limited|ltd|llp|opc)\b|\(p\
 _ACRONYMS = {"tcs", "tds", "gst", "pan", "tan", "itr", "nbfc", "msme", "llp", "sebi", "rbi", "mca", "esi", "epf", "pf", "kyc", "ipo", "ca", "cs"}
 
 
+@functools.lru_cache(maxsize=4096)   # each title is held against every client's name
+def _plain_letters(s: str) -> str:
+    """"L&T", "L & T" and "L and T" are one name, and so are "Muller" and "Müller"."""
+    return squash(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", s)).replace("&", " and "))
+
+
+@functools.lru_cache(maxsize=MAX_ROWS)
+def _core_name(name: str) -> tuple[str, list[str], re.Pattern | None]:
+    """(a name without Pvt Ltd, its words, what finds it in a title)"""
+    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", _plain_letters(name), flags=re.I))).strip(" .,-")
+    words = re.findall(r"\w+", core.casefold())
+    return core, words, watch.pattern(core) if words else None
+
+
 def names_client(name: str, title: str) -> bool:
     """Whether a title names this client. Used to keep one client's name out of another's papers, so a short name counts
     too: "Infosys", "TCS Ltd". One that is also an everyday word or a tax term counts only with Ltd or the like behind it."""
-    # "L&T", "L & T" and "L and T" are one name, and so are "Muller" and "Müller"
-    name, title = (squash(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", s)).replace("&", " and ")) for s in (name, title))
-    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", name, flags=re.I))).strip(" .,-")
-    words = re.findall(r"\w+", core.casefold())
+    title, (core, words, rx) = _plain_letters(title), _core_name(name)
     if not words:
         return False
-    found = watch.pattern(core).finditer(title)
+    found = rx.finditer(title)
     if len(words) > 1:
         return next(found, None) is not None
     common = words[0] in _ACRONYMS or words[0] in _STOP or len(words[0]) < 3 or words[0].isdigit()
@@ -512,18 +664,22 @@ def _industry_terms(industry: str) -> list[tuple[str, list[re.Pattern]]]:
     return list(out.items())
 
 
-def flags(rows: list[dict]) -> list[tuple[dict, dict[str, bool]]]:
-    """The entries that can concern a client, with what their titles speak of. The slow part, and the same for everyone."""
+def flags(rows: list[dict]) -> list[tuple[dict, set[str], dict[str, bool]]]:
+    """The entries that can concern a client, with their topics and what their titles speak of. The same for everyone."""
     noise = set(NOISE_TAGS)
-    return [(r, {k: bool(v.search(r["title"] or "")) for k, v in _RX.items()}) for r in rows if not set(r["tags"]) & noise]
+    return [(r, tags, {k: bool(v.search(r["title"] or "")) for k, v in _RX.items()}) for r in rows if not (tags := set(r["tags"])) & noise]
 
 
-def _reasons(r: dict, rx: dict[str, bool], c: dict) -> list[str]:
-    """Why an entry may concern a client, going by its topic and title. Unanswered facts give no reason."""
-    tags, t, out = set(r["tags"]), c["type"], []
+# the forms every client of a kind files, as a title names them: (form, words, kinds of client)
+_ROC_FORMS = tuple((f, re.compile(rx, re.I), kinds) for f, rx, kinds in (
+    ("AOC-4", r"\bAOC[\s-]?4\b", COMPANIES), ("MGT-7", r"\bMGT[\s-]?7(?!\s?A)\b", ("private", "public", "listed")), ("MGT-7A", r"\bMGT[\s-]?7\s?A\b", ("opc",)),
+    ("ADT-1", r"\bADT[\s-]?1\b", COMPANIES), ("LLP Form 8", r"\bLLP[\s-]+Form[\s-]*(?:No\.?\s*)?8\b|\bForm[\s-]*(?:No\.?\s*)?8\b(?=.{0,40}\bLLP)", ("llp",)),
+    ("LLP Form 11", r"\bLLP[\s-]+Form[\s-]*(?:No\.?\s*)?11\b|\bForm[\s-]*(?:No\.?\s*)?11\b(?=.{0,40}\bLLP)", ("llp",))))
 
-    def yes(key):
-        return fact(c, key) is True
+
+def _reasons(r: dict, tags: set[str], rx: dict[str, bool], c: dict, facts: set[str]) -> list[str]:
+    """Why an entry may concern a client, going by its topic and title. facts: those answered yes; others give no reason."""
+    t, out, yes = c["type"], [], facts.__contains__
     if t == "listed" and "SEBI / Listing" in tags and rx["listed"]:
         out.append("Listed company")
     if yes("nbfc") and (rx["nbfc"] or r["regulator"] == "RBI" and rx["regulated"]):
@@ -546,6 +702,10 @@ def _reasons(r: dict, rx: dict[str, bool], c: dict) -> list[str]:
             out.append("One person company")
         elif t in COMPANIES and r["regulator"] == "MCA" and rx["company"] and not (rx["small"] or rx["one_person"] or rx["llp"]):
             out.append(TYPES[t])
+        elif r["regulator"] == "MCA":   # "Extension of time for filing AOC-4 and MGT-7" names no company
+            files = [f for f, rx_, kinds in _ROC_FORMS if (t in kinds or f == "MGT-7A" and yes("small_company")) and rx_.search(r["title"] or "")]
+            if files:
+                out.append(f"Files {' and '.join(files[:2])}")
         if yes("has_deposits_or_loans") and rx["deposit"]:
             out.append("Has deposits or loans outstanding")
     if yes("has_msme_dues") and rx["msme"]:
@@ -593,7 +753,7 @@ def match_updates(rows: list[dict], clients: list[dict], db: Path, flagged: list
     for uid, found in watch.match_rows(rows, list(terms.values()), db).items():
         for t in found:
             hits.setdefault(t, set()).add(uid)
-    out = {}
+    out, trades = {}, {}   # trades: industry words -> uids of the entries that mention them
     for c in clients:
         got: dict[str, list[str]] = {}
         for t, why in mine[c["id"]]:
@@ -601,13 +761,15 @@ def match_updates(rows: list[dict], clients: list[dict], db: Path, flagged: list
                 got.setdefault(uid, []).append(why)
         alike = json.dumps([c["type"], c["facts"], c.get("gst_scheme")], sort_keys=True)
         if alike not in same:
-            same[alike] = [(r["uid"], why) for r, rx in flagged if (why := _reasons(r, rx, c))]
+            facts = {k for k in FACT_KEYS if fact(c, k) is True}
+            same[alike] = [(r["uid"], why) for r, tags, rx in flagged if (why := _reasons(r, tags, rx, c, facts))]
         for uid, why in same[alike]:
             got.setdefault(uid, []).extend(why)
         for what, words in _industry_terms(c.get("industry") or ""):
-            for r, _ in flagged:
-                if all(p.search(r["title"] or "") for p in words):
-                    got.setdefault(r["uid"], []).append(f"Industry: {what}")
+            if what not in trades:
+                trades[what] = [r["uid"] for r, _, _ in flagged if all(p.search(r["title"] or "") for p in words)]
+            for uid in trades[what]:
+                got.setdefault(uid, []).append(f"Industry: {what}")
         out[c["id"]] = {u: ", ".join(dict.fromkeys(w)) for u, w in got.items()}
     return out
 

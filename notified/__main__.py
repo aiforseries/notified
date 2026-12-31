@@ -7,12 +7,20 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from .papers import scrub
 from .paths import config_dir
 
 
+class _Clean(logging.Formatter):
+    """The text of an error can hold a file's name, and portals put the GSTIN or PAN of a client in it."""
+    def format(self, record):
+        return scrub(super().format(record))
+
+
 def _setup_logging():
-    logging.basicConfig(filename=config_dir() / "notified.log", level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    to = logging.FileHandler(config_dir() / "notified.log", errors="backslashreplace")
+    to.setFormatter(_Clean("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[to])
 
 
 def _console():
@@ -116,14 +124,51 @@ def _search(query: str, out_dir: Path, limit: int) -> int:
     return 0
 
 
+def _self_test() -> int:
+    """Everything a build could have left out: the rules, the notice kinds, Word, PDF and reading a PDF. For the build."""
+    import tempfile
+    from . import compliance, jobs, letters, noticeread
+    assert compliance.book().rules and compliance.book().events and len(jobs.kinds()) > 5, "rules are missing"
+    today, kind = date.today(), jobs.kind_of("gst_asmt_10")
+    due = today + timedelta(days=20)
+    ctx = {"job": {"ref": "TEST/1", "dated": today.isoformat(), "to": "The Superintendent", "points": [], "area": "GST"}, "due": due.isoformat(),
+           "client": {"name": "Self Test \u20b9 \u092e\u0940\u0930\u093e LLP", "type": "llp"}, "firm": {}, "kind": kind, "papers": [], "sums": {}, "today": today}
+    model = letters.build("reply", ctx, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        word, pdf = letters.write_docx(model, Path(tmp) / "a.docx"), letters.write_pdf(model, Path(tmp) / "a.pdf")
+        assert word.stat().st_size > 5000, "Word file"
+        got = noticeread.read(pdf.read_bytes(), [], jobs.kinds(), today)
+        assert "TEST/1" in got["text"], "PDF text"
+    import io
+    from PIL import Image
+    from .clientdigest import logo_uri
+    webp = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(webp, "WEBP")
+    assert logo_uri(webp.getvalue()).startswith("data:image/png"), "WEBP logo"
+    import cryptography  # noqa: F401 - opens protected PDFs
+    import uharfbuzz  # noqa: F401 - sets Hindi
+    print("self-test passed")
+    return 0
+
+
 def main() -> int:
     _setup_logging()
     args = sys.argv[1:]
+    if args == ["--self-test"]:
+        _console()
+        return _self_test()
     if args and args != ["--tray"]:
         _console()
         return cli(args)
+    # Asked before the rest of the app is loaded: a double-click while it waits in the tray only has to wake that copy.
+    from . import __version__, background
+    from .paths import config_dir
+    hidden = args == ["--tray"]  # launched at Windows start-up, stay in the tray
+    instance = background.single_instance(__version__, config_dir() / "running.txt", show=not hidden)
+    if instance is None:
+        return 0  # Notified is already open (or in the tray) and has been asked to show itself
     from .webapp import main as gui_main
-    gui_main(start_hidden=args == ["--tray"])  # --tray: launched at Windows start-up, stay in the tray
+    gui_main(instance, start_hidden=hidden)
     return 0
 
 

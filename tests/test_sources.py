@@ -373,6 +373,12 @@ def test_certin_new_year():
                         (date(2027, 1, 2), ("no", 403)), (date(2027, 1, 2), EMPTY)):
         got, problems = _certin(day, answer)
         assert got == old and len(problems) == 1 and problems[0].startswith("2027 advisories"), (day, answer, problems)
+    # an advisory of 3 January, missed while the site had a fault that read as "no list yet", still comes on the 12th
+    missed = CERTIN_2026.replace("2026", "2027").replace("December", "January").replace("Dec", "Jan")
+    s = certin.CertInAdvisories()
+    with site(lambda url: CERTIN_2026 if "year=2026" in url else missed), today_is(certin, date(2027, 1, 31)):
+        late = [i for i in s.fetch(date(2027, 1, 30)) if i.date.year == 2027]
+    assert late and min(i.date for i in late) < date(2027, 1, 30), late
     fails(_certin, date(2027, 1, 2), ("", 500), TimeoutError("slow"))
     fails(_certin, date(2027, 1, 2), ("", 500), EMPTY)
 
@@ -394,6 +400,25 @@ def test_pib_cache_expires():
             page[0] = _pib_page("Ministry of Corporate Affairs", "Second")
             assert [i.title for i in pib.PibMca().fetch(date(2026, 12, 1))] == ["First"]
             clock[0] += pib.CACHE_SECONDS + 1
+            assert [i.title for i in pib.PibMca().fetch(date(2026, 12, 1))] == ["Second"]
+    finally:
+        pib.time.monotonic = real
+
+
+def test_pib_stops_when_its_start_page_fails():
+    """Also hours after a fetch that worked, when an expired start page is still in memory."""
+    page = [_pib_page("Ministry of Corporate Affairs", "First")]
+    real, clock = pib.time.monotonic, [1000.0]
+    pib.time.monotonic = lambda: clock[0]
+    try:
+        with site(lambda url: page[0]) as asked, today_is(pib, date(2026, 12, 29)):
+            assert pib.PibMca().fetch(date(2026, 12, 1))
+            clock[0] += 3600
+            page[0] = ("", 503)
+            asked.clear()
+            fails(pib.PibMca().fetch, date(2026, 6, 1))
+            assert len(asked) == 1, asked
+            page[0] = _pib_page("Ministry of Corporate Affairs", "Second")
             assert [i.title for i in pib.PibMca().fetch(date(2026, 12, 1))] == ["Second"]
     finally:
         pib.time.monotonic = real

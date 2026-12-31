@@ -34,44 +34,44 @@ TYPES = {"private": "Private limited company", "public": "Public limited company
 COMPANIES = ("private", "public", "listed", "opc")
 # (key, question, help, what it says when the answer is yes, and when it is no)
 FACTS = (
-    ("gst", "Is it registered for GST?", "It has a GSTIN.", "Registered for GST", "Not registered for GST"),
-    ("gst_annual", "Is its turnover above Rs 2 crore a year?", "All-India turnover on one PAN. Up to Rs 2 crore, the GST annual return is not needed.",
+    ("gst", "Is it registered for GST?", "Yes if it has a GSTIN.", "Registered for GST", "Not registered for GST"),
+    ("gst_annual", "Is its turnover above Rs 2 crore a year?", "Count all-India turnover on one PAN. Up to Rs 2 crore, the GST annual return is not needed.",
      "Turnover above Rs 2 crore", "Turnover up to Rs 2 crore"),
     ("tds", "Does it deduct TDS or collect TCS?",
-     "It has a TAN, or pays salary, rent, interest, contractors or professionals with tax deducted.", "Deducts TDS", "Does not deduct TDS"),
-    ("tds_salary", "Does it deduct TDS on salaries?", "At least one employee is paid enough for tax to be deducted.", "Deducts TDS on salaries", "No TDS on salaries"),
-    ("tds_nonresident", "Does it deduct TDS on payments to non-residents?", "Interest, fees, royalty or other payments to anyone who is not resident in India.",
+     "Yes if it has a TAN, or pays salary, rent, interest, contractors or professionals with tax deducted.", "Deducts TDS", "Does not deduct TDS"),
+    ("tds_salary", "Does it deduct TDS on salaries?", "Yes if at least one employee is paid enough for tax to be deducted.", "Deducts TDS on salaries", "No TDS on salaries"),
+    ("tds_nonresident", "Does it deduct TDS on payments to non-residents?", "Yes for interest, fees, royalty or other payments to anyone who is not resident in India.",
      "Deducts TDS on payments to non-residents", "No TDS on payments to non-residents"),
-    ("tcs", "Does it collect TCS?", "It sells scrap, motor vehicles, liquor, minerals, tour packages or anything else on which tax is collected.",
+    ("tcs", "Does it collect TCS?", "Yes if it sells scrap, motor vehicles, liquor, minerals, tour packages or anything else on which tax is collected.",
      "Collects TCS", "Does not collect TCS"),
-    ("pf", "Is it registered for provident fund (EPFO)?", "It has a PF establishment code.", "Registered for PF", "Not registered for PF"),
-    ("esi", "Is it registered for ESI (ESIC)?", "It has an ESIC employer code.", "Registered for ESI", "Not registered for ESI"),
-    ("tax_audit", "Does it need a tax audit?", "Its accounts are audited under the Income-tax Act. Change this to Yes in the year its turnover crosses the audit limit.", "Needs a tax audit", "No tax audit"),
-    ("advance_tax", "Does it have to pay advance tax?", "Its income tax for the year is Rs 10,000 or more after TDS and TCS.", "Pays advance tax", "No advance tax"),
-    ("presumptive", "Is its income taxed on a presumptive basis?", "A fixed share of turnover or receipts, without regular books. It then pays all its advance tax by 15 March.",
+    ("pf", "Is it registered for provident fund (EPFO)?", "Yes if it has a PF establishment code.", "Registered for PF", "Not registered for PF"),
+    ("esi", "Is it registered for ESI (ESIC)?", "Yes if it has an ESIC employer code.", "Registered for ESI", "Not registered for ESI"),
+    ("tax_audit", "Does it need a tax audit?", "Yes if its accounts are audited under the Income-tax Act. Change it in the year its turnover crosses the audit limit.", "Needs a tax audit", "No tax audit"),
+    ("advance_tax", "Does it have to pay advance tax?", "Yes if its income tax for the year is Rs 10,000 or more after TDS and TCS.", "Pays advance tax", "No advance tax"),
+    ("presumptive", "Is its income taxed on a presumptive basis?", "Yes if tax is on a fixed share of turnover or receipts, without regular books. All advance tax is then due by 15 March.",
      "Presumptive income", "Not on presumptive income"),
-    ("trust_audit", "Does the trust need an audit report?", "It is registered or approved as a non-profit for income tax, and its income before the exemption is above the basic exemption limit.",
+    ("trust_audit", "Does the trust need an audit report?", "Yes if it is registered or approved as a non-profit for income tax, and its income before the exemption is above the basic exemption limit.",
      "Trust needs an audit report", "Trust needs no audit report"),
-    ("donations_80g", "Is it approved for 80G donations?", "Donors claim a deduction, so it reports donations and gives certificates.", "Approved for 80G donations", "Not approved for 80G donations"),
+    ("donations_80g", "Is it approved for 80G donations?", "Yes if donors can claim a deduction. It then reports donations and gives certificates.", "Approved for 80G donations", "Not approved for 80G donations"),
     ("small_company", "Is it a small company?",
-     "As the Companies Act defines it, by paid-up capital and turnover. A public, holding or subsidiary company never is one.",
+     "Yes if it is one under the Companies Act, by paid-up capital and turnover. A public, holding or subsidiary company never is one.",
      "Small company", "Not a small company"),
-    ("nbfc", "Is it an NBFC?", "It is registered with the RBI as a non-banking financial company.", "NBFC", "Not an NBFC"),
+    ("nbfc", "Is it an NBFC?", "Yes if it is registered with the RBI as a non-banking financial company.", "NBFC", "Not an NBFC"),
     ("has_msme_dues", "Does it owe micro or small enterprises for more than 45 days?",
-     "Goods or services accepted from them and still unpaid after 45 days.", "Owes micro or small enterprises for over 45 days",
+     "Yes if goods or services accepted from them are still unpaid after 45 days.", "Owes micro or small enterprises for over 45 days",
      "No dues to micro or small enterprises over 45 days"),
     ("has_deposits_or_loans", "Does it have deposits or loans to report?",
-     "Money received and outstanding on 31 March, including loans and advances that do not count as deposits.",
+     "Yes if money it received was outstanding on 31 March, including loans and advances that do not count as deposits.",
      "Has deposits or loans outstanding", "No deposits or loans outstanding"),
-    ("csr", "Does CSR apply to it?", "In the year before, net worth was Rs 500 crore or more, turnover Rs 1,000 crore or more, or net profit Rs 5 crore or more.",
+    ("csr", "Does CSR apply to it?", "Yes if, in the year before, net worth was Rs 500 crore or more, turnover Rs 1,000 crore or more, or net profit Rs 5 crore or more.",
      "CSR applies", "CSR does not apply"),
-    ("foreign_investment", "Does it have foreign investment, or has it invested abroad?", "Shares, capital or loans between group companies, still outstanding on 31 March.",
+    ("foreign_investment", "Does it have foreign investment, or has it invested abroad?", "Yes if shares, capital or loans between group companies were outstanding on 31 March.",
      "Has foreign investment, or has invested abroad", "No foreign investment, and none made abroad"),
-    ("invested_abroad", "Has it invested in an entity outside India?", "Shares or capital in a foreign company, joint venture or subsidiary.",
+    ("invested_abroad", "Has it invested in an entity outside India?", "Yes if it holds shares or capital in a foreign company, joint venture or subsidiary.",
      "Has invested abroad", "Has not invested abroad"),
-    ("sme_exchange", "Is it listed on an SME exchange?", "NSE Emerge or BSE SME.", "Listed on an SME exchange", "Listed on the main board"),
+    ("sme_exchange", "Is it listed on an SME exchange?", "Yes for NSE Emerge or BSE SME.", "Listed on an SME exchange", "Listed on the main board"),
     ("governance_exempt", "Is it exempt from the corporate governance rules?",
-     "Paid-up capital up to Rs 10 crore and net worth up to Rs 25 crore. Companies on an SME exchange are exempt too.",
+     "Yes if paid-up capital is up to Rs 10 crore and net worth up to Rs 25 crore. Companies on an SME exchange are exempt too.",
      "Exempt from the corporate governance rules", "Corporate governance rules apply"),
 )
 FACT_KEYS = tuple(f[0] for f in FACTS)
@@ -291,16 +291,28 @@ def _periods(due: dict, first: int, last: int):
             yield fy
 
 
+def _first_looked_at(due: dict, lo: date) -> int:
+    """The earliest financial year with a period that can fall due on or after lo."""
+    return fy_year(lo) - 2 - (due.get("years_after") or 0) - (due.get("after_months") or 0) // 12
+
+
+def formed_before(due: dict, lo: date, who: Who) -> bool:
+    """The client is older than every period occurrences() looks at, so its incorporation date changes none of them. Not
+    for what is counted from the AGM, where the first financial year has rules of its own."""
+    return bool(who.incorporated) and kind_of(due) != "agm" and who.incorporated < date(_first_looked_at(due, lo), 4, 1)
+
+
 def occurrences(due: dict, lo: date, hi: date, who: Who = Who()) -> list[Occ]:
     """The periods whose due date falls in lo..hi, earliest first."""
-    back = 2 + (due.get("years_after") or 0) + (due.get("after_months") or 0) // 12
-    found = (occurrence(due, p, who) for p in _periods(due, fy_year(lo) - back, fy_year(hi)))
+    found = (occurrence(due, p, who) for p in _periods(due, _first_looked_at(due, lo), fy_year(hi)))
     return sorted((o for o in found if o and lo <= o.due <= hi), key=lambda o: (o.due, o.end))
 
 
 def event_due(form: dict, on: date) -> date:
     """Counted from the event, leaving out the day itself: 30 days from 1 January is 31 January. With "from": "month_end"
     the count starts at the end of the event's month, and whole months end on the last day of a month."""
+    if form.get("before"):   # to be done that many days before what is planned
+        return on - timedelta(days=form["days"])
     if form.get("from") == "month_end":
         end, special = month_end(on.year, on.month), (form.get("month_days") or {}).get(str(on.month))
         if special:
@@ -458,6 +470,8 @@ def check_event(e: dict) -> list[str]:
         out += [f"{at}: unknown fact {k} under maybe" for k in f.get("maybe") or () if k not in QUESTIONS]
         if f.get("from") not in (None, "month_end"):
             out.append(f"{at}: from can only be month_end")
+        if f.get("before") and (not isinstance(f.get("days"), int) or not (e.get("planned") or {}).get("name")):
+            out.append(f"{at}: before needs days, and an event that can be planned")
         if f.get("month_days"):
             try:
                 if f.get("from") != "month_end" or any(not 1 <= int(m) <= 12 for m in f["month_days"]):

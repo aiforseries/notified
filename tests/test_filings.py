@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ["LOCALAPPDATA"] = tempfile.mkdtemp()
 
-from notified import clientapi, compliance, webapp  # noqa: E402
+from notified import clientapi, compliance, filings, webapp  # noqa: E402
 from notified.compliance import Who, add_months, agm_last_day, applies, event_due, fy_name, fy_year, load, occurrence, occurrences, parse_fy  # noqa: E402
 from notified.filings import Engine, agm_year, extension_matches, form_codes, period_named  # noqa: E402
 from notified.runner import Settings  # noqa: E402
@@ -251,7 +251,7 @@ def test_shipped_rules():
         assert all(o.due > o.end or compliance.kind_of(r["due"]) == "instalments" or r["due"].get("after_months") == 0 for o in got), r["id"]
     for e in b.events.values():
         for f in e["forms"]:
-            assert event_due(f, T) >= T, (e["id"], f["id"])
+            assert event_due(f, T) < T if f.get("before") else event_due(f, T) >= T, (e["id"], f["id"])
 
 
 # ---------------------------------------------------------------- what is recorded
@@ -569,6 +569,37 @@ def on_list(api, cid) -> dict[str, dict]:
     return {f["ruleId"]: f for f in Engine(Store(api._out() / "history.db"), compliance.book()).window(T, T + timedelta(days=500), {cid}) if f["ruleId"]}
 
 
+def test_a_board_meeting_that_is_planned():
+    api = shipped_api()
+    c = client(api, "Alpha Pvt Ltd")
+    on, plan = (T + timedelta(days=20)).isoformat(), lambda: ok(api.client(c))["events"][0]  # noqa: E731
+    r = ok(api.preview_event(c, "board_meeting", on, {}))
+    f = r["filings"][0]
+    assert f["key"].endswith("|notice") and f["due"] == (T + timedelta(days=13)).isoformat() and f["why"].startswith("Board meeting planned for") and f["who"] == "The Board will meet." and not f["notBefore"]
+    r = ok(api.add_event(c, "board_meeting", on, {}))
+    e = plan()
+    assert e["name"] == "Board meeting planned" and e["planned"] and not e["askHeld"]
+    notice = next(f["key"] for f in e["filings"] if f["key"].endswith("|notice"))
+    ok(api.set_filing(c, notice, {"state": "filed", "filedOn": T.isoformat()}))
+    # its day has come and gone, and nobody has said that it was held
+    st = Store(api._out() / "history.db")
+    gone = (T - timedelta(days=2)).isoformat()
+    st.write_rows([("client_events", {"id": e["id"]}, {"date": gone, "created": (T - timedelta(days=30)).isoformat()})])
+    e = plan()
+    assert e["name"] == "Board meeting held" and e["askHeld"] and next(f for f in e["filings"] if f["key"] == notice)["state"] == "filed"
+    r = ok(api.edit_event(e["id"], gone, e["extra"]))
+    assert not plan()["askHeld"]
+    ok(api.undo(r["undo"]))
+    assert plan()["askHeld"]
+    ok(api.edit_event(e["id"], on, e["extra"]))
+    assert plan()["planned"] and not plan()["askHeld"]
+    # recorded after it took place: no notice to send, and nothing to ask
+    b = client(api, "Beta Pvt Ltd")
+    ok(api.add_event(b, "board_meeting", T.isoformat(), {}))
+    e = ok(api.client(b))["events"][0]
+    assert e["name"] == "Board meeting held" and not e["askHeld"] and not any(f["key"].endswith("|notice") for f in e["filings"])
+
+
 def test_month_end_events():
     """The law counts these from the end of a month; the user gives the real date."""
     ev = compliance.book().events
@@ -883,6 +914,59 @@ def test_open_questions_are_counted():
         asked = {k for f in ok(api.client(cid))["filings"] if f["state"] == "open" for k in f["maybe"]}
         assert set(row["toAsk"]) == asked and asked, t
     clientapi.book = lambda: BOOK
+
+
+def test_clients_older_than_the_period_share_their_dates():
+    seen = set()
+    for r in [*compliance.book().rules.values(), *RULES]:
+        for lo in (D("2024-04-01"), D("2026-03-31"), D("2026-12-15")):
+            hi = lo + timedelta(days=400)
+            for back in range(0, 9):
+                for mmdd in ("03-31", "04-01", "10-15"):
+                    who = Who("llp", D(f"{lo.year - back}-{mmdd}"))
+                    seen.add(compliance.formed_before(r["due"], lo, who))
+                    if compliance.formed_before(r["due"], lo, who):
+                        assert occurrences(r["due"], lo, hi, who) == occurrences(r["due"], lo, hi, Who("llp")), (r["id"], lo, who)
+    assert seen == {True, False}
+
+
+def test_window_leaves_out_only_what_it_would_drop():
+    """window() passes over closed filings by their row, and shares the due dates of older clients. Without either it must
+    give the same list."""
+    api = make_api()
+    old = client(api, "Old Tools Pvt Ltd", since="2015-01-01", gst="yes", tds="yes", gst_scheme="monthly", incorporated="1999-08-01")
+    new = client(api, "New Tools Pvt Ltd", since="2015-01-01", gst="yes", tds="yes", gst_scheme="monthly", incorporated=(T - timedelta(days=200)).isoformat())
+    firm = client(api, "Old Firm", "partnership", since="2015-01-01", gst="yes", gst_scheme="qrmp")
+    ok(api.set_agm(old, fy_name(fy_year(T) - 1), (T - timedelta(days=40)).isoformat()))
+    ok(api.add_event(old, "director", (T - timedelta(days=100)).isoformat(), {"kmp": True}))
+    ok(api.add_manual(firm, {"name": "Licence", "due": (T - timedelta(days=20)).isoformat()}))
+    eng = api._engine()
+    for n, f in enumerate(eng.window(T - timedelta(days=500), T + timedelta(days=120))):
+        at = (f["clientId"], f["key"])
+        if n % 5 == 1:   # moved first, then filed under the new date, in or out of the periods below
+            ok(api.set_filing(*at, {"due": (D(f["due"]) + timedelta(days=(n % 3 - 1) * 90 + 3)).isoformat()}))
+        if n % 5 in (0, 1, 2) and f.get("notBefore", "") <= T.isoformat() and f["state"] == "open":
+            ok(api.set_filing(*at, {"state": "filed", "filedOn": T.isoformat()}))
+        elif n % 5 == 3:
+            ok(api.set_filing(*at, {"state": "na", "reason": "closed"}))
+        elif n % 10 == 4:
+            ok(api.set_filing(*at, {"note": "ask"}))
+    ok(api.save_client({"id": old, "facts": {"tds": "no"}}))   # its filed TDS returns stay as a record
+    st = api._data()
+    st.db.execute("UPDATE filings_state SET snap='{}' WHERE client_id=? AND filing_key LIKE 'g3b|%' AND state='na'", (new,))   # no date to go by
+    st.db.commit()
+    st.close()
+    edges = sorted({D(f["due"]) for f in eng.window(T - timedelta(days=300), T)})[::9]
+    spans = [(a, b) for a in edges for b in (a, a + timedelta(days=45), a + timedelta(days=300))] + [(T - timedelta(days=900), T + timedelta(days=400))]
+    asked = [(a, b, None, area, done, older) for a, b in spans for area in (None, "TDS") for done in (True, False) for older in (True, False)]
+    fast = [api._engine().window(*q) for q in asked]
+    outside, formed = Engine._closed_outside, filings.formed_before
+    Engine._closed_outside, filings.formed_before = staticmethod(lambda *a: False), lambda *a: False
+    try:
+        slow = [api._engine().window(*q) for q in asked]
+    finally:
+        Engine._closed_outside, filings.formed_before = staticmethod(outside), formed
+    assert fast == slow and any(f["moved"] and f["state"] == "filed" for q in fast for f in q) and any(f["ruleId"] == "tds" and f["clientId"] == old for q in fast for f in q)
 
 
 if __name__ == "__main__":

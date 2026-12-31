@@ -1,0 +1,1263 @@
+{
+ "checked": "2026-12-31",
+ "kinds": [
+  {
+   "id": "gst_asmt_10",
+   "name": "GST scrutiny notice (ASMT-10)",
+   "short": "GST scrutiny",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "ASMT-10"
+   ],
+   "sections": [
+    "61"
+   ],
+   "words": [
+    "Notice for intimating discrepancies in the return after scrutiny"
+   ],
+   "reply_form": "ASMT-11",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 30,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer checked a GST return and asks you to explain differences found in it.",
+   "tip": "Compare the returns with the books before you accept or explain any difference.",
+   "figures": "compare",
+   "interest": true,
+   "papers": [
+    {
+     "name": "GSTR-1 for {period}",
+     "source": "office"
+    },
+    {
+     "name": "GSTR-3B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "GSTR-2B for {period}",
+     "source": "office",
+     "why": "Needed when the notice is about input tax credit."
+    },
+    {
+     "name": "Sales and purchase registers for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Credit and debit notes for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Reconciliation of returns with books",
+     "source": "office"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on the scrutiny of our return. Our explanation is given below.",
+   "points": [
+    "Reason for the difference pointed out in the notice"
+   ],
+   "closing": [
+    "We request you to accept this explanation and close the scrutiny."
+   ],
+   "law": "CGST Act section 61; CGST Rules, rule 99",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter11/rule99_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule allows up to 30 days from the day the notice is served. The officer can allow more time."
+  },
+  {
+   "id": "gst_drc_01",
+   "name": "GST show cause notice (DRC-01)",
+   "short": "GST show cause",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "DRC-01",
+    "DRC-02"
+   ],
+   "sections": [
+    "73",
+    "74",
+    "74A"
+   ],
+   "words": [
+    "Summary of show cause notice"
+   ],
+   "reply_form": "DRC-06",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer proposes to demand tax, interest or penalty and asks why you should not pay it.",
+   "tip": "In the figures, enter only the tax, because interest is worked out separately.",
+   "figures": "demand",
+   "interest": true,
+   "papers": [
+    {
+     "name": "Full show cause notice with annexures",
+     "source": "client",
+     "why": "DRC-01 is only the summary."
+    },
+    {
+     "name": "Earlier letters and replies on this matter",
+     "source": "client"
+    },
+    {
+     "name": "GSTR-1 and GSTR-3B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Ledgers and invoices for the disputed items",
+     "source": "client"
+    },
+    {
+     "name": "Reconciliation of returns with books",
+     "source": "office"
+    },
+    {
+     "name": "Payment challans or DRC-03, if any",
+     "source": "client"
+    },
+    {
+     "name": "Authorisation letter",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the show cause notice mentioned above. Our reply is given below.",
+   "points": [],
+   "closing": [
+    "We request you to consider this reply and drop the proceedings."
+   ],
+   "law": "CGST Act sections 73, 74 and 74A; CGST Rules, rule 142",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter18/rule142_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives no fixed number of days, so use the date in the notice. The 60 days in section 74A are for paying with less or no penalty, not for the reply. DRC-01 has a new layout from 1 April 2027."
+  },
+  {
+   "id": "gst_drc_01a",
+   "name": "GST intimation before a show cause notice (DRC-01A)",
+   "short": "GST pre-notice",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "DRC-01A"
+   ],
+   "sections": [
+    "73(5)",
+    "74(5)",
+    "74A(8)",
+    "74A(9)"
+   ],
+   "words": [
+    "Intimation of tax ascertained as being payable"
+   ],
+   "reply_form": "DRC-01A Part B",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer tells you the tax worked out as payable, before issuing a show cause notice.",
+   "tip": "You can pay, pay in part, or say why you do not agree.",
+   "figures": "demand",
+   "interest": true,
+   "papers": [
+    {
+     "name": "GSTR-1 and GSTR-3B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Ledgers and invoices for the disputed items",
+     "source": "client"
+    },
+    {
+     "name": "Reconciliation of returns with books",
+     "source": "office"
+    },
+    {
+     "name": "Payment challans or DRC-03, if any",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the intimation mentioned above. Our submissions are given below.",
+   "points": [],
+   "closing": [
+    "We request you to consider these submissions before taking any further step."
+   ],
+   "law": "CGST Rules, rule 142(1A) and (2A)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter18/rule142_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives no fixed number of days, so use the date in the intimation. A payment is reported in DRC-03."
+  },
+  {
+   "id": "gst_drc_01b",
+   "name": "GSTR-1 and GSTR-3B difference (DRC-01B)",
+   "short": "GSTR-1 v 3B",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "DRC-01B"
+   ],
+   "sections": [],
+   "words": [
+    "Intimation of difference in liability reported in statement of outward supplies and that reported in return"
+   ],
+   "reply_form": "DRC-01B Part B",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 7,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The portal found more tax in GSTR-1 than in GSTR-3B for the same period.",
+   "tip": "Until you pay or reply, the portal blocks GSTR-1 for the next period.",
+   "figures": "compare",
+   "interest": true,
+   "papers": [
+    {
+     "name": "GSTR-1 for {period}",
+     "source": "office",
+     "why": "Include GSTR-1A if it was filed."
+    },
+    {
+     "name": "GSTR-3B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Sales register for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Credit and debit notes for {period}",
+     "source": "client"
+    },
+    {
+     "name": "DRC-03 for any tax paid",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the intimation mentioned above on the difference between our GSTR-1 and GSTR-3B. Our reply is given below.",
+   "points": [
+    "Reason why the tax in GSTR-1 is more than in GSTR-3B"
+   ],
+   "closing": [
+    "We request you to accept this explanation."
+   ],
+   "law": "CGST Rules, rules 88C and 59(6)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter9/rule88c_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives 7 days to pay or reply. Tax left unpaid without an accepted reason can be recovered directly."
+  },
+  {
+   "id": "gst_drc_01c",
+   "name": "Input tax credit difference, GSTR-2B and GSTR-3B (DRC-01C)",
+   "short": "ITC difference",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "DRC-01C"
+   ],
+   "sections": [],
+   "words": [
+    "difference in input tax credit available in auto-generated statement"
+   ],
+   "reply_form": "DRC-01C Part B",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 7,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The portal found more input tax credit claimed in GSTR-3B than shown in GSTR-2B.",
+   "tip": "Until you pay or reply, the portal blocks GSTR-1 for the next period.",
+   "figures": "compare",
+   "interest": false,
+   "papers": [
+    {
+     "name": "GSTR-2B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "GSTR-3B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Purchase register for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Supplier invoices for the difference",
+     "source": "client"
+    },
+    {
+     "name": "Reconciliation of GSTR-2B with books",
+     "source": "office"
+    },
+    {
+     "name": "DRC-03 for any amount paid",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the intimation mentioned above on the difference in input tax credit. Our reply is given below.",
+   "points": [
+    "Reason why the credit in GSTR-3B is more than in GSTR-2B"
+   ],
+   "closing": [
+    "We request you to accept this explanation."
+   ],
+   "law": "CGST Rules, rules 88D and 59(6)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter9/rule88d_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives 7 days to pay or reply. Interest on wrong credit counts from the day it was used, so the app doesn't estimate it here."
+  },
+  {
+   "id": "gst_reg_17",
+   "name": "Notice to cancel GST registration (REG-17)",
+   "short": "GST cancellation",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "REG-17"
+   ],
+   "sections": [
+    "29",
+    "29(2)"
+   ],
+   "words": [
+    "Show Cause Notice for Cancellation of Registration"
+   ],
+   "reply_form": "REG-18",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 7,
+   "reply_unit": "working days",
+   "date_is": "reply due",
+   "about": "The officer proposes to cancel the GST registration and asks why it should not be cancelled.",
+   "tip": "If returns are pending, file them and pay the dues before you reply.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "GST registration certificate",
+     "source": "client"
+    },
+    {
+     "name": "Proof of business address",
+     "source": "client",
+     "why": "A rent agreement, an electricity bill or a tax receipt."
+    },
+    {
+     "name": "Photos of the business place and signboard",
+     "source": "client"
+    },
+    {
+     "name": "Pending returns and challans",
+     "source": "office"
+    },
+    {
+     "name": "Recent sales and purchase invoices",
+     "source": "client"
+    },
+    {
+     "name": "Authorisation letter",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the show cause notice mentioned above on the cancellation of our GST registration. Our reply is given below.",
+   "points": [
+    "Reason given in the notice for cancelling the registration"
+   ],
+   "closing": [
+    "We request you to drop the proceedings and keep the registration active."
+   ],
+   "law": "CGST Act section 29; CGST Rules, rule 22",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule22_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives 7 working days from the day the notice is served. The registration may be suspended meanwhile."
+  },
+  {
+   "id": "gst_reg_03",
+   "name": "Query on a GST registration application (REG-03)",
+   "short": "GST registration query",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "REG-03"
+   ],
+   "sections": [],
+   "words": [
+    "Notice for Seeking Additional Information"
+   ],
+   "reply_form": "REG-04",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 7,
+   "reply_unit": "working days",
+   "date_is": "reply due",
+   "about": "The officer needs more details or papers on an application for registration, amendment or cancellation.",
+   "tip": "Reply to every query at once, because the application can be rejected.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Application filed, with its ARN",
+     "source": "office"
+    },
+    {
+     "name": "Proof of business address",
+     "source": "client",
+     "why": "A rent agreement, an electricity bill or a tax receipt."
+    },
+    {
+     "name": "PAN and Aadhaar of the owner or signatory",
+     "source": "client"
+    },
+    {
+     "name": "Papers of the firm or company",
+     "source": "client",
+     "why": "The partnership deed or certificate of incorporation."
+    },
+    {
+     "name": "Letter of authorisation",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on our application. The details asked for are given below.",
+   "points": [
+    "Details or papers asked for in the notice"
+   ],
+   "closing": [
+    "We request you to accept these details and approve the application."
+   ],
+   "law": "CGST Rules, rules 9, 19 and 20",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter3/rule9_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives 7 working days from the day the notice is received. From 1 November 2026 a query on a cancellation application allows 15 days."
+  },
+  {
+   "id": "gst_3a",
+   "name": "GST return not filed (GSTR-3A)",
+   "short": "GST return not filed",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "GSTR-3A"
+   ],
+   "sections": [
+    "46"
+   ],
+   "words": [
+    "Notice to return defaulter"
+   ],
+   "reply_form": "The pending return",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 15,
+   "reply_unit": "days",
+   "date_is": "return due",
+   "about": "The Department says that a GST return is not filed and asks you to file it.",
+   "tip": "File the pending return, because the officer can otherwise assess the tax on his own.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Sales register for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Purchase register for {period}",
+     "source": "client"
+    },
+    {
+     "name": "GSTR-2B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Tax payment challan",
+     "source": "client"
+    },
+    {
+     "name": "ARN of the return, if already filed",
+     "source": "office"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above about our GST return. The position is given below.",
+   "points": [
+    "Filing of the return named in the notice"
+   ],
+   "closing": [
+    "We request you to treat the notice as complied with."
+   ],
+   "law": "CGST Act section 46; CGST Rules, rule 68",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter9/section46_v1.00.html",
+   "confidence": "sure",
+   "note": "The Act gives 15 days. Filing the return is the answer, so a letter is often not needed."
+  },
+  {
+   "id": "gst_rfd_08",
+   "name": "Notice to reject a GST refund (RFD-08)",
+   "short": "GST refund notice",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "RFD-08"
+   ],
+   "sections": [],
+   "words": [
+    "Notice for rejection of application for refund"
+   ],
+   "reply_form": "RFD-09",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": 15,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer proposes to refuse a GST refund claim, fully or in part, and asks for your reply.",
+   "tip": "Answer each reason separately and attach the paper that supports it.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Refund application RFD-01 with its ARN",
+     "source": "office"
+    },
+    {
+     "name": "Statements filed with the claim",
+     "source": "office"
+    },
+    {
+     "name": "Invoices for the disputed amount",
+     "source": "client"
+    },
+    {
+     "name": "GSTR-1, GSTR-3B and GSTR-2B for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Shipping bills or bank realisation proof, for exports",
+     "source": "client"
+    },
+    {
+     "name": "Working of the refund amount",
+     "source": "office"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on our refund application. Our reply is given below.",
+   "points": [
+    "Reason given for refusing the refund"
+   ],
+   "closing": [
+    "We request you to consider this reply and sanction the refund."
+   ],
+   "law": "CGST Act section 54; CGST Rules, rule 92(3)",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter10/rule92_v1.00.html",
+   "confidence": "sure",
+   "note": "The rule gives 15 days from the day the notice is received."
+  },
+  {
+   "id": "gst_adt_01",
+   "name": "GST audit notice (ADT-01)",
+   "short": "GST audit",
+   "area": "GST",
+   "event": "gst_notice",
+   "extra": {},
+   "forms": [
+    "ADT-01"
+   ],
+   "sections": [
+    "65",
+    "65(3)"
+   ],
+   "words": [
+    "Notice for conducting audit"
+   ],
+   "reply_form": "Letter with the records asked for",
+   "portal": "https://www.gst.gov.in",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "records or visit due",
+   "about": "The Department will audit the books and GST returns and asks you to keep the records ready.",
+   "tip": "Ask for the list of records early and give copies against a signed list.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Books of account and trial balance",
+     "source": "client"
+    },
+    {
+     "name": "Financial statements and audit report",
+     "source": "client"
+    },
+    {
+     "name": "GSTR-1, GSTR-3B and annual returns",
+     "source": "office"
+    },
+    {
+     "name": "Input tax credit register and GSTR-2B",
+     "source": "office"
+    },
+    {
+     "name": "Sample sales and purchase invoices",
+     "source": "client"
+    },
+    {
+     "name": "Reconciliation of returns with books",
+     "source": "office"
+    },
+    {
+     "name": "Authorisation letter",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the audit notice mentioned above. Our reply and the records asked for are given below.",
+   "points": [
+    "Records asked for in the notice"
+   ],
+   "closing": [
+    "We will give any other record you need for the audit."
+   ],
+   "law": "CGST Act section 65; CGST Rules, rule 101",
+   "source": "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter13/section65_v1.00.html",
+   "confidence": "sure",
+   "note": "The notice must come at least 15 working days before the audit starts. The findings come later in ADT-02."
+  },
+  {
+   "id": "it_143_2",
+   "name": "Income tax scrutiny notice, section 143(2)",
+   "short": "Income tax scrutiny",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "143(2)",
+    "270(8)"
+   ],
+   "words": [
+    "selected for scrutiny",
+    "limited scrutiny",
+    "complete scrutiny"
+   ],
+   "reply_form": "Online reply (e-Proceedings)",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The return is picked for scrutiny, and the officer asks for proof of what is in it.",
+   "tip": "Check whether the scrutiny is limited to some points or covers the whole return.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Financial statements and audit report",
+     "source": "client"
+    },
+    {
+     "name": "Form 26AS and AIS for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Bank statements for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Proof for the points listed",
+     "source": "client"
+    },
+    {
+     "name": "Authorisation for the CA",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on our return of income. Our reply is given below.",
+   "points": [
+    "Points picked for scrutiny"
+   ],
+   "closing": [
+    "We request you to accept the return as filed."
+   ],
+   "law": "1961 Act section 143(2); Income-tax Act 2025 section 270(8)",
+   "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+   "confidence": "sure",
+   "note": "The Act gives no fixed number of days, so use the date in the notice. For years up to FY 2025-26 (AY 2026-27) the 1961 Act still applies."
+  },
+  {
+   "id": "it_142_1",
+   "name": "Income tax questions, section 142(1)",
+   "short": "Income tax questions",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "142(1)",
+    "268(1)"
+   ],
+   "words": [],
+   "reply_form": "Online reply (e-Proceedings), or the return asked for",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer asks for a return, accounts, papers or answers needed for the assessment.",
+   "tip": "Number your answers the same way as the questions.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Books and ledgers asked for",
+     "source": "client"
+    },
+    {
+     "name": "Bank statements for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Financial statements and audit report",
+     "source": "client"
+    },
+    {
+     "name": "Form 26AS and AIS for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Authorisation for the CA",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above. The information asked for is given below.",
+   "points": [
+    "Information asked for in the notice"
+   ],
+   "closing": [
+    "We will give any further detail you need."
+   ],
+   "law": "1961 Act section 142(1); Income-tax Act 2025 section 268(1)",
+   "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+   "confidence": "sure",
+   "note": "The Act gives no fixed number of days, so use the date in the notice. For years up to FY 2025-26 (AY 2026-27) the 1961 Act still applies."
+  },
+  {
+   "id": "it_148",
+   "name": "Income tax reassessment, sections 148 and 148A",
+   "short": "Reassessment",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "148",
+    "148A",
+    "280",
+    "281"
+   ],
+   "words": [
+    "income chargeable to tax has escaped assessment"
+   ],
+   "reply_form": "Online reply for 148A, the return for 148",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply or return due",
+   "about": "The officer has information that some income was not taxed and wants to reopen the year.",
+   "tip": "Check the section first, because 148A asks for a reply and 148 asks for a return.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Information and order sent with the notice",
+     "source": "client"
+    },
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Earlier assessment order or intimation",
+     "source": "client"
+    },
+    {
+     "name": "Bank statements for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Papers for the transaction in question",
+     "source": "client"
+    },
+    {
+     "name": "Form 26AS and AIS for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Authorisation for the CA",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on reopening the assessment. Our reply is given below.",
+   "points": [
+    "Information on which the notice is based"
+   ],
+   "closing": [
+    "We request you to consider this reply before taking any further step."
+   ],
+   "law": "1961 Act sections 148 and 148A; Income-tax Act 2025 sections 280 and 281",
+   "source": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/reassessment-proceedings",
+   "confidence": "sure",
+   "note": "A 148A reply is due by the date in the notice. A 148 return is due by the date in the notice, at most 3 months from the end of the month of issue. For years up to FY 2025-26 (AY 2026-27) the 1961 Act still applies."
+  },
+  {
+   "id": "it_139_9",
+   "name": "Defective income tax return, section 139(9)",
+   "short": "Defective return",
+   "area": "Income tax",
+   "event": "it_return_notice",
+   "extra": {
+    "defective": true
+   },
+   "forms": [],
+   "sections": [
+    "139(9)",
+    "263(7)"
+   ],
+   "words": [
+    "defective return",
+    "return is defective",
+    "return is considered defective"
+   ],
+   "reply_form": "Corrected return, or online reply if you disagree",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": 15,
+   "reply_unit": "days",
+   "date_is": "corrected return due",
+   "about": "The Department says that the return has a defect and asks you to correct it.",
+   "tip": "If the defect is not corrected in time, the return is treated as never filed.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Return as filed, with its acknowledgement",
+     "source": "office"
+    },
+    {
+     "name": "Computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Balance sheet and profit and loss account",
+     "source": "client"
+    },
+    {
+     "name": "Tax audit report, if it applies",
+     "source": "office"
+    },
+    {
+     "name": "Tax payment challans",
+     "source": "client"
+    },
+    {
+     "name": "Form 26AS and AIS for {period}",
+     "source": "office"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above on our return of income. Our reply is given below.",
+   "points": [
+    "Defect named in the notice"
+   ],
+   "closing": [
+    "We request you to treat the return as valid."
+   ],
+   "law": "1961 Act section 139(9); Income-tax Act 2025 section 263(7)",
+   "source": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/e-proceeding-0",
+   "confidence": "sure",
+   "note": "Usually 15 days, or the time in the notice. You can ask for more time on the portal."
+  },
+  {
+   "id": "it_143_1a",
+   "name": "Proposed change to the return, section 143(1)(a)",
+   "short": "Proposed adjustment",
+   "area": "Income tax",
+   "event": "it_return_notice",
+   "extra": {
+    "defective": false
+   },
+   "forms": [],
+   "sections": [
+    "143(1)(a)",
+    "270(1)(a)"
+   ],
+   "words": [
+    "proposed adjustment",
+    "prima facie adjustment"
+   ],
+   "reply_form": "Online reply (e-Proceedings)",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": 30,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The processing centre wants to change the income in the return and asks if you agree.",
+   "tip": "With no reply the change is made, so answer each item even if you agree.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Form 26AS and AIS for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Tax audit report, if it applies",
+     "source": "office"
+    },
+    {
+     "name": "Form 16 and TDS certificates",
+     "source": "client"
+    },
+    {
+     "name": "Proof for the deduction or loss in question",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the proposed adjustment mentioned above. Our reply is given below.",
+   "points": [
+    "Item the Department proposes to change"
+   ],
+   "closing": [
+    "We request you to process the return without the proposed adjustment."
+   ],
+   "law": "1961 Act section 143(1)(a); Income-tax Act 2025 section 270(1)(a) and 270(2)",
+   "source": "https://www.incometax.gov.in/iec/foportal/help/all-topics/e-filing-services/prima%20facie%20adjustment-UM",
+   "confidence": "sure",
+   "note": "The 30 days count from the day the notice is issued. The final intimation under section 143(1) is a different paper."
+  },
+  {
+   "id": "it_133_6",
+   "name": "Request for information, section 133(6)",
+   "short": "Information request",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "133(6)",
+    "252(1)"
+   ],
+   "words": [
+    "calling for information"
+   ],
+   "reply_form": "Online reply (e-Proceedings)",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The Department asks for information, often about dealings with another person.",
+   "tip": "Give only what is asked, and check whose case the notice is about.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Ledger of the person named in the notice",
+     "source": "client"
+    },
+    {
+     "name": "Invoices or agreements for the dealings",
+     "source": "client"
+    },
+    {
+     "name": "Bank statements showing the payments",
+     "source": "client"
+    },
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Authorisation for the CA",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above. The information asked for is given below.",
+   "points": [
+    "Information asked for in the notice"
+   ],
+   "closing": [
+    "We will give any further detail you need."
+   ],
+   "law": "1961 Act section 133(6); Income-tax Act 2025 section 252(1)",
+   "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
+   "confidence": "sure",
+   "note": "The Act gives no fixed number of days, so use the date in the notice. On the portal, look under Other PAN/TAN if the notice is not listed under Self."
+  },
+  {
+   "id": "it_245",
+   "name": "Refund to be adjusted against old tax, section 245",
+   "short": "Refund adjustment",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "245",
+    "438"
+   ],
+   "words": [
+    "set off of refund",
+    "adjustment of refund",
+    "adjustment against demand"
+   ],
+   "reply_form": "Online reply (e-Proceedings)",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The Department wants to set a refund against tax it says is still unpaid.",
+   "tip": "Check the old demand on the portal before you agree to it.",
+   "figures": "demand",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Order or intimation for the old demand",
+     "source": "client"
+    },
+    {
+     "name": "Challans for tax already paid",
+     "source": "client"
+    },
+    {
+     "name": "Appeal, stay or rectification papers",
+     "source": "client"
+    },
+    {
+     "name": "Form 26AS for the year of the demand",
+     "source": "office"
+    },
+    {
+     "name": "Return and computation for the refund year",
+     "source": "office"
+    }
+   ],
+   "opening": "We refer to the intimation mentioned above on adjusting our refund. Our reply is given below.",
+   "points": [
+    "Old demand named in the intimation"
+   ],
+   "closing": [
+    "We request you to consider this reply before adjusting the refund."
+   ],
+   "law": "1961 Act section 245; Income-tax Act 2025 section 438",
+   "source": "https://www.taxsutra.com/lsi/act/section/print/147130",
+   "confidence": "check",
+   "note": "Confirm the reply date in the intimation. The Act only says it must be sent before the refund is adjusted, and gives no number of days."
+  },
+  {
+   "id": "it_penalty",
+   "name": "Income tax penalty notice",
+   "short": "Income tax penalty",
+   "area": "Income tax",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "270A",
+    "271(1)(b)",
+    "271(1)(c)",
+    "271A",
+    "271AAC",
+    "271AAC(1)",
+    "271B",
+    "271C",
+    "271D",
+    "271E",
+    "271H",
+    "272A",
+    "274",
+    "439",
+    "471"
+   ],
+   "words": [
+    "order imposing a penalty",
+    "penalty should not be imposed",
+    "penalty proceedings"
+   ],
+   "reply_form": "Online reply (e-Proceedings)",
+   "portal": "https://www.incometax.gov.in/iec/foportal/",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "The officer proposes a penalty and asks why it should not be charged.",
+   "tip": "Reply even if the tax itself is under appeal, and mention the appeal.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Assessment order for {period}",
+     "source": "client"
+    },
+    {
+     "name": "Return and computation for {period}",
+     "source": "office"
+    },
+    {
+     "name": "Appeal papers, if an appeal is filed",
+     "source": "client"
+    },
+    {
+     "name": "Proof for the point in question",
+     "source": "client"
+    },
+    {
+     "name": "Challans for tax paid",
+     "source": "client"
+    },
+    {
+     "name": "Authorisation for the CA",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the penalty notice mentioned above. Our reply is given below.",
+   "points": [],
+   "closing": [
+    "We request you to consider this reply and drop the proceedings."
+   ],
+   "law": "1961 Act sections 270A, 271 to 272A and 274; Income-tax Act 2025 sections 439 and 471",
+   "source": "https://www.taxsutra.com/lsi/act/section/print/147163",
+   "confidence": "check",
+   "note": "Confirm the penalty section and the reply date in the notice. For years up to FY 2025-26 (AY 2026-27) the 1961 Act still applies."
+  },
+  {
+   "id": "tds_default",
+   "name": "TDS default notice (short deduction, interest or late fee)",
+   "short": "TDS default",
+   "area": "TDS",
+   "event": "it_notice",
+   "extra": {},
+   "forms": [],
+   "sections": [
+    "200A",
+    "206CB",
+    "399"
+   ],
+   "words": [
+    "short deduction",
+    "short payment",
+    "default summary",
+    "justification report"
+   ],
+   "reply_form": "Correction statement on TRACES, or payment",
+   "portal": "https://www.tdscpc.gov.in",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "payment or correction due",
+   "about": "The TDS processing centre found short tax, interest or a late fee in a TDS statement.",
+   "tip": "Download the Justification Report first, because it shows how each amount was worked out.",
+   "figures": "demand",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Intimation and Justification Report",
+     "source": "office"
+    },
+    {
+     "name": "TDS statement filed, with its receipt",
+     "source": "office"
+    },
+    {
+     "name": "TDS challans for the quarter",
+     "source": "client"
+    },
+    {
+     "name": "Deductee list with PAN and amounts",
+     "source": "client"
+    },
+    {
+     "name": "Lower deduction certificates, if any",
+     "source": "client"
+    },
+    {
+     "name": "Ledger of the payments in question",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the intimation mentioned above on our TDS statement. Our reply is given below.",
+   "points": [
+    "Default shown in the intimation"
+   ],
+   "closing": [
+    "We request you to update your records."
+   ],
+   "law": "1961 Act sections 200A and 206CB; Income-tax Act 2025 section 399",
+   "source": "https://www.taxsutra.com/lsi/act/section/print/147085",
+   "confidence": "check",
+   "note": "Confirm in the intimation by when to pay or correct. Paying is not enough, as the challan must also be linked to the statement on TRACES."
+  },
+  {
+   "id": "other",
+   "name": "Other notice",
+   "short": "Other notice",
+   "area": "Other",
+   "event": "",
+   "extra": {},
+   "forms": [],
+   "sections": [],
+   "words": [],
+   "reply_form": "As the notice says",
+   "portal": "",
+   "reply_days": null,
+   "reply_unit": "days",
+   "date_is": "reply due",
+   "about": "Any other notice or letter that needs a reply.",
+   "tip": "Write down each point asked, so that none is missed.",
+   "figures": "none",
+   "interest": false,
+   "papers": [
+    {
+     "name": "Notice with all its annexures",
+     "source": "client"
+    },
+    {
+     "name": "Earlier letters on this matter",
+     "source": "client"
+    },
+    {
+     "name": "Records asked for in the notice",
+     "source": "client"
+    }
+   ],
+   "opening": "We refer to the notice mentioned above. Our reply is given below.",
+   "points": [],
+   "closing": [
+    "We request you to take this reply on record and consider it."
+   ],
+   "law": "",
+   "source": "",
+   "confidence": "check",
+   "note": "Confirm the reply date and how to reply from the notice."
+  }
+ ],
+ "interest": {
+  "gst50_1": {
+   "name": "GST interest on late tax",
+   "rate": 18,
+   "per": "year",
+   "days": 365,
+   "law": "CGST Act section 50(1); CGST Rules, rule 88B; Notification 13/2017-Central Tax",
+   "source": "https://gstcouncil.gov.in/sites/default/files/2024-04/notfctn-13-central-tax-english.pdf",
+   "also": [
+    "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/acts/2017_CGST_act/active/chapter10/section50_v1.00.html",
+    "https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter9/rule88b_v1.00.html"
+   ],
+   "checked": "2026-12-31",
+   "confidence": "sure",
+   "note": "This is interest on the whole amount left. For tax in a late return, the law counts only the part paid in cash, and leaves out cash that was already in the cash ledger from the due date. Interest on wrongly used credit runs from the day it was used. Penalty and late fee are not included."
+  }
+ }
+}

@@ -29,6 +29,10 @@ try {
   if ($p.ExitCode -or -not (Select-String -Quiet "sebi_circulars" smoke/list.txt)) { throw "--list printed no sources" }
   "sources listed"
 
+  $p = Start-Process $Exe "--self-test" -Wait -PassThru -RedirectStandardOutput smoke/selftest.txt -RedirectStandardError smoke/selftest-errors.txt
+  if ($p.ExitCode -or -not (Select-String -Quiet "self-test passed" smoke/selftest.txt)) { Get-Content smoke/selftest-errors.txt; throw "self-test failed" }
+  "self-test passed"
+
   Start-Process $Exe
   $w = Wait-Until 90 { Window }
   if (-not $w) { throw "no window after 90 seconds" }
@@ -51,7 +55,7 @@ try {
   if (-not (Wait-Until 30 { -not (Get-Process Notified -ErrorAction SilentlyContinue) })) { throw "still running 30 seconds after closing" }
   if (Get-ChildItem "$env:LOCALAPPDATA\Notified-runtime\_MEI*" -ErrorAction SilentlyContinue) { throw "unpacked files were left behind" }
   "closed cleanly"
-  if (Test-Path $log) { if (Select-String -Quiet "ERROR|Traceback" $log) { throw "errors in the log" } }
+  if (Test-Path $log) { if (Select-String -Quiet -CaseSensitive " (ERROR|CRITICAL) |^Traceback" $log) { throw "errors in the log" } }
 } catch {
   Picture "failed"
   throw

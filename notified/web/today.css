@@ -1,61 +1,127 @@
 /* Today. The hero is the inside cover of the register: the same cloth, with the next three weeks on its edge. */
 .hero { flex: none; margin: -22px -30px 0; padding: 30px 30px 20px; background: var(--texture), var(--field); color: var(--field-ink); }
 .hero-t { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-.hero h1 { font-size: clamp(30px, 4.6cqi, 50px); max-width: 17em; overflow-wrap: anywhere; }
-.hero p { margin: 10px 0 0; font-size: 15px; color: var(--field-dim); max-width: 68ch; }
-#view-today .scroll { padding-top: 24px; }
+.hero h1 { font-size: clamp(28px, 3.7cqi, 38px); overflow-wrap: anywhere; }
+.hero-t > div { min-width: 0; }
+.hero p { margin: 8px 0 0; font-size: 15px; color: var(--field-dim); }
+.hero p b { margin-right: 10px; font-weight: 600; color: var(--field-ink); }
+.hero p .linkish { margin-right: 10px; font-size: inherit; font-weight: 600; color: var(--field-ink); text-align: left; }
+.hero p .linkish:hover { color: var(--alert); }
+/* the day is closed: one large stamp where the button was */
+.hero .stamp { flex: none; margin: 4px 14px 0 0; padding: 5px 20px 3px; border-width: 2.5px; border-radius: 8px; font-size: 27px; color: var(--alert); transform: rotate(-5deg); }
+#view-today .scroll { padding-top: 20px; }
 
-.btn-gold { flex: none; padding: 10px 16px; background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
-.btn-gold:hover { background: var(--mark-hover); border-color: var(--mark-hover); }
+.btn.btn-gold { flex: none; min-height: 40px; padding: 8px 20px; font-size: var(--t3); background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
+.btn.btn-gold:hover:not(:disabled) { background: var(--mark-hover); border-color: var(--mark-hover); }
 
-.strip { display: grid; grid-template-columns: repeat(23, minmax(0, 1fr)); margin-top: 24px; }
+.strip { display: grid; grid-template-columns: repeat(23, minmax(0, 1fr)); margin-top: 26px; }
 .strip > * {
-  display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 58px; padding: 9px 0 0;
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 76px; padding: 5px 0 6px;
   border: 0; border-top: 1px solid var(--field-line); background: none; color: var(--field-dim);
   font-size: 13px; font-variant-numeric: tabular-nums;
 }
-.strip .we:not(.due, .now) { border-top-color: transparent; }
-.strip .now { padding-top: 7px; border-top: 3px solid var(--field-ink); color: var(--field-ink); font-weight: 700; }
-.strip b { display: grid; place-items: center; width: 26px; height: 26px; margin-top: -4px; border-radius: 50%; background: var(--mark); color: var(--on-mark); box-shadow: var(--raise-2); transition: transform .12s ease-out; }
-.strip button:hover b { background: var(--mark-hover); transform: translateY(-2px); }
-.strip .ok b { background: none; box-shadow: inset 0 0 0 1.5px var(--field-dim); color: var(--field-dim); }
+.strip .we { background: color-mix(in srgb, var(--field-ink) 5%, transparent); }
+.strip em { position: absolute; bottom: 100%; margin-bottom: 3px; font: 600 12px/1.2 var(--sans); color: var(--field-ink); }
+.strip b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 400; }
+.strip .soon b { font-weight: 600; color: var(--field-ink); }
+.strip .now { padding-top: 3px; border-top: 3px solid var(--field-ink); color: var(--field-ink); }
+.strip .now b { font-weight: 700; }
+/* filled: something is due now. What is still ahead has a bar, higher with more to file */
+.strip .due.now:not(.ok) b { background: var(--mark); color: var(--on-mark); box-shadow: var(--raise-2); }
+.strip .due.ok b { box-shadow: inset 0 0 0 1.5px var(--field-dim); color: var(--field-dim); }
+.strip u { width: 8px; border-radius: 2px; background: var(--mark); }
+.strip button:hover { background: color-mix(in srgb, var(--field-ink) 10%, transparent); }
+.strip button:hover b { color: var(--field-ink); }
+.strip .now:not(.ok):hover b { color: var(--on-mark); background: var(--mark-hover); }
 .strip small { font-size: 12px; font-weight: 400; color: var(--field-ink); white-space: nowrap; }
 
 .strip i { display: block; font-style: normal; line-height: 1.3; text-align: center; }
 
-.row.is-update { cursor: pointer; }
+#view-today .is-update { cursor: pointer; }
 .row.is-update.is-selected { background: var(--select); }
 .row .flag-check { color: var(--amber); font-weight: 600; }
-.row .cl.is-filed { text-decoration: line-through; opacity: .75; }
-.is-guide { margin: -16px 4px 28px; font-size: 12px; }
+.is-guide { margin: -8px 0 20px; font-size: 12px; }
+#view-today .tray.is-slim { margin: -8px 0 20px; }
+
+/* a filing: its name and what to know about it, how far it is, then its clients on one line */
+.fr { display: contents; } /* its lines are lines of the row, so the clients may run on under the button */
+.fr > * { grid-column: 2 / -1; }
+.row > .fr > .fr-h { grid-column: 2; }
+.row:has(> .fr) > .a { grid-row: 1 / span 3; }
+.row:has(> .fr) > .r { grid-column: 3; grid-row: 1; }
+.fr-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.fr-h .s { margin-top: 0; }
+.fr .meter { display: flex; margin-top: 5px; }
+.row .s.who-line { flex-wrap: nowrap; overflow: hidden; margin-top: 3px; }
+.row .s.is-notice { flex-wrap: nowrap; margin-top: 3px; } .is-notice .cl { flex: 0 1 auto; min-width: 0; } .is-notice > .one-line { flex: 0 1 auto; }
+.who-line .cl { flex: none; }
+.who-line .cl:only-of-type { flex: 0 1 auto; min-width: 0; }
+.who-line .linkish { flex: none; }
+.who-line .linkish, .who-end .linkish { font-size: var(--t2); }
+.who-all { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--r-md); background: var(--sheet); }
+.who-all > input { width: 100%; max-width: 280px; height: var(--h); margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--sheet); font-size: var(--t2); }
+.who-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 18px; max-height: 300px; overflow-y: auto; }
+.who-grid > div { display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 32px; border-bottom: 1px solid var(--rule); }
+.who-grid > div:has(:checked) { background: var(--accent-wash); }
+.who-grid .cl { min-width: 0; color: var(--ink); }
+.who-end { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.sec-h .stamp { font-size: 11px; }
 #view-today aside .linkish { font-size: 13px; text-align: left; }
 
-.practice { display: flex; justify-content: space-between; align-items: center; gap: 20px; max-width: 860px; padding: 0 8px 18px 4px; border-bottom: 1px solid var(--rule-strong); }
+.practice { display: flex; justify-content: space-between; align-items: center; gap: 20px; max-width: 860px; padding: 0 0 18px; }
 .practice p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
-.practice .seg button { padding: 6px 16px; }
 
 /* first run: three steps, in the order they are done */
-.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; max-width: 860px; }
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0 var(--pad) 0 0; max-width: 860px; border: 1px solid var(--rule-strong); border-radius: var(--r-lg); background: var(--sheet); box-shadow: var(--lay); }
+.steps li:last-child { border-bottom: 0; }
 .steps li { counter-increment: step; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 20px 8px 20px 0; border-bottom: 1px solid var(--rule); }
 .steps li::before { content: counter(step); font: 400 38px/1 var(--serif); color: var(--accent); text-align: center; }
 .steps h2 { margin: 0; font: 400 21px/1.25 var(--serif); }
 .steps p { margin: 3px 0 0; color: var(--ink-2); max-width: 56ch; }
 .steps .r { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.steps .btn { padding: 8px 15px; }
-.skip { margin: 20px 0 0 4px; font-size: 13px; }
+.skip { margin: 20px 0 0; font-size: 13px; }
 
 /* the "Mark filed" sheet */
-.fl { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--rule); }
-.fl label { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13.5px; cursor: pointer; }
-.fl.is-all { font-weight: 600; }
+#filed.is-many { width: min(600px, calc(100vw - 48px)); }
+#filed.is-many[open] { display: flex; flex-direction: column; }
+#filed.is-many form { display: flex; flex-direction: column; min-height: 0; }
+.filed-top.has-find { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; }
+.fl { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; align-items: center; min-height: 42px; padding: 4px 8px; border-bottom: 1px solid var(--rule); }
+.fl:last-child { border-bottom: 0; }
+#filedNames { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); } #filedNames:empty { display: none; }
+#filedNames b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.fl:not(.is-all):has(:checked) { background: var(--accent-wash); }
+.fl label { user-select: none; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--t3); cursor: pointer; }
+.fl.is-all { position: sticky; top: 0; z-index: 1; font-weight: 600; background: var(--band); border-color: var(--rule-strong); }
 .fl small { display: block; font-size: 12px; color: var(--ink-2); }
-.fl > input { min-width: 0; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--paper); padding: 5px 8px; font-size: 13px; }
-#filedList { max-height: 42vh; overflow-y: auto; margin-bottom: 14px; }
+.fl > input { min-width: 0; height: 32px; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--sheet); padding: 5px 8px; font-size: 13px; }
+#filedList { max-height: min(48vh, 480px); overflow-y: auto; margin-bottom: 14px; }
+#filed.is-many #filedList { min-height: 90px; border: 1px solid var(--rule-strong); border-radius: var(--r-md); }
 #filedList .field { margin-bottom: 0; }
+.filed-count { margin: auto auto auto 0; font-size: var(--t2); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 @container main (max-width: 860px) {
   .strip { grid-template-columns: repeat(16, minmax(0, 1fr)); }
   .strip > :nth-child(n + 17) { display: none; }
 }
-@media (max-height: 700px) { .hero { padding-block: 20px 12px; } .strip { margin-top: 16px; } .hero h1 { font-size: clamp(27px, 3.8cqi, 42px); } }
+@media (max-height: 700px) { .hero { padding-block: 20px 12px; } .strip { margin-top: 20px; } .strip > * { min-height: 70px; } .hero h1 { font-size: clamp(25px, 3.3cqi, 32px); } .hero p { margin-top: 4px; font-size: 14px; } }
 @container main (max-width: 900px) { #view-today aside { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } }
+
+/* whose work, beside the one thing to press */
+.hero-r { display: flex; align-items: center; gap: 12px; flex: none; }
+.hero .whose { min-height: 40px; max-width: 150px; border-color: var(--field-line); background-color: var(--field-2); color: var(--field-ink); }
+.hero .whose:hover { border-color: var(--field-dim); }
+.hero .whose option { background: var(--sheet); color: var(--ink); }
+.sec-h > span .linkish { margin-left: 12px; }
+
+/* "Mark filed": which ones are ticked, those filed or those left open */
+#filed .seg { display: flex; margin: 0 0 14px; }
+#filed .seg button { flex: 1; min-height: 32px; }
+.fl-open { display: none; margin-left: auto; padding: 0 12px; text-align: right; font-size: 13px; font-weight: 600; color: var(--amber); }
+#filed.is-except .fl:not(.is-all):has(label :checked) > input { display: none; }
+#filed.is-except .fl:not(.is-all):has(label :checked) > .fl-open { display: block; }
+#filed.is-except .fl:not(.is-all):has(:checked) { background: var(--amber-wash); }
+#filed .sheet-actions { align-items: center; }
+.filed-count:not(:empty) { font-weight: 600; color: var(--ink); }
+@container main (max-width: 720px) { .hero-r { flex-direction: column-reverse; align-items: flex-end; gap: 8px; } }
+#view-today .row.is-done > .r { min-height: 28px; } /* the stamp takes the place of the button, and nothing under it moves */
