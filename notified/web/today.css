@@ -1,0 +1,61 @@
+/* Today. The hero is the inside cover of the register: the same cloth, with the next three weeks on its edge. */
+.hero { flex: none; margin: -22px -30px 0; padding: 30px 30px 20px; background: var(--texture), var(--field); color: var(--field-ink); }
+.hero-t { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+.hero h1 { font-size: clamp(30px, 4.6cqi, 50px); max-width: 17em; overflow-wrap: anywhere; }
+.hero p { margin: 10px 0 0; font-size: 15px; color: var(--field-dim); max-width: 68ch; }
+#view-today .scroll { padding-top: 24px; }
+
+.btn-gold { flex: none; padding: 10px 16px; background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
+.btn-gold:hover { background: var(--mark-hover); border-color: var(--mark-hover); }
+
+.strip { display: grid; grid-template-columns: repeat(23, minmax(0, 1fr)); margin-top: 24px; }
+.strip > * {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 58px; padding: 9px 0 0;
+  border: 0; border-top: 1px solid var(--field-line); background: none; color: var(--field-dim);
+  font-size: 13px; font-variant-numeric: tabular-nums;
+}
+.strip .we:not(.due, .now) { border-top-color: transparent; }
+.strip .now { padding-top: 7px; border-top: 3px solid var(--field-ink); color: var(--field-ink); font-weight: 700; }
+.strip b { display: grid; place-items: center; width: 26px; height: 26px; margin-top: -4px; border-radius: 50%; background: var(--mark); color: var(--on-mark); box-shadow: var(--raise-2); transition: transform .12s ease-out; }
+.strip button:hover b { background: var(--mark-hover); transform: translateY(-2px); }
+.strip .ok b { background: none; box-shadow: inset 0 0 0 1.5px var(--field-dim); color: var(--field-dim); }
+.strip small { font-size: 12px; font-weight: 400; color: var(--field-ink); white-space: nowrap; }
+
+.strip i { display: block; font-style: normal; line-height: 1.3; text-align: center; }
+
+.row.is-update { cursor: pointer; }
+.row.is-update.is-selected { background: var(--select); }
+.row .flag-check { color: var(--amber); font-weight: 600; }
+.row .cl.is-filed { text-decoration: line-through; opacity: .75; }
+.is-guide { margin: -16px 4px 28px; font-size: 12px; }
+#view-today aside .linkish { font-size: 13px; text-align: left; }
+
+.practice { display: flex; justify-content: space-between; align-items: center; gap: 20px; max-width: 860px; padding: 0 8px 18px 4px; border-bottom: 1px solid var(--rule-strong); }
+.practice p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+.practice .seg button { padding: 6px 16px; }
+
+/* first run: three steps, in the order they are done */
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0; max-width: 860px; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 20px 8px 20px 0; border-bottom: 1px solid var(--rule); }
+.steps li::before { content: counter(step); font: 400 38px/1 var(--serif); color: var(--accent); text-align: center; }
+.steps h2 { margin: 0; font: 400 21px/1.25 var(--serif); }
+.steps p { margin: 3px 0 0; color: var(--ink-2); max-width: 56ch; }
+.steps .r { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.steps .btn { padding: 8px 15px; }
+.skip { margin: 20px 0 0 4px; font-size: 13px; }
+
+/* the "Mark filed" sheet */
+.fl { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 12px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--rule); }
+.fl label { display: flex; align-items: center; gap: 9px; min-width: 0; font-size: 13.5px; cursor: pointer; }
+.fl.is-all { font-weight: 600; }
+.fl small { display: block; font-size: 12px; color: var(--ink-2); }
+.fl > input { min-width: 0; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--paper); padding: 5px 8px; font-size: 13px; }
+#filedList { max-height: 42vh; overflow-y: auto; margin-bottom: 14px; }
+#filedList .field { margin-bottom: 0; }
+
+@container main (max-width: 860px) {
+  .strip { grid-template-columns: repeat(16, minmax(0, 1fr)); }
+  .strip > :nth-child(n + 17) { display: none; }
+}
+@media (max-height: 700px) { .hero { padding-block: 20px 12px; } .strip { margin-top: 16px; } .hero h1 { font-size: clamp(27px, 3.8cqi, 42px); } }
+@container main (max-width: 900px) { #view-today aside { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } }

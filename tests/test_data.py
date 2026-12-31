@@ -466,6 +466,16 @@ def test_upgrade_app_edit_after_the_file():
     assert d.store(lambda s: s.covered_to("fake")) == ago(0)
 
 
+def test_first_read_goes_by_each_column():
+    """The tracker was saved after the last stamp in the app, but before the owner was changed there."""
+    from datetime import datetime
+    from notified.usercols import _first_sight
+    now = {"Status": "Reviewed / noted", "Owner": "Kiran", "Due": "", "Notes": ""}
+    at = {"Status": "2026-12-01T10:00:00", "Owner": "2026-12-03T10:00:00"}
+    file = [{"Status": "Reviewed / noted", "Owner": "Asha", "Due": "2026-12-20", "Notes": ""}]
+    assert _first_sight(now, file, at, datetime(2026, 12, 2, 10)) == {"Due": "2026-12-20"}
+
+
 def test_history_lost_but_tracker_there():
     d = Desk()
     d.run()
@@ -935,6 +945,38 @@ def test_settings():
     p.write_text("{half", encoding="utf-8")
     assert runner.Settings.load().watch_terms == []
     assert p.with_name("settings.unreadable.json").read_text() == "{half"
+
+
+def test_damaged_workbooks_are_let_go():
+    """Windows won't rename a file that is still open here, and openpyxl leaves some damaged ones open."""
+    import builtins
+    import zipfile
+    from notified import clients, excel
+    good = Path(tempfile.mkdtemp()) / "t.xlsx"
+    clients.write_template(good)
+    for part in ("xl/styles.xml", "xl/worksheets/sheet1.xml", "xl/workbook.xml"):
+        bad = good.with_name("bad.xlsx")
+        with zipfile.ZipFile(good) as a, zipfile.ZipFile(bad, "w") as b:
+            for n in a.namelist():
+                b.writestr(n, a.read(n)[:200] if n == part else a.read(n))
+        for read in (excel.read_sheets, clients._table):
+            real, opened = builtins.open, []
+            builtins.open = lambda *a, **k: opened.append(real(*a, **k)) or opened[-1]
+            try:
+                read(bad)
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                builtins.open = real
+            assert opened and all(f.closed for f in opened), (part, read)
+
+
+def test_coloured_statuses_show_in_excel():
+    """Excel takes a conditional fill from bgColor."""
+    import re
+    src = Path(sys.modules["notified.excel"].__file__).read_text(encoding="utf-8")
+    fills = re.findall(r'PatternFill\("solid", fgColor="(\w+)", bgColor="(\w+)"\), Font', src)
+    assert len(fills) == 2 and all(a == b for a, b in fills)
 
 
 if __name__ == "__main__":

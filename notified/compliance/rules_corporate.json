@@ -1,0 +1,5151 @@
+{
+ "checked": "2026-12-30",
+ "rules": [
+  {
+   "id": "aoc4_fy2526",
+   "name": "Yearly accounts to the Registrar (FY 2025-26)",
+   "form": "AOC-4",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "01-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Get the accounts signed after Board approval, then audited and adopted at the AGM.",
+    "Pick the right form: AOC-4, AOC-4 XBRL or AOC-4 NBFC (Ind AS). Add AOC-4 CFS if there are subsidiaries, associates or joint ventures.",
+    "Fill in the linked extracts of the Board's report and the auditor's report.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Signed balance sheet, profit and loss account and notes",
+    "Auditor's report",
+    "Board's report and annexures",
+    "AGM notice and AGM date",
+    "AOC-1 for subsidiaries, if any"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 137; MCA General Circulars 05/2026 and 07/2026",
+   "source": "https://ibclaw.in/mca-extends-aoc-4-filing-deadline-for-fy-2025-26-to-31-01-2027-without-additional-fees-mca-general-circular-no-07-2026-dated-30-12-2026/",
+   "confidence": "sure",
+   "note": "31 January 2027 is the last day without extra fee. If you miss it, the extra fee is counted from the original date (30 days after the AGM). A company formed on or after 1 January 2026 may have its first accounts only up to 31 March 2027: then mark this not applicable."
+  },
+  {
+   "id": "aoc4",
+   "name": "Yearly accounts to the Registrar",
+   "form": "AOC-4",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company that holds an AGM.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "after": "agm",
+    "days": 30,
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Get the accounts signed after Board approval, then audited and adopted at the AGM.",
+    "Pick the right form: AOC-4, AOC-4 XBRL or AOC-4 NBFC (Ind AS). Add AOC-4 CFS if there are subsidiaries, associates or joint ventures.",
+    "Fill in the linked extracts of the Board's report and the auditor's report.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Signed balance sheet, profit and loss account and notes",
+    "Auditor's report",
+    "Board's report and annexures",
+    "AGM notice and AGM date",
+    "AOC-1 for subsidiaries, if any"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 137; Companies (Accounts) Rules 2014, rule 12",
+   "source": "https://ca2013.com/137-copy-of-financial-statement-to-be-filed-with-registrar/",
+   "confidence": "sure",
+   "note": "If no AGM was held, file within 30 days of the last date on which it should have been held, with the reasons."
+  },
+  {
+   "id": "aoc4_opc",
+   "name": "Yearly accounts to the Registrar (one person company)",
+   "form": "AOC-4",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every one person company.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "09-27",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Get the accounts audited and signed by the director.",
+    "Enter the sole member's approval in the minutes book. No AGM is needed.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Signed accounts",
+    "Auditor's report",
+    "Board's report",
+    "Member's resolution adopting the accounts"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 137(1), third proviso",
+   "source": "https://ca2013.com/137-copy-of-financial-statement-to-be-filed-with-registrar/",
+   "confidence": "sure",
+   "note": "180 days from 31 March."
+  },
+  {
+   "id": "csr2_fy2526",
+   "name": "CSR report (FY 2025-26)",
+   "form": "CSR-2",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "every": "year",
+    "date": "01-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Check last year's figures again: net worth of Rs 500 crore, turnover of Rs 1,000 crore or net profit of Rs 5 crore.",
+    "List each CSR project, the amount spent and the CSR-1 number of each agency.",
+    "Check that unspent money was moved in time: by 30 April for ongoing projects and by 30 September for the rest.",
+    "Fill in CSR-2 with AOC-4 and save the SRN."
+   ],
+   "keep_ready": [
+    "CSR policy and committee details",
+    "Net profit working under section 198",
+    "Project-wise spending",
+    "CFO's certificate on use of funds"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Accounts) Rules 2014, rule 12(1B); Companies Act 2013, section 135",
+   "source": "https://ca2013.com/rule-12-companies-accounts-rules2014/",
+   "confidence": "check",
+   "note": "CSR-2 goes with AOC-4. In some earlier years MCA gave it a separate later date. The date shown is the AOC-4 date for FY 2025-26. The circulars do not name CSR-2, so check on the MCA site."
+  },
+  {
+   "id": "csr2",
+   "name": "CSR report",
+   "form": "CSR-2",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "after": "agm",
+    "days": 30,
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Check last year's figures again: net worth of Rs 500 crore, turnover of Rs 1,000 crore or net profit of Rs 5 crore.",
+    "List each CSR project, the amount spent and the CSR-1 number of each agency.",
+    "Check that unspent money was moved in time: by 30 April for ongoing projects and by 30 September for the rest.",
+    "Fill in CSR-2 with AOC-4 and save the SRN."
+   ],
+   "keep_ready": [
+    "CSR policy and committee details",
+    "Net profit working under section 198",
+    "Project-wise spending",
+    "CFO's certificate on use of funds"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Accounts) Rules 2014, rule 12(1B); Companies Act 2013, section 135",
+   "source": "https://ca2013.com/rule-12-companies-accounts-rules2014/",
+   "confidence": "check",
+   "note": "CSR-2 goes with AOC-4. In some earlier years MCA gave it a separate later date. Check whether a separate date is announced this year."
+  },
+  {
+   "id": "csr_unspent_ongoing",
+   "name": "Move unspent CSR money for ongoing projects",
+   "form": "CSR transfer",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "every": "year",
+    "date": "04-30",
+    "from": "2026-03-31"
+   },
+   "steps": [
+    "Work out what is unspent on each ongoing project at 31 March.",
+    "Move it to the Unspent CSR Account, a separate account with a scheduled bank for that year.",
+    "Spend it on the project within three financial years."
+   ],
+   "keep_ready": [
+    "Project-wise spending up to 31 March",
+    "Board approval of each ongoing project",
+    "Bank account details"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 135(6)",
+   "source": "https://ca2013.com/135-corporate-social-responsibility/",
+   "confidence": "sure",
+   "note": "Within 30 days of the end of the financial year. If nothing is unspent on an ongoing project, mark this not applicable.",
+   "task": true
+  },
+  {
+   "id": "csr_unspent_other",
+   "name": "Move other unspent CSR money to a government fund",
+   "form": "CSR transfer",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies covered by CSR (section 135).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "csr": true
+    }
+   },
+   "maybe": [
+    "csr"
+   ],
+   "due": {
+    "every": "year",
+    "date": "09-30",
+    "from": "2026-03-31"
+   },
+   "steps": [
+    "Work out what is unspent and does not belong to an ongoing project.",
+    "Move it to a fund named in Schedule VII, such as the PM National Relief Fund.",
+    "Give the reasons for the shortfall in the Board's report."
+   ],
+   "keep_ready": [
+    "CSR amount due and spent for the year",
+    "Proof of the transfer"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 135(5) and Schedule VII",
+   "source": "https://ca2013.com/135-corporate-social-responsibility/",
+   "confidence": "sure",
+   "note": "Within six months of the end of the financial year. If nothing is unspent, mark this not applicable.",
+   "task": true
+  },
+  {
+   "id": "mgt7_fy2526",
+   "name": "Annual return (FY 2025-26)",
+   "form": "MGT-7",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company except a small company or one person company.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "small_company": false
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "01-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Update the register of members, share transfers and director changes up to 31 March.",
+    "List the Board, committee and general meetings held in the year with attendance.",
+    "Get MGT-8 from a practising CS if the company is listed, or has paid-up capital of Rs 10 crore or more or turnover of Rs 50 crore or more.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders and debenture holders",
+    "Share transfers in the year",
+    "Meeting dates and attendance",
+    "Directors' and KMP details and pay",
+    "MGT-8, if needed"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11; MCA General Circular 05/2026",
+   "source": "https://blog.saginfotech.com/wp-content/uploads/2026/10/mca-due-date-general-circular.pdf",
+   "confidence": "sure",
+   "note": "31 January 2027 is the last day without extra fee. If you miss it, the extra fee is counted from the original date (60 days after the AGM). If the AGM was held after 2 December 2026, the 60 days end later than 31 January: use that date."
+  },
+  {
+   "id": "mgt7",
+   "name": "Annual return",
+   "form": "MGT-7",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company except a small company or one person company.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "small_company": false
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "after": "agm",
+    "days": 60,
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Update the register of members, share transfers and director changes up to 31 March.",
+    "List the Board, committee and general meetings held in the year with attendance.",
+    "Get MGT-8 from a practising CS if the company is listed, or has paid-up capital of Rs 10 crore or more or turnover of Rs 50 crore or more.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders and debenture holders",
+    "Share transfers in the year",
+    "Meeting dates and attendance",
+    "Directors' and KMP details and pay",
+    "MGT-8, if needed"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11",
+   "source": "https://ca2013.com/annual-return/",
+   "confidence": "sure",
+   "note": "If no AGM was held, count 60 days from the last date on which it should have been held."
+  },
+  {
+   "id": "mgt7a_small_fy2526",
+   "name": "Annual return, short form (FY 2025-26)",
+   "form": "MGT-7A",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Small companies.",
+   "applies": {
+    "types": [
+     "private"
+    ],
+    "facts": {
+     "small_company": true
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "01-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Update the list of members and directors up to 31 March.",
+    "List the Board meetings held in the year.",
+    "Fill in MGT-7A. MGT-8 is not needed.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders",
+    "Meeting dates and attendance",
+    "Directors' details",
+    "Turnover and net worth"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11; MCA General Circular 05/2026",
+   "source": "https://blog.saginfotech.com/wp-content/uploads/2026/10/mca-due-date-general-circular.pdf",
+   "confidence": "sure",
+   "note": "31 January 2027 is the last day without extra fee. If you miss it, the extra fee is counted from the original date (60 days after the AGM). Small company means paid-up capital up to Rs 10 crore and turnover up to Rs 100 crore (from 1 December 2025). A public, holding, subsidiary or section 8 company is never small. If the AGM was held after 2 December 2026, the 60 days end later than 31 January: use that date."
+  },
+  {
+   "id": "mgt7a_small",
+   "name": "Annual return, short form",
+   "form": "MGT-7A",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Small companies.",
+   "applies": {
+    "types": [
+     "private"
+    ],
+    "facts": {
+     "small_company": true
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "after": "agm",
+    "days": 60,
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Update the list of members and directors up to 31 March.",
+    "List the Board meetings held in the year.",
+    "Fill in MGT-7A. MGT-8 is not needed.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders",
+    "Meeting dates and attendance",
+    "Directors' details",
+    "Turnover and net worth"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11",
+   "source": "https://ca2013.com/annual-return/",
+   "confidence": "sure",
+   "note": "Small company means paid-up capital up to Rs 10 crore and turnover up to Rs 100 crore (from 1 December 2025). A public, holding, subsidiary or section 8 company is never small."
+  },
+  {
+   "id": "mgt7a_opc_fy2526",
+   "name": "Annual return, short form (FY 2025-26)",
+   "form": "MGT-7A",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every one person company.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "01-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "Update the list of members and directors up to 31 March.",
+    "List the Board meetings held in the year.",
+    "Fill in MGT-7A. MGT-8 is not needed.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders",
+    "Meeting dates and attendance",
+    "Directors' details",
+    "Turnover and net worth"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11; MCA General Circular 05/2026",
+   "source": "https://blog.saginfotech.com/wp-content/uploads/2026/10/mca-due-date-general-circular.pdf",
+   "confidence": "sure",
+   "note": "31 January 2027 is the last day without extra fee. If you miss it, the extra fee is counted from the original date."
+  },
+  {
+   "id": "mgt7a_opc",
+   "name": "Annual return, short form",
+   "form": "MGT-7A",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every one person company.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "11-26",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "Update the list of members and directors up to 31 March.",
+    "List the Board meetings held in the year.",
+    "Fill in MGT-7A. MGT-8 is not needed.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "List of shareholders",
+    "Meeting dates and attendance",
+    "Directors' details",
+    "Turnover and net worth"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 92; Companies (Management and Administration) Rules 2014, rule 11",
+   "source": "https://ca2013.com/annual-return/",
+   "confidence": "check",
+   "note": "A one person company has no AGM and the law gives no clear start for the 60 days. This date is 60 days after 27 September, the last date for its AOC-4. Some use 29 November."
+  },
+  {
+   "id": "agm_notice",
+   "name": "Send the AGM notice and annual report to members",
+   "form": "AGM notice",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company that holds an AGM.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "after": "agm",
+    "days": -22
+   },
+   "steps": [
+    "Hold a Board meeting to approve the accounts, Board's report and AGM notice.",
+    "Send the notice, accounts, Board's report and auditor's report to every member, director and auditor.",
+    "Keep proof of sending."
+   ],
+   "keep_ready": [
+    "Signed accounts and auditor's report",
+    "Board's report",
+    "AGM notice with explanatory statement",
+    "Members' e-mail and postal addresses"
+   ],
+   "law": "Companies Act 2013, sections 101 and 136",
+   "source": "https://ca2013.com/notice-of-meeting/",
+   "confidence": "sure",
+   "note": "Members need 21 clear days, not counting the day of sending or the day of the AGM. Allow two more days if you post it. Shorter notice needs written or e-mail consent from 95% of the members entitled to vote. A section 8 company needs 14 clear days.",
+   "task": true
+  },
+  {
+   "id": "agm",
+   "name": "Hold the annual general meeting",
+   "form": "AGM",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company except a one person company.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "after": "agm",
+    "days": 0
+   },
+   "steps": [
+    "Check quorum, then adopt the accounts and declare any dividend.",
+    "Reappoint directors who retire by rotation, if that applies.",
+    "Appoint or reappoint the auditor if the term has ended.",
+    "Enter the AGM date in this app. The AOC-4 and annual return dates follow from it.",
+    "Write and sign the minutes within 30 days."
+   ],
+   "keep_ready": [
+    "AGM notice and proof of sending",
+    "Attendance sheet and proxies",
+    "Signed accounts and reports",
+    "Registers to be kept open at the meeting"
+   ],
+   "law": "Companies Act 2013, section 96",
+   "source": "https://ca2013.com/annual-general-meeting/",
+   "confidence": "sure",
+   "note": "Last date is 30 September, and not more than 15 months after the last AGM. The first AGM can be up to 31 December. The 100 largest listed companies must hold it by 31 August.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_four",
+   "name": "Hold four Board meetings this year",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies other than small companies, one person companies and recognised start-ups.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ],
+    "facts": {
+     "small_company": false
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "12-31",
+    "calendar_year": true
+   },
+   "steps": [
+    "Count the Board meetings held from 1 January to 31 December. There must be at least four.",
+    "Check that no two meetings are more than 120 days apart.",
+    "If one is missing, call it now with at least seven days' notice."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173; Secretarial Standard SS-1",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A listed company must also hold four in each financial year. A private company that is a recognised start-up needs only one in each half-year. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_small_h1",
+   "name": "Hold the Board meeting for January to June",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Small companies.",
+   "applies": {
+    "types": [
+     "private"
+    ],
+    "facts": {
+     "small_company": true
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "calendar_year": true
+   },
+   "steps": [
+    "Check that one Board meeting was held from January to June.",
+    "If not, call it now with at least seven days' notice.",
+    "Leave at least 90 days before the meeting for July to December."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_small",
+   "name": "Hold the Board meeting for July to December",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Small companies.",
+   "applies": {
+    "types": [
+     "private"
+    ],
+    "facts": {
+     "small_company": true
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "year",
+    "date": "12-31",
+    "calendar_year": true
+   },
+   "steps": [
+    "Check that one Board meeting was held from July to December.",
+    "Check that it was at least 90 days after the one for January to June.",
+    "If it is missing, call it now with at least seven days' notice."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_opc_h1",
+   "name": "Hold the Board meeting for January to June",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "One person companies with more than one director.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "calendar_year": true
+   },
+   "steps": [
+    "If there is only one director, mark this not applicable.",
+    "Check that one Board meeting was held from January to June.",
+    "If not, call it now with at least seven days' notice.",
+    "Leave at least 90 days before the meeting for July to December."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "board_meetings_opc",
+   "name": "Hold the Board meeting for July to December",
+   "form": "Board meetings",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "One person companies with more than one director.",
+   "applies": {
+    "types": [
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "12-31",
+    "calendar_year": true
+   },
+   "steps": [
+    "If there is only one director, mark this not applicable.",
+    "Check that one Board meeting was held from July to December.",
+    "Check that it was at least 90 days after the one for January to June.",
+    "If it is missing, call it now with at least seven days' notice."
+   ],
+   "keep_ready": [
+    "Dates of all Board meetings this year",
+    "Signed minutes",
+    "Attendance register"
+   ],
+   "law": "Companies Act 2013, section 173(5)",
+   "source": "https://ca2013.com/173-meetings-of-board/",
+   "confidence": "sure",
+   "note": "Nothing is filed. A company formed during the year holds its first meeting within 30 days.",
+   "task": true
+  },
+  {
+   "id": "director_disclosures",
+   "name": "Directors' yearly disclosures",
+   "form": "MBP-1 and DIR-8",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every company, from each director.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "label": "due_fy"
+   },
+   "steps": [
+    "Ask each director for a signed MBP-1 (interests in other companies and firms) and DIR-8 (not disqualified).",
+    "Place them before the first Board meeting held after 1 April and note them in the minutes.",
+    "Update the register of contracts (MBP-4) and keep the forms with the company records. They are not filed with the Registrar."
+   ],
+   "keep_ready": [
+    "List of directors with DIN",
+    "Last year's MBP-1 and DIR-8",
+    "Each director's list of other companies and firms"
+   ],
+   "law": "Companies Act 2013, sections 184(1) and 164(2); rule 14 of the directors' appointment rules",
+   "source": "https://ca2013.com/184-disclosure-of-interest-by-director/",
+   "confidence": "check",
+   "note": "The law gives no fixed date: MBP-1 is due at the first Board meeting of the financial year that starts on 1 April. 30 June is only a reminder. Do it earlier if the Board meets earlier.",
+   "task": true
+  },
+  {
+   "id": "adt1_agm",
+   "name": "Tell the Registrar about the auditor appointed at the AGM",
+   "form": "ADT-1",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies that appointed or reappointed an auditor at the AGM.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "after": "agm",
+    "days": 15
+   },
+   "steps": [
+    "Check the AGM minutes. If no auditor was appointed or reappointed this year, mark this not applicable.",
+    "Get the auditor's written consent and eligibility certificate.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "AGM resolution",
+    "Auditor's consent and certificate",
+    "Letter to the auditor",
+    "Auditor's PAN and membership or firm number"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 139(1); Companies (Audit and Auditors) Rules 2014, rule 4",
+   "source": "https://ca2013.com/appointment-of-auditors/",
+   "confidence": "check",
+   "note": "The 15-day limit is certain. Whether it applies is not: auditors are usually appointed for five years, so most years need no form."
+  },
+  {
+   "id": "dpt3_fy2526",
+   "name": "Return of deposits and loans (FY 2025-26)",
+   "form": "DPT-3",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies with deposits or loans outstanding on 31 March. Not NBFCs, banking companies or government companies.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ],
+    "facts": {
+     "has_deposits_or_loans": true,
+     "nbfc": false
+    }
+   },
+   "maybe": [
+    "has_deposits_or_loans",
+    "nbfc"
+   ],
+   "due": {
+    "every": "year",
+    "date": "07-31",
+    "from": "2026-03-31",
+    "until": "2026-03-31"
+   },
+   "steps": [
+    "List all money received and still outstanding on 31 March: loans from directors, shareholders, other companies and banks, and customer advances.",
+    "Split it into deposits and amounts that are not deposits.",
+    "Get the auditor's certificate if there are deposits.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Loan and advance ledgers at 31 March",
+    "Loan agreements and sanction letters",
+    "Directors' declarations that money lent was their own",
+    "Auditor's certificate"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Acceptance of Deposits) Rules 2014, rules 16 and 16A; MCA General Circular 02/2026",
+   "source": "https://taxguru.in/company-law/mca-extends-dpt-3-late-fee-waiver-31st-july-2026-due-data-center-fire.html",
+   "confidence": "sure",
+   "note": "The usual date is 30 June. For this year MCA charged no extra fee up to 31 July 2026."
+  },
+  {
+   "id": "dpt3",
+   "name": "Return of deposits and loans",
+   "form": "DPT-3",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies with deposits or loans outstanding on 31 March. Not NBFCs, banking companies or government companies.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ],
+    "facts": {
+     "has_deposits_or_loans": true,
+     "nbfc": false
+    }
+   },
+   "maybe": [
+    "has_deposits_or_loans",
+    "nbfc"
+   ],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "from": "2027-03-31"
+   },
+   "steps": [
+    "List all money received and still outstanding on 31 March: loans from directors, shareholders, other companies and banks, and customer advances.",
+    "Split it into deposits and amounts that are not deposits.",
+    "Get the auditor's certificate if there are deposits.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Loan and advance ledgers at 31 March",
+    "Loan agreements and sanction letters",
+    "Directors' declarations that money lent was their own",
+    "Auditor's certificate"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Acceptance of Deposits) Rules 2014, rules 16 and 16A",
+   "source": "https://ca2013.com/rule-16-companies-acceptance-of-deposits-rules-2014/",
+   "confidence": "sure",
+   "note": ""
+  },
+  {
+   "id": "msme1",
+   "name": "Late payments to micro and small suppliers",
+   "form": "MSME Form 1",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Companies that owe micro or small enterprises for more than 45 days.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ],
+    "facts": {
+     "has_msme_dues": true
+    }
+   },
+   "maybe": [
+    "has_msme_dues"
+   ],
+   "due": {
+    "every": "half",
+    "dates": {
+     "H1": "10-31",
+     "H2": "04-30"
+    }
+   },
+   "steps": [
+    "Ask suppliers for their Udyam certificate and mark the micro and small ones. Medium enterprises are left out.",
+    "List amounts unpaid for more than 45 days from acceptance, with the reason for delay.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Supplier list with Udyam numbers and PAN",
+    "Creditors' ageing at 30 September or 31 March",
+    "Reasons for delay"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies Act 2013, section 405; Specified Companies (Payment to Micro and Small Enterprises) Order 2019, as amended in 2025",
+   "source": "https://www.corplawupdates.in/updates/msme-form-1-half-yearly-return-filing-guide-due-dates-penalties-mca-v3-section-405",
+   "confidence": "sure",
+   "note": ""
+  },
+  {
+   "id": "pas6_public",
+   "name": "Half-yearly share capital check",
+   "form": "PAS-6",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Public companies that are not listed.",
+   "applies": {
+    "types": [
+     "public"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "half",
+    "dates": {
+     "H1": "11-29",
+     "H2": "05-30"
+    }
+   },
+   "steps": [
+    "Get the ISIN and the shareholding statement from the depositories or the share transfer agent.",
+    "Match demat and physical shares with the total issued capital.",
+    "Get the form certified by a practising CS or CA.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "ISIN of each security",
+    "NSDL and CDSL statements at the half-year end",
+    "Register of members",
+    "Changes in capital in the half-year"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Prospectus and Allotment of Securities) Rules 2014, rule 9A(8)",
+   "source": "https://ca2013.com/rule-9-companies-prospectus-and-allotment-of-securities-rules2014/",
+   "confidence": "sure",
+   "note": "Not for a Nidhi, a government company or a wholly owned subsidiary. File one form for each ISIN."
+  },
+  {
+   "id": "pas6_private",
+   "name": "Half-yearly share capital check",
+   "form": "PAS-6",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Private companies that are not small companies.",
+   "applies": {
+    "types": [
+     "private",
+     "opc"
+    ],
+    "facts": {
+     "small_company": false
+    }
+   },
+   "maybe": [
+    "small_company"
+   ],
+   "due": {
+    "every": "half",
+    "dates": {
+     "H1": "11-29",
+     "H2": "05-30"
+    }
+   },
+   "steps": [
+    "Get the ISIN and the shareholding statement from the depositories or the share transfer agent.",
+    "Match demat and physical shares with the total issued capital.",
+    "Get the form certified by a practising CS or CA.",
+    "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "ISIN of each security",
+    "NSDL and CDSL statements at the half-year end",
+    "Register of members",
+    "Changes in capital in the half-year"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Prospectus and Allotment of Securities) Rules 2014, rules 9A(8) and 9B",
+   "source": "https://ca2013.com/rule-9-companies-prospectus-and-allotment-of-securities-rules2014/",
+   "confidence": "sure",
+   "note": "Not for a government company. A company that has just stopped being small gets 18 months from that year end before demat rules apply; producer companies get five years. Until then mark this not applicable."
+  },
+  {
+   "id": "dir3_kyc",
+   "name": "Directors' KYC (once in three years)",
+   "form": "DIR-3 KYC Web",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Everyone who holds a DIN, including designated partners of an LLP.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc",
+     "llp"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "06-30",
+    "from": "2028-03-31"
+   },
+   "steps": [
+    "Check each DIN on the MCA portal to see when its KYC is next due.",
+    "Confirm the mobile number, e-mail and address with the director.",
+    "File DIR-3 KYC Web and enter the OTPs. Save the SRN."
+   ],
+   "keep_ready": [
+    "DIN, PAN and Aadhaar of each director",
+    "Mobile number and e-mail for OTP",
+    "Address proof, if the address changed"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "Companies (Appointment and Qualification of Directors) Rules 2014, rule 12A, as changed from 31 March 2026",
+   "source": "https://ca2013.com/rule-12-companies-appointment-and-qualification-of-directors-rules2014/",
+   "confidence": "check",
+   "note": "The yearly KYC ended. Directors whose KYC was up to date next file by 30 June 2028, and those given a DIN in FY 2025-26 by 30 June 2029. So each director needs it only once in three years. Changes in mobile, e-mail or address must be filed within 30 days."
+  },
+  {
+   "id": "llp11",
+   "name": "LLP annual return",
+   "form": "LLP Form 11",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every LLP, even with no business.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "05-30"
+   },
+   "steps": [
+    "List all partners and their contribution at 31 March.",
+    "Get it certified by a practising CS if turnover is over Rs 5 crore or contribution is over Rs 50 lakh. Otherwise a designated partner who has not signed the return certifies it.",
+    "File on the MCA portal with digital signature. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Partners' details and contribution",
+    "Other companies and LLPs of the designated partners",
+    "Turnover for the year"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "LLP Act 2008, section 35; LLP Rules 2009, rule 25",
+   "source": "https://ibclaw.in/llp-rules-2009/",
+   "confidence": "sure",
+   "note": "60 days from 31 March. An LLP formed after 30 September may close its first accounts on 31 March of the next year; then mark this not applicable for the first year."
+  },
+  {
+   "id": "llp8",
+   "name": "LLP accounts and solvency statement",
+   "form": "LLP Form 8",
+   "area": "MCA",
+   "regulator": "MCA (Registrar of Companies)",
+   "who": "Every LLP, even with no business.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "10-30"
+   },
+   "steps": [
+    "Close the accounts for the year to 31 March.",
+    "Get them audited if turnover is over Rs 40 lakh or contribution is over Rs 25 lakh.",
+    "Get the solvency statement signed by the designated partners.",
+    "File on the MCA portal with digital signature. Save the SRN and challan."
+   ],
+   "keep_ready": [
+    "Statement of assets, liabilities, income and expenses",
+    "Auditor's report, if audited",
+    "Details of charges, if any",
+    "Dues to micro and small enterprises"
+   ],
+   "portal": "https://www.mca.gov.in",
+   "law": "LLP Act 2008, section 34; LLP Rules 2009, rule 24",
+   "source": "https://ibclaw.in/llp-rules-2009/",
+   "confidence": "sure",
+   "note": "The 2026 extension for companies does not cover LLPs. An LLP formed after 30 September may close its first accounts on 31 March of the next year; then mark this not applicable for the first year."
+  },
+  {
+   "id": "fla",
+   "name": "Yearly foreign investment return to the RBI",
+   "form": "FLA return",
+   "area": "Other",
+   "regulator": "RBI",
+   "who": "Companies and LLPs that hold foreign investment, or have invested abroad.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc",
+     "llp"
+    ],
+    "facts": {
+     "foreign_investment": true
+    }
+   },
+   "maybe": [
+    "foreign_investment"
+   ],
+   "due": {
+    "every": "year",
+    "date": "07-15"
+   },
+   "steps": [
+    "Fill in the return on the RBI's FLAIR portal with figures at 31 March.",
+    "If the accounts are not audited yet, file with unaudited figures and revise later.",
+    "Save the acknowledgement e-mail."
+   ],
+   "keep_ready": [
+    "Foreign shareholding or contribution at 31 March",
+    "Balance sheet",
+    "Investment made abroad"
+   ],
+   "portal": "https://flair.rbi.org.in",
+   "law": "FEMA (Mode of Payment and Reporting of Non-Debt Instruments) Regulations 2019, regulation 4(2)",
+   "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11723&Mode=0",
+   "confidence": "sure",
+   "note": ""
+  },
+  {
+   "id": "odi_apr",
+   "name": "Yearly report on each investment abroad",
+   "form": "APR (Annual Performance Report)",
+   "area": "Other",
+   "regulator": "RBI",
+   "who": "Companies and LLPs that have invested in an entity outside India.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc",
+     "llp"
+    ],
+    "facts": {
+     "foreign_investment": true,
+     "invested_abroad": true
+    }
+   },
+   "maybe": [
+    "foreign_investment",
+    "invested_abroad"
+   ],
+   "due": {
+    "every": "year",
+    "date": "12-31"
+   },
+   "steps": [
+    "Prepare one report for each foreign entity, from its audited accounts.",
+    "Report any new, sold or closed step-down subsidiary and any change in shareholding.",
+    "File it through your bank (authorised dealer) and keep the acknowledgement."
+   ],
+   "keep_ready": [
+    "Foreign entity's audited accounts",
+    "Unique identification number (UIN) of the investment",
+    "Shareholding pattern"
+   ],
+   "portal": "https://www.rbi.org.in",
+   "law": "FEM (Overseas Investment) Regulations 2022, regulation 10(4)",
+   "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=12380&Mode=0",
+   "confidence": "sure",
+   "note": "If the foreign entity's accounting year ends on 31 December, its report is due by 31 December of the next year. Not needed below 10% of the equity with no control and no other money committed, or if the foreign entity is being wound up. If several Indian residents hold shares, the largest holder files."
+  },
+  {
+   "id": "sebi_trading_window",
+   "name": "Close the trading window",
+   "form": "Trading window",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-01",
+     "Q2": "10-01",
+     "Q3": "01-01",
+     "Q4": "04-01"
+    }
+   },
+   "steps": [
+    "Tell all designated persons that they and their close relatives cannot trade from the end of the quarter.",
+    "Keep it closed until 48 hours after the results are announced.",
+    "Check that PANs are frozen by the depositories and note the closure in the insider trading records."
+   ],
+   "keep_ready": [
+    "List of designated persons and relatives with PAN",
+    "Date of the results Board meeting"
+   ],
+   "law": "SEBI (Prohibition of Insider Trading) Regulations 2015, Schedule B, clause 4",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1786963663321.pdf",
+   "confidence": "sure",
+   "note": "Nothing is due as a return. The window closes from the end of the quarter.",
+   "task": true
+  },
+  {
+   "id": "sebi_demat_certificate",
+   "name": "Demat certificate for the quarter",
+   "form": "Regulation 74(5) certificate",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-15",
+     "Q2": "10-15",
+     "Q3": "01-15",
+     "Q4": "04-15"
+    }
+   },
+   "steps": [
+    "Ask the share transfer agent for the certificate on demat requests handled in the quarter.",
+    "Upload it to the stock exchanges and keep the acknowledgement."
+   ],
+   "keep_ready": [
+    "Certificate from the share transfer agent"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (Depositories and Participants) Regulations 2018, regulation 74(5)",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1786957172778.pdf",
+   "confidence": "check",
+   "note": "The regulation gives 15 days from each demat request. A quarterly certificate within 15 days of the quarter end is the exchanges' practice."
+  },
+  {
+   "id": "sebi_shareholding",
+   "name": "Shareholding pattern",
+   "form": "Regulation 31",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Companies listed on the main board.",
+   "applies": {
+    "types": [
+     "listed"
+    ],
+    "facts": {
+     "sme_exchange": false
+    }
+   },
+   "maybe": [
+    "sme_exchange"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-21",
+     "Q2": "10-21",
+     "Q3": "01-21",
+     "Q4": "04-21"
+    }
+   },
+   "steps": [
+    "Get the list of holders at the quarter end from the share transfer agent.",
+    "Check promoter holding, pledges and foreign holding against last quarter.",
+    "Upload the XBRL file to the stock exchanges. Save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Holders' list at the quarter end",
+    "Promoter group list with PAN",
+    "Pledge details",
+    "Beneficial owner details"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulation 31(1)(b)",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "sure",
+   "note": "21 days from the quarter end."
+  },
+  {
+   "id": "sebi_shareholding_sme",
+   "name": "Shareholding pattern (half-yearly)",
+   "form": "Regulation 31",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Companies listed on an SME exchange.",
+   "applies": {
+    "types": [
+     "listed"
+    ],
+    "facts": {
+     "sme_exchange": true
+    }
+   },
+   "maybe": [
+    "sme_exchange"
+   ],
+   "due": {
+    "every": "half",
+    "dates": {
+     "H1": "10-21",
+     "H2": "04-21"
+    }
+   },
+   "steps": [
+    "Get the list of holders at the half-year end from the share transfer agent.",
+    "Check promoter holding, pledges and foreign holding against last time.",
+    "Upload the XBRL file to the stock exchanges. Save the acknowledgement."
+   ],
+   "keep_ready": [
+    "Holders' list at the half-year end",
+    "Promoter group list with PAN",
+    "Pledge details",
+    "Beneficial owner details"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulation 31(1)(b)",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "check",
+   "note": "21 days from 30 September and 31 March. SEBI has been moving SME rules closer to the main board, so check the exchange's current circular."
+  },
+  {
+   "id": "sebi_governance",
+   "name": "Governance filing: investor complaints and corporate governance report",
+   "form": "Integrated Filing (Governance)",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-30",
+     "Q2": "10-30",
+     "Q3": "01-30",
+     "Q4": "04-30"
+    }
+   },
+   "steps": [
+    "Get the count of investor complaints received, solved and pending from the share transfer agent and SCORES.",
+    "Fill in Board and committee composition and meeting dates.",
+    "Add small fines, tax dispute updates and share purchases that need quarterly reporting.",
+    "Upload it in XBRL and place it before the next Board meeting."
+   ],
+   "keep_ready": [
+    "Investor complaint count",
+    "Board and committee details and meeting dates",
+    "List of fines and tax disputes in the quarter"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulations 13(3) and 27(2); SEBI Master Circular of 30 January 2026",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+   "confidence": "sure",
+   "note": "30 days from the quarter end. Companies on an SME exchange, and those with paid-up capital up to Rs 10 crore and net worth up to Rs 25 crore, need not give the corporate governance report, but still report investor complaints."
+  },
+  {
+   "id": "sebi_capital_audit",
+   "name": "Quarterly share capital audit",
+   "form": "Reconciliation of share capital audit report",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "07-30",
+     "Q2": "10-30",
+     "Q3": "01-30",
+     "Q4": "04-30"
+    }
+   },
+   "steps": [
+    "Give the demat and physical share figures to a practising CS or CA.",
+    "Clear any difference between issued, listed and demat capital.",
+    "Upload the signed report to the stock exchanges."
+   ],
+   "keep_ready": [
+    "NSDL and CDSL statements",
+    "Register of members",
+    "Listing approvals for new shares"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (Depositories and Participants) Regulations 2018, regulation 76",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1786957172778.pdf",
+   "confidence": "check",
+   "note": "The regulation says quarterly. The 30-day limit comes from SEBI and exchange circulars; confirm it on the exchange site."
+  },
+  {
+   "id": "sebi_results",
+   "name": "Quarterly and yearly results",
+   "form": "Integrated Filing (Financial)",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Companies listed on the main board.",
+   "applies": {
+    "types": [
+     "listed"
+    ],
+    "facts": {
+     "sme_exchange": false
+    }
+   },
+   "maybe": [
+    "sme_exchange"
+   ],
+   "due": {
+    "every": "quarter",
+    "dates": {
+     "Q1": "08-14",
+     "Q2": "11-14",
+     "Q3": "02-14",
+     "Q4": "05-30"
+    }
+   },
+   "steps": [
+    "Tell the exchanges about the results Board meeting at least two working days before it.",
+    "Get the limited review report, or the audit report for the year.",
+    "After the audit committee and Board approve, upload the results within 30 minutes of the meeting ending (3 hours if it ends after trading hours).",
+    "Upload the full XBRL filing with loan defaults and use of issue money. Add related party transactions for September and March.",
+    "Publish the newspaper notice within 48 hours of the meeting."
+   ],
+   "keep_ready": [
+    "Results in SEBI format",
+    "Limited review or audit report",
+    "Related party transactions for the half-year",
+    "Statement on use of issue money",
+    "Loan default statement"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulations 23(9), 29, 32, 33 and 47; SEBI Master Circular of 30 January 2026",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "sure",
+   "note": "45 days from the quarter end, and 60 days for the March quarter and full year."
+  },
+  {
+   "id": "sebi_results_sme",
+   "name": "Half-yearly and yearly results",
+   "form": "Integrated Filing (Financial)",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Companies listed on an SME exchange.",
+   "applies": {
+    "types": [
+     "listed"
+    ],
+    "facts": {
+     "sme_exchange": true
+    }
+   },
+   "maybe": [
+    "sme_exchange"
+   ],
+   "due": {
+    "every": "half",
+    "dates": {
+     "H1": "11-14",
+     "H2": "05-30"
+    }
+   },
+   "steps": [
+    "Tell the exchanges about the results Board meeting at least two working days before it.",
+    "Get the limited review report, or the audit report for the year.",
+    "After the audit committee and Board approve, upload the results within 30 minutes of the meeting ending (3 hours if it ends after trading hours).",
+    "Upload the full XBRL filing with loan defaults and use of issue money. If paid-up capital is above Rs 10 crore or net worth above Rs 25 crore, add related party transactions for September and March."
+   ],
+   "keep_ready": [
+    "Results in SEBI format",
+    "Limited review or audit report",
+    "Related party transactions for the half-year, if needed",
+    "Statement on use of issue money",
+    "Loan default statement"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulations 23(9), 15(2), 29, 32 and 33; SEBI Master Circular of 30 January 2026",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "check",
+   "note": "45 days from 30 September, and 60 days from 31 March for the half-year and full year. SEBI has been moving SME rules closer to the main board, so check the exchange's current circular. The newspaper notice under regulation 47 is not needed for companies on an SME exchange."
+  },
+  {
+   "id": "sebi_secretarial_compliance",
+   "name": "Yearly secretarial compliance report",
+   "form": "Regulation 24A report",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies that follow the corporate governance rules.",
+   "applies": {
+    "types": [
+     "listed"
+    ],
+    "facts": {
+     "sme_exchange": false,
+     "governance_exempt": false
+    }
+   },
+   "maybe": [
+    "sme_exchange",
+    "governance_exempt"
+   ],
+   "due": {
+    "every": "year",
+    "date": "05-30"
+   },
+   "steps": [
+    "Ask the secretarial auditor, a peer reviewed practising CS, to start in April.",
+    "Give the SEBI filings, minutes and policies of the year.",
+    "Upload the signed report to the stock exchanges."
+   ],
+   "keep_ready": [
+    "All exchange filings of the year",
+    "Board and committee minutes",
+    "Notices or fines from SEBI or the exchanges",
+    "Insider trading records"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulation 24A(2)",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "sure",
+   "note": "60 days from 31 March."
+  },
+  {
+   "id": "sebi_annual_report",
+   "name": "Send the annual report to the stock exchanges",
+   "form": "Regulation 34",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "after": "agm",
+    "days": -22
+   },
+   "steps": [
+    "Prepare the annual report with the secretarial audit report (MR-3), the governance report and BRSR if it applies.",
+    "Upload it and the AGM notice to the exchanges on or before the day you start sending it to shareholders.",
+    "Put it on the company's website the same day."
+   ],
+   "keep_ready": [
+    "Final annual report as PDF",
+    "AGM notice",
+    "BRSR in XBRL, for the 1,000 largest companies"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (LODR) Regulations 2015, regulations 34 and 46",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+   "confidence": "check",
+   "note": "It is due on or before the day you start sending it to shareholders. The date shown is the last day for the 21 clear days' notice. If you send it earlier, this is due earlier."
+  },
+  {
+   "id": "sebi_promoter_pledge",
+   "name": "Promoters' yearly statement on pledged shares",
+   "form": "Regulation 31(4)",
+   "area": "SEBI",
+   "regulator": "SEBI, through the stock exchanges",
+   "who": "Promoters of listed companies.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "maybe": [],
+   "due": {
+    "every": "year",
+    "date": "04-09"
+   },
+   "steps": [
+    "Ask the promoter to state that no shares were pledged or otherwise burdened, other than those already disclosed.",
+    "The promoter sends it to the stock exchanges and to the audit committee."
+   ],
+   "keep_ready": [
+    "Promoter group list",
+    "Pledge statement from the depository"
+   ],
+   "portal": "https://neaps.nseindia.com",
+   "law": "SEBI (Substantial Acquisition of Shares and Takeovers) Regulations 2011, regulation 31(4) and (5)",
+   "source": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1785911192198.pdf",
+   "confidence": "check",
+   "note": "The law gives seven working days from 31 March. 9 April is the earliest that can fall. Check the year's holidays."
+  }
+ ],
+ "events": [
+  {
+   "id": "director_appointed",
+   "name": "Director appointed",
+   "ask": "Date of appointment",
+   "who": "A new director joined the Board.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "managerial",
+     "label": "Is this person a managing director, whole-time director or manager?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about the new director",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Check that the person has an active DIN. If not, apply in DIR-3.",
+      "Get DIR-2 (consent), DIR-8 (not disqualified) and MBP-1 (interests) before the appointment.",
+      "Update the register of directors.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "DIN and PAN of the director",
+      "Consent in DIR-2",
+      "DIR-8 and MBP-1",
+      "Board or general meeting resolution",
+      "Digital signature, checked for expiry"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "An additional director holds office only up to the next AGM. If members then make the person a full director, file DIR-12 again."
+    },
+    {
+     "id": "mr1",
+     "name": "Return for a managing or whole-time director or manager",
+     "form": "MR-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 60,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Check pay against Schedule V. Outside it, government approval may be needed.",
+      "Get members' approval at the next general meeting.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution and terms of appointment",
+      "Consent of the person",
+      "Nomination and remuneration committee's certificate, if there is one"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 196(4); managerial personnel rules, rule 3",
+     "source": "https://ca2013.com/196-appointment-of-managing-director-whole-time-director-or-manager/",
+     "confidence": "check",
+     "note": "For public and listed companies. A private company that has filed its accounts and annual returns on time is exempt: then mark this not applicable."
+    },
+    {
+     "id": "mgt14_md",
+     "name": "File the resolution appointing the managing director",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "check",
+     "note": "Section 117 names managing directors. For a whole-time director or manager, a public company files it as a KMP appointment. A private company need not."
+    }
+   ]
+  },
+  {
+   "id": "director_appointed_listed",
+   "name": "Director appointed (listed company)",
+   "ask": "Date of appointment",
+   "who": "A new director joined the Board.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "managerial",
+     "label": "Is this person a managing director, whole-time director or manager?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_appointment",
+     "name": "Tell the stock exchanges about the new director",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the reason, date and term, a short profile and any relation to other directors.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. If the Board meeting decided it, use the 30-minute or 3-hour limit for Board outcomes."
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about the new director",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Check that the person has an active DIN. If not, apply in DIR-3.",
+      "Get DIR-2 (consent), DIR-8 (not disqualified) and MBP-1 (interests) before the appointment.",
+      "Update the register of directors.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "DIN and PAN of the director",
+      "Consent in DIR-2",
+      "DIR-8 and MBP-1",
+      "Board or general meeting resolution",
+      "Digital signature, checked for expiry"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "An additional director holds office only up to the next AGM. If members then make the person a full director, file DIR-12 again."
+    },
+    {
+     "id": "lodr_member_approval",
+     "name": "Get shareholders' approval for the director",
+     "form": "Shareholder approval",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Put the appointment in the next general meeting notice, or hold a postal ballot.",
+      "Report the voting results within two working days."
+     ],
+     "keep_ready": [
+      "Notice with the director's profile",
+      "Committee recommendation"
+     ],
+     "law": "SEBI (LODR) Regulations 2015, regulation 17(1C) and 15(2)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "At the next general meeting or within three months, whichever is earlier. If a general meeting comes first, that is the last date. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
+     "task": true,
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     }
+    },
+    {
+     "id": "mr1",
+     "name": "Return for a managing or whole-time director or manager",
+     "form": "MR-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 60,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Check pay against Schedule V. Outside it, government approval may be needed.",
+      "Get members' approval at the next general meeting.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution and terms of appointment",
+      "Consent of the person",
+      "Nomination and remuneration committee's certificate, if there is one"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 196(4); managerial personnel rules, rule 3",
+     "source": "https://ca2013.com/196-appointment-of-managing-director-whole-time-director-or-manager/",
+     "confidence": "check",
+     "note": "For public and listed companies. A private company that has filed its accounts and annual returns on time is exempt: then mark this not applicable."
+    },
+    {
+     "id": "mgt14_md",
+     "name": "File the resolution appointing the managing director",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "check",
+     "note": "Section 117 names managing directors. For a whole-time director or manager, a public company files it as a KMP appointment. A private company need not."
+    }
+   ]
+  },
+  {
+   "id": "director_resigned",
+   "name": "Director resigned or left",
+   "ask": "Date the company received the resignation, or the date the person left",
+   "who": "A director resigned, was removed, or died.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar that the director left",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Note the resignation at a Board meeting.",
+      "Update the register of directors.",
+      "Check that the company still has enough directors: private 2, public 3, one person company 1.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Resignation letter, or the resolution or order ending the term",
+      "Proof of the date the letter was received",
+      "DIN of the director"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "Count from the day the company received the letter. The director may also file DIR-11 with the reasons; that is optional."
+    }
+   ]
+  },
+  {
+   "id": "director_resigned_listed",
+   "name": "Director resigned or left (listed company)",
+   "ask": "Date the company received the resignation, or the date the person left",
+   "who": "A director resigned, was removed, or died.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "independent",
+     "label": "Was this an independent director?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_resignation",
+     "name": "Tell the stock exchanges that the director left",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 1,
+     "months": null,
+     "steps": [
+      "Give the reason and the last working date.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Resignation letter"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "Within 24 hours for a resignation, and 12 hours for a removal or other exit."
+    },
+    {
+     "id": "lodr_letter",
+     "name": "Send the resignation letter to the stock exchanges",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 7,
+     "months": null,
+     "steps": [
+      "Upload the letter with the detailed reasons.",
+      "For an independent director, add the names of other listed companies and a statement that there are no other important reasons."
+     ],
+     "keep_ready": [
+      "Resignation letter with reasons"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "Seven days from the date the resignation takes effect."
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar that the director left",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Note the resignation at a Board meeting.",
+      "Update the register of directors.",
+      "Check that the company still has enough directors: private 2, public 3, one person company 1.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Resignation letter, or the resolution or order ending the term",
+      "Proof of the date the letter was received",
+      "DIN of the director"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "Count from the day the company received the letter. The director may also file DIR-11 with the reasons; that is optional."
+    },
+    {
+     "id": "lodr_vacancy",
+     "name": "Fill the Board vacancy",
+     "form": "Board appointment",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": null,
+     "months": 3,
+     "when": {
+      "independent": true
+     },
+     "steps": [
+      "Ask the nomination and remuneration committee to suggest a person.",
+      "Appoint at a Board meeting, then record it here as a new event."
+     ],
+     "keep_ready": [
+      "Committee recommendation"
+     ],
+     "law": "SEBI (LODR) Regulations 2015, regulation 17(1E) and 15(2)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "check",
+     "note": "No later than three months from the vacancy. For an independent director, check the committees too. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
+     "task": true,
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "kmp_appointed",
+   "name": "Key person appointed (CEO, CFO, company secretary, managing director)",
+   "ask": "Date of appointment",
+   "who": "A CEO, CFO, company secretary, managing or whole-time director, or manager was appointed.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "managerial",
+     "label": "Is this person a managing director, whole-time director or manager?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about the new key person",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Appoint the person by a resolution at a Board meeting.",
+      "Update the register of directors and key managerial personnel.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution",
+      "Appointment letter",
+      "PAN, and DIN if a director",
+      "ICSI membership number for a company secretary"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "mgt14_kmp",
+     "name": "File the Board resolution appointing the key person",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "check",
+     "note": "For public and listed companies. A private company that has filed its accounts and annual returns on time is exempt, except for a managing director."
+    },
+    {
+     "id": "mr1",
+     "name": "Return for a managing or whole-time director or manager",
+     "form": "MR-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 60,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Check pay against Schedule V. Outside it, government approval may be needed.",
+      "Get members' approval at the next general meeting.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution and terms of appointment",
+      "Consent of the person",
+      "Nomination and remuneration committee's certificate, if there is one"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 196(4); managerial personnel rules, rule 3",
+     "source": "https://ca2013.com/196-appointment-of-managing-director-whole-time-director-or-manager/",
+     "confidence": "check",
+     "note": "For public and listed companies. A private company that has filed its accounts and annual returns on time is exempt: then mark this not applicable."
+    }
+   ]
+  },
+  {
+   "id": "kmp_appointed_listed",
+   "name": "Key person appointed (listed company)",
+   "ask": "Date of appointment",
+   "who": "A CEO, CFO, company secretary, managing or whole-time director, or manager was appointed.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "managerial",
+     "label": "Is this person a managing director, whole-time director or manager?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_appointment",
+     "name": "Tell the stock exchanges about the appointment",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the reason, date and term, and a short profile.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day."
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about the new key person",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Appoint the person by a resolution at a Board meeting.",
+      "Update the register of directors and key managerial personnel.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution",
+      "Appointment letter",
+      "PAN, and DIN if a director",
+      "ICSI membership number for a company secretary"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "mgt14_kmp",
+     "name": "File the Board resolution appointing the key person",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "mr1",
+     "name": "Return for a managing or whole-time director or manager",
+     "form": "MR-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 60,
+     "months": null,
+     "when": {
+      "managerial": true
+     },
+     "steps": [
+      "Check pay against Schedule V. Outside it, government approval may be needed.",
+      "Get members' approval at the next general meeting.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution and terms of appointment",
+      "Consent of the person",
+      "Nomination and remuneration committee's certificate, if there is one"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 196(4); managerial personnel rules, rule 3",
+     "source": "https://ca2013.com/196-appointment-of-managing-director-whole-time-director-or-manager/",
+     "confidence": "check",
+     "note": "For public and listed companies. A private company that has filed its accounts and annual returns on time is exempt: then mark this not applicable."
+    }
+   ]
+  },
+  {
+   "id": "kmp_left",
+   "name": "Key person resigned or left",
+   "ask": "Date the person left",
+   "who": "A CEO, CFO, company secretary, managing or whole-time director, or manager left.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "required",
+     "label": "Must the company have this post by law?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar that the key person left",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Note the exit at a Board meeting.",
+      "Update the register of directors and key managerial personnel.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Resignation letter or Board resolution",
+      "Last working date"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "fill_vacancy",
+     "name": "Fill the vacancy",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 6,
+     "when": {
+      "required": true
+     },
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event so that DIR-12 is tracked."
+     ],
+     "keep_ready": [
+      "Board resolution"
+     ],
+     "law": "Companies Act 2013, section 203(4)",
+     "source": "https://ca2013.com/203-appointment-of-key-managerial-personnel/",
+     "confidence": "sure",
+     "note": "Six months from the vacancy. The post is required by law for public companies with paid-up capital of Rs 10 crore or more. A private company with that capital needs a company secretary.",
+     "task": true,
+     "early": true
+    }
+   ]
+  },
+  {
+   "id": "kmp_left_listed",
+   "name": "Key person resigned or left (listed company)",
+   "ask": "Date the person left",
+   "who": "A CEO, CFO, company secretary, managing or whole-time director, or manager left.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "officer",
+     "label": "Was this person the compliance officer?",
+     "type": "yesno"
+    },
+    {
+     "key": "required",
+     "label": "Must the company have this post by law?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_resignation",
+     "name": "Tell the stock exchanges that the person left",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 1,
+     "months": null,
+     "steps": [
+      "Give the reason and the last working date.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Resignation letter"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "Within 24 hours for a resignation, and 12 hours for a removal or other exit. Count from the day the letter was received, if that is earlier than the date you entered."
+    },
+    {
+     "id": "lodr_letter",
+     "name": "Send the resignation letter to the stock exchanges",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 7,
+     "months": null,
+     "steps": [
+      "Upload the letter with the detailed reasons."
+     ],
+     "keep_ready": [
+      "Resignation letter with reasons"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "Seven days from the date the resignation takes effect."
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar that the key person left",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Note the exit at a Board meeting.",
+      "Update the register of directors and key managerial personnel.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Resignation letter or Board resolution",
+      "Last working date"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "lodr_vacancy",
+     "name": "Fill the vacancy",
+     "form": "Board appointment",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "law": "SEBI (LODR) Regulations 2015, regulations 15(2) and 26A",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "No later than three months for a CEO, managing or whole-time director, manager or CFO. Six months if a regulator's approval is needed. For a company secretary who was not the compliance officer, mark this not applicable. Companies on an SME exchange, or exempt from the corporate governance rules, are left out.",
+     "task": true,
+     "early": true,
+     "applies": {
+      "facts": {
+       "sme_exchange": false,
+       "governance_exempt": false
+      }
+     },
+     "when": {
+      "officer": false
+     }
+    },
+    {
+     "id": "lodr_vacancy_officer",
+     "name": "Appoint a new compliance officer",
+     "form": "Board appointment",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "law": "SEBI (LODR) Regulations 2015, regulation 6(1A)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "No later than three months from the vacancy. This applies to every listed company, on an SME exchange too.",
+     "task": true,
+     "early": true,
+     "when": {
+      "officer": true
+     }
+    },
+    {
+     "id": "fill_vacancy",
+     "name": "Fill the vacancy (Companies Act limit)",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 6,
+     "when": {
+      "required": true
+     },
+     "steps": [
+      "Find a replacement and appoint at a Board meeting.",
+      "Record it here as a new event so that DIR-12 is tracked."
+     ],
+     "keep_ready": [
+      "Board resolution"
+     ],
+     "law": "Companies Act 2013, section 203(4)",
+     "source": "https://ca2013.com/203-appointment-of-key-managerial-personnel/",
+     "confidence": "sure",
+     "note": "Six months from the vacancy. The post is required by law for public companies with paid-up capital of Rs 10 crore or more. A private company with that capital needs a company secretary. If a three-month SEBI limit is also listed here, that one comes first.",
+     "task": true,
+     "early": true
+    }
+   ]
+  },
+  {
+   "id": "shares_private",
+   "name": "Shares allotted: private placement or preferential issue",
+   "ask": "Date of allotment",
+   "who": "Shares or other securities were allotted to selected people.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "foreign",
+     "label": "Did anyone outside India get shares?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "pas3",
+     "name": "Return of allotment",
+     "form": "PAS-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Allot within 60 days of receiving the money.",
+      "Attach the list of allottees and the Board resolution.",
+      "Do not use the money until this form is filed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution for the allotment",
+      "List of allottees with PAN and shares allotted",
+      "Bank statement showing money received",
+      "Valuation report, if needed",
+      "Offer letter PAS-4 and record of offers PAS-5",
+      "Special resolution and its MGT-14 SRN"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 42(8); rule 14(6) of the prospectus and allotment rules",
+     "source": "https://ca2013.com/offer-or-invitation-for-subscription-of-securities-on-private-placement/",
+     "confidence": "sure",
+     "note": "15 days, not 30."
+    },
+    {
+     "id": "share_certificates",
+     "name": "Give share certificates or credit demat accounts",
+     "form": "SH-1 or demat credit",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 2,
+     "steps": [
+      "Credit the shares in demat, or issue signed certificates if the company may still use paper.",
+      "Pay the stamp duty.",
+      "Update the register of members."
+     ],
+     "keep_ready": [
+      "List of allottees with demat account numbers",
+      "Stamp duty challan"
+     ],
+     "law": "Companies Act 2013, section 56(4)(b)",
+     "source": "https://ca2013.com/transfer-and-transmission-of-securities/",
+     "confidence": "sure",
+     "note": "Two months from allotment (six months for debentures). Public companies, and private companies that are not small, must issue in demat.",
+     "task": true
+    },
+    {
+     "id": "fc_gpr",
+     "name": "Report shares issued to a foreign investor",
+     "form": "FC-GPR",
+     "area": "Other",
+     "regulator": "RBI",
+     "days": 30,
+     "months": null,
+     "when": {
+      "foreign": true
+     },
+     "steps": [
+      "Collect the bank's remittance certificate and the investor's KYC report.",
+      "Get the CS certificate and the valuation certificate.",
+      "File on the RBI's FIRMS portal through the company's bank. Save the reference number."
+     ],
+     "keep_ready": [
+      "Remittance certificate and KYC from the bank",
+      "Valuation certificate",
+      "CS certificate",
+      "Board resolution"
+     ],
+     "portal": "https://firms.rbi.org.in",
+     "law": "FEMA (Mode of Payment and Reporting of Non-Debt Instruments) Regulations 2019, regulation 4(1)",
+     "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11723&Mode=0",
+     "confidence": "sure",
+     "note": "Shares must be issued within 60 days of receiving the money."
+    }
+   ]
+  },
+  {
+   "id": "shares_private_listed",
+   "name": "Shares allotted: private placement or preferential issue (listed company)",
+   "ask": "Date of allotment",
+   "who": "Shares or other securities were allotted to selected people.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "foreign",
+     "label": "Did anyone outside India get shares?",
+     "type": "yesno"
+    },
+    {
+     "key": "over_two_percent",
+     "label": "Did total paid-up capital change by more than 2%?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_allotment",
+     "name": "Tell the stock exchanges about the allotment",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the number and type of securities, price and allottees.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day."
+    },
+    {
+     "id": "pas3",
+     "name": "Return of allotment",
+     "form": "PAS-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Allot within 60 days of receiving the money.",
+      "Attach the list of allottees and the Board resolution.",
+      "Do not use the money until this form is filed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution for the allotment",
+      "List of allottees with PAN and shares allotted",
+      "Bank statement showing money received",
+      "Valuation report, if needed",
+      "Offer letter PAS-4 and record of offers PAS-5",
+      "Special resolution and its MGT-14 SRN"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 42(8); rule 14(6) of the prospectus and allotment rules",
+     "source": "https://ca2013.com/offer-or-invitation-for-subscription-of-securities-on-private-placement/",
+     "confidence": "sure",
+     "note": "15 days, not 30."
+    },
+    {
+     "id": "lodr_shareholding",
+     "name": "Send a fresh shareholding pattern",
+     "form": "Regulation 31",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 10,
+     "months": null,
+     "when": {
+      "over_two_percent": true
+     },
+     "steps": [
+      "Get the new holders' list from the share transfer agent.",
+      "Upload it to the stock exchanges."
+     ],
+     "keep_ready": [
+      "Holders' list after allotment"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 31(1)(c)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "share_certificates",
+     "name": "Give share certificates or credit demat accounts",
+     "form": "SH-1 or demat credit",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 2,
+     "steps": [
+      "Credit the shares in demat, or issue signed certificates if the company may still use paper.",
+      "Pay the stamp duty.",
+      "Update the register of members."
+     ],
+     "keep_ready": [
+      "List of allottees with demat account numbers",
+      "Stamp duty challan"
+     ],
+     "law": "Companies Act 2013, section 56(4)(b)",
+     "source": "https://ca2013.com/transfer-and-transmission-of-securities/",
+     "confidence": "sure",
+     "note": "Two months from allotment (six months for debentures). Public companies, and private companies that are not small, must issue in demat.",
+     "task": true
+    },
+    {
+     "id": "fc_gpr",
+     "name": "Report shares issued to a foreign investor",
+     "form": "FC-GPR",
+     "area": "Other",
+     "regulator": "RBI",
+     "days": 30,
+     "months": null,
+     "when": {
+      "foreign": true
+     },
+     "steps": [
+      "Collect the bank's remittance certificate and the investor's KYC report.",
+      "Get the CS certificate and the valuation certificate.",
+      "File on the RBI's FIRMS portal through the company's bank. Save the reference number."
+     ],
+     "keep_ready": [
+      "Remittance certificate and KYC from the bank",
+      "Valuation certificate",
+      "CS certificate",
+      "Board resolution"
+     ],
+     "portal": "https://firms.rbi.org.in",
+     "law": "FEMA (Mode of Payment and Reporting of Non-Debt Instruments) Regulations 2019, regulation 4(1)",
+     "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11723&Mode=0",
+     "confidence": "sure",
+     "note": "Shares must be issued within 60 days of receiving the money."
+    }
+   ]
+  },
+  {
+   "id": "shares_other",
+   "name": "Shares allotted: rights, bonus or employee options",
+   "ask": "Date of allotment",
+   "who": "Shares were allotted to existing members or employees.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "foreign",
+     "label": "Did anyone outside India get shares?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "pas3",
+     "name": "Return of allotment",
+     "form": "PAS-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Attach the list of allottees and the Board resolution.",
+      "For bonus shares attach the general meeting resolution. For shares issued for other than cash attach the contract.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution for the allotment",
+      "List of allottees with PAN and shares allotted",
+      "Bank statement showing money received",
+      "Valuation report, if needed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 39(4); rule 12 of the prospectus and allotment rules",
+     "source": "https://ca2013.com/rule-12-companies-prospectus-and-allotment-of-securities-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "share_certificates",
+     "name": "Give share certificates or credit demat accounts",
+     "form": "SH-1 or demat credit",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 2,
+     "steps": [
+      "Credit the shares in demat, or issue signed certificates if the company may still use paper.",
+      "Pay the stamp duty.",
+      "Update the register of members."
+     ],
+     "keep_ready": [
+      "List of allottees with demat account numbers",
+      "Stamp duty challan"
+     ],
+     "law": "Companies Act 2013, section 56(4)(b)",
+     "source": "https://ca2013.com/transfer-and-transmission-of-securities/",
+     "confidence": "sure",
+     "note": "Two months from allotment (six months for debentures). Public companies, and private companies that are not small, must issue in demat.",
+     "task": true
+    },
+    {
+     "id": "fc_gpr",
+     "name": "Report shares issued to a foreign investor",
+     "form": "FC-GPR",
+     "area": "Other",
+     "regulator": "RBI",
+     "days": 30,
+     "months": null,
+     "when": {
+      "foreign": true
+     },
+     "steps": [
+      "Collect the bank's remittance certificate and the investor's KYC report.",
+      "Get the CS certificate and the valuation certificate.",
+      "File on the RBI's FIRMS portal through the company's bank. Save the reference number."
+     ],
+     "keep_ready": [
+      "Remittance certificate and KYC from the bank",
+      "Valuation certificate",
+      "CS certificate",
+      "Board resolution"
+     ],
+     "portal": "https://firms.rbi.org.in",
+     "law": "FEMA (Mode of Payment and Reporting of Non-Debt Instruments) Regulations 2019, regulation 4(1)",
+     "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11723&Mode=0",
+     "confidence": "sure",
+     "note": "Shares must be issued within 60 days of receiving the money."
+    }
+   ]
+  },
+  {
+   "id": "shares_other_listed",
+   "name": "Shares allotted: rights, bonus, public issue or employee options (listed company)",
+   "ask": "Date of allotment",
+   "who": "Shares were allotted to existing members, the public or employees.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "foreign",
+     "label": "Did anyone outside India get shares?",
+     "type": "yesno"
+    },
+    {
+     "key": "over_two_percent",
+     "label": "Did total paid-up capital change by more than 2%?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_allotment",
+     "name": "Tell the stock exchanges about the allotment",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the number and type of securities, price and allottees.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day."
+    },
+    {
+     "id": "pas3",
+     "name": "Return of allotment",
+     "form": "PAS-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Attach the list of allottees and the Board resolution.",
+      "For bonus shares attach the general meeting resolution. For shares issued for other than cash attach the contract.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution for the allotment",
+      "List of allottees with PAN and shares allotted",
+      "Bank statement showing money received",
+      "Valuation report, if needed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 39(4); rule 12 of the prospectus and allotment rules",
+     "source": "https://ca2013.com/rule-12-companies-prospectus-and-allotment-of-securities-rules2014/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "lodr_shareholding",
+     "name": "Send a fresh shareholding pattern",
+     "form": "Regulation 31",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 10,
+     "months": null,
+     "when": {
+      "over_two_percent": true
+     },
+     "steps": [
+      "Get the new holders' list from the share transfer agent.",
+      "Upload it to the stock exchanges."
+     ],
+     "keep_ready": [
+      "Holders' list after allotment"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 31(1)(c)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "share_certificates",
+     "name": "Give share certificates or credit demat accounts",
+     "form": "SH-1 or demat credit",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 2,
+     "steps": [
+      "Credit the shares in demat, or issue signed certificates if the company may still use paper.",
+      "Pay the stamp duty.",
+      "Update the register of members."
+     ],
+     "keep_ready": [
+      "List of allottees with demat account numbers",
+      "Stamp duty challan"
+     ],
+     "law": "Companies Act 2013, section 56(4)(b)",
+     "source": "https://ca2013.com/transfer-and-transmission-of-securities/",
+     "confidence": "sure",
+     "note": "Two months from allotment (six months for debentures). Public companies, and private companies that are not small, must issue in demat.",
+     "task": true
+    },
+    {
+     "id": "fc_gpr",
+     "name": "Report shares issued to a foreign investor",
+     "form": "FC-GPR",
+     "area": "Other",
+     "regulator": "RBI",
+     "days": 30,
+     "months": null,
+     "when": {
+      "foreign": true
+     },
+     "steps": [
+      "Collect the bank's remittance certificate and the investor's KYC report.",
+      "Get the CS certificate and the valuation certificate.",
+      "File on the RBI's FIRMS portal through the company's bank. Save the reference number."
+     ],
+     "keep_ready": [
+      "Remittance certificate and KYC from the bank",
+      "Valuation certificate",
+      "CS certificate",
+      "Board resolution"
+     ],
+     "portal": "https://firms.rbi.org.in",
+     "law": "FEMA (Mode of Payment and Reporting of Non-Debt Instruments) Regulations 2019, regulation 4(1)",
+     "source": "https://www.rbi.org.in/Scripts/NotificationUser.aspx?Id=11723&Mode=0",
+     "confidence": "sure",
+     "note": "Shares must be issued within 60 days of receiving the money."
+    }
+   ]
+  },
+  {
+   "id": "capital_increased",
+   "name": "Share capital increased",
+   "ask": "Date of the general meeting",
+   "who": "Members raised the authorised capital, or changed it by splitting or merging shares.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "articles_changed",
+     "label": "Were the articles changed too?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "sh7",
+     "name": "Tell the Registrar about the change in capital",
+     "form": "SH-7",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Pass the resolution at a general meeting. Check that the articles allow it.",
+      "Attach the altered memorandum.",
+      "File SH-7 before allotting shares above the old limit.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "General meeting resolution and notice",
+      "Altered memorandum",
+      "Stamp duty for the state"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, sections 61 and 64",
+     "source": "https://ca2013.com/notice-to-be-given-to-registrar-for-alteration-of-share-capital/",
+     "confidence": "sure",
+     "note": "Fee and stamp duty depend on the increase and the state."
+    },
+    {
+     "id": "mgt14_articles",
+     "name": "File the special resolution changing the articles",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "articles_changed": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "lodr_memorandum",
+     "name": "Tell the stock exchanges that the memorandum changed",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Say briefly what changed in the memorandum, and in the articles if they changed.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "General meeting resolution",
+      "Altered memorandum"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. The Board's own decision to propose the change is disclosed after the Board meeting, within 30 minutes or 3 hours.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "charge_created",
+   "name": "Loan taken against property or assets (charge created)",
+   "ask": "Date the security papers were signed",
+   "who": "The company gave property or assets as security for a loan.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "chg1",
+     "name": "Register the charge",
+     "form": "CHG-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the signed loan and security papers from the lender.",
+      "Fill in the amount, terms and property.",
+      "Get digital signatures of the company and the lender, then file on the MCA portal.",
+      "Download the charge certificate and update the register of charges (CHG-7)."
+     ],
+     "keep_ready": [
+      "Loan agreement or sanction letter",
+      "Hypothecation or mortgage deed",
+      "Property or asset details",
+      "Bank's digital signature"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, sections 77 to 79; Companies (Registration of Charges) Rules 2014, rule 3",
+     "source": "https://ca2013.com/duty-to-register-charges-etc/",
+     "confidence": "sure",
+     "note": "Late filing is possible up to 60 days with extra fee, and up to 120 days with a further fee on the loan amount. After that it cannot be registered. For debentures use CHG-9 instead of CHG-1."
+    }
+   ]
+  },
+  {
+   "id": "charge_modified",
+   "name": "Loan security or terms changed (charge modified)",
+   "ask": "Date the changed papers were signed",
+   "who": "The amount, terms or property of a registered charge changed.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "chg1",
+     "name": "Register the change in the charge",
+     "form": "CHG-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the signed loan and security papers from the lender.",
+      "Fill in the amount, terms and property.",
+      "Get digital signatures of the company and the lender, then file on the MCA portal.",
+      "Download the charge certificate and update the register of charges (CHG-7)."
+     ],
+     "keep_ready": [
+      "Loan agreement or sanction letter",
+      "Hypothecation or mortgage deed",
+      "Property or asset details",
+      "Bank's digital signature"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, sections 77 to 79; Companies (Registration of Charges) Rules 2014, rule 3",
+     "source": "https://ca2013.com/duty-to-register-charges-etc/",
+     "confidence": "sure",
+     "note": "Late filing is possible up to 60 days with extra fee, and up to 120 days with a further fee on the loan amount. After that it cannot be registered. For debentures use CHG-9 instead of CHG-1."
+    }
+   ]
+  },
+  {
+   "id": "charge_satisfied",
+   "name": "Secured loan fully repaid (charge satisfied)",
+   "ask": "Date the loan was fully repaid",
+   "who": "A secured loan was paid off in full.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "chg4",
+     "name": "Tell the Registrar that the loan is closed",
+     "form": "CHG-4",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the no-dues letter from the lender.",
+      "Get digital signatures of the company and the lender, then file on the MCA portal.",
+      "Update the register of charges."
+     ],
+     "keep_ready": [
+      "No-dues letter from the lender",
+      "Charge ID"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 82; Companies (Registration of Charges) Rules 2014, rule 8",
+     "source": "https://ca2013.com/company-to-report-satisfaction-of-charge/",
+     "confidence": "sure",
+     "note": "Late filing is possible up to 300 days with extra fee."
+    }
+   ]
+  },
+  {
+   "id": "office_moved",
+   "name": "Registered office moved",
+   "ask": "Date the office moved",
+   "who": "The registered office address changed.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "other_city",
+     "label": "Did it move outside the city, town or village?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "inc22",
+     "name": "Tell the Registrar the new address",
+     "form": "INC-22",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Pass a Board resolution for the new address.",
+      "Take photos of the office, outside and inside, with a director and the name board.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan.",
+      "Change the address on letterheads, the name board, GST, PAN, banks and other records."
+     ],
+     "keep_ready": [
+      "Board resolution",
+      "Rent agreement or ownership paper",
+      "Owner's no-objection letter",
+      "Utility bill not older than two months",
+      "Office photos"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 12(4); Companies (Incorporation) Rules 2014, rules 25 and 27",
+     "source": "https://ca2013.com/registered-office-of-company/",
+     "confidence": "sure",
+     "note": "A move to another Registrar's area or another state needs Regional Director approval first (INC-23). File a certified copy of the approval order in INC-28 within 30 days of receiving it. MCA has proposed a combined form to replace INC-22; check which form is live."
+    },
+    {
+     "id": "mgt14_office",
+     "name": "File the special resolution for the move",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "other_city": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": "Count from the date of the general meeting, not from the move. If the meeting was earlier, change this date."
+    }
+   ]
+  },
+  {
+   "id": "auditor_appointed",
+   "name": "Auditor appointed outside the AGM",
+   "ask": "Date of the meeting that appointed the auditor",
+   "who": "A first auditor was appointed, or a vacancy was filled. An auditor appointed at the AGM is already in the regular list.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "adt1",
+     "name": "Tell the Registrar about the auditor",
+     "form": "ADT-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Get the auditor's written consent and eligibility certificate before the meeting.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan.",
+      "Send the appointment letter to the auditor."
+     ],
+     "keep_ready": [
+      "Board or general meeting resolution",
+      "Auditor's consent and certificate",
+      "Auditor's PAN and membership or firm number"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 139; Companies (Audit and Auditors) Rules 2014, rule 4",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "check",
+     "note": "The law clearly gives 15 days for an auditor appointed at an AGM. For a first auditor named by the Board it is silent, but filing within 15 days is the usual practice."
+    },
+    {
+     "id": "lodr_auditor",
+     "name": "Tell the stock exchanges about the new auditor",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the reason, the date and term of appointment, and a short profile of the auditor.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Board or general meeting resolution"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. If a Board meeting decided it, use the 30-minute or 3-hour limit for Board outcomes, counted from the end of that meeting.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "auditor_resigned",
+   "name": "Auditor resigned",
+   "ask": "Date of resignation",
+   "who": "The statutory auditor resigned before the term ended.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "adt3",
+     "name": "Auditor's resignation statement",
+     "form": "ADT-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "The auditor files this, not the company. Remind the auditor and ask for the SRN.",
+      "Keep a copy with the reasons for resignation."
+     ],
+     "keep_ready": [
+      "Resignation letter with reasons"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 140(2); Companies (Audit and Auditors) Rules 2014, rule 8",
+     "source": "https://ca2013.com/140-removal-resignation-of-auditor-and-giving-of-special-notice/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "fill_auditor",
+     "name": "Appoint a new auditor at a Board meeting",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get consent and an eligibility certificate from the new auditor.",
+      "Appoint at a Board meeting within 30 days of the vacancy.",
+      "File ADT-1 within 15 days."
+     ],
+     "keep_ready": [
+      "Consent and certificate of the new auditor",
+      "No-objection from the outgoing auditor"
+     ],
+     "law": "Companies Act 2013, section 139(8)",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "sure",
+     "note": "Not for government companies: there the Comptroller and Auditor General appoints.",
+     "task": true,
+     "early": true
+    },
+    {
+     "id": "members_auditor",
+     "name": "Get members to approve the new auditor",
+     "form": "General meeting",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Call a general meeting with 21 clear days' notice.",
+      "Pass the resolution. The new auditor then holds office up to the next AGM.",
+      "File ADT-1 within 15 days of this meeting."
+     ],
+     "keep_ready": [
+      "Notice and explanatory statement",
+      "General meeting resolution"
+     ],
+     "law": "Companies Act 2013, section 139(8)(i)",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "check",
+     "note": "The limit is three months from the Board's recommendation. The date shown counts from the resignation, so it is the safe one.",
+     "task": true,
+     "early": true
+    }
+   ]
+  },
+  {
+   "id": "auditor_resigned_listed",
+   "name": "Auditor resigned (listed company)",
+   "ask": "Date the company received the resignation",
+   "who": "The statutory auditor resigned before the term ended.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "lodr_auditor",
+     "name": "Tell the stock exchanges, with the auditor's reasons",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 1,
+     "months": null,
+     "steps": [
+      "Upload the auditor's letter with detailed reasons.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Resignation letter in SEBI format",
+      "Audit committee's views"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "The detailed reasons must go out as soon as possible and within 24 hours of receiving them."
+    },
+    {
+     "id": "adt3",
+     "name": "Auditor's resignation statement",
+     "form": "ADT-3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "The auditor files this, not the company. Remind the auditor and ask for the SRN.",
+      "Keep a copy with the reasons for resignation."
+     ],
+     "keep_ready": [
+      "Resignation letter with reasons"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 140(2); Companies (Audit and Auditors) Rules 2014, rule 8",
+     "source": "https://ca2013.com/140-removal-resignation-of-auditor-and-giving-of-special-notice/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "fill_auditor",
+     "name": "Appoint a new auditor at a Board meeting",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get consent and an eligibility certificate from the new auditor.",
+      "Appoint at a Board meeting within 30 days of the vacancy.",
+      "File ADT-1 within 15 days."
+     ],
+     "keep_ready": [
+      "Consent and certificate of the new auditor",
+      "No-objection from the outgoing auditor"
+     ],
+     "law": "Companies Act 2013, section 139(8)",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "sure",
+     "note": "Not for government companies: there the Comptroller and Auditor General appoints.",
+     "task": true,
+     "early": true
+    },
+    {
+     "id": "members_auditor",
+     "name": "Get members to approve the new auditor",
+     "form": "General meeting",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 3,
+     "steps": [
+      "Call a general meeting with 21 clear days' notice.",
+      "Pass the resolution. The new auditor then holds office up to the next AGM.",
+      "File ADT-1 within 15 days of this meeting."
+     ],
+     "keep_ready": [
+      "Notice and explanatory statement",
+      "General meeting resolution"
+     ],
+     "law": "Companies Act 2013, section 139(8)(i)",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "check",
+     "note": "The limit is three months from the Board's recommendation. The date shown counts from the resignation, so it is the safe one.",
+     "task": true,
+     "early": true
+    }
+   ]
+  },
+  {
+   "id": "special_resolution",
+   "name": "Special resolution passed",
+   "ask": "Date of the general meeting",
+   "who": "Members passed a special resolution.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "mgt14",
+     "name": "File the special resolution",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    }
+   ]
+  },
+  {
+   "id": "special_resolution_listed",
+   "name": "Special resolution passed (listed company)",
+   "ask": "Date of the general meeting, or the last date of voting by postal ballot",
+   "who": "Members passed a special resolution.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "lodr_proceedings",
+     "name": "Send the meeting proceedings",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Write a short summary: date, items and how the votes went.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Summary of proceedings"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day."
+    },
+    {
+     "id": "voting_results",
+     "name": "Send the voting results",
+     "form": "Regulation 44",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 2,
+     "months": null,
+     "steps": [
+      "Get the scrutiniser's report.",
+      "Upload the results in XBRL and put them on the website."
+     ],
+     "keep_ready": [
+      "Scrutiniser's report",
+      "E-voting data"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 44(3)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "Two working days from the end of the meeting. Weekends and holidays are not counted, so the last date may be later than shown."
+    },
+    {
+     "id": "mgt14",
+     "name": "File the special resolution",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    }
+   ]
+  },
+  {
+   "id": "agm_held",
+   "name": "AGM held",
+   "ask": "Date of the AGM",
+   "who": "The annual general meeting took place.",
+   "applies": {
+    "types": [
+     "private",
+     "public"
+    ]
+   },
+   "extra": [
+    {
+     "key": "special",
+     "label": "Was a special resolution passed?",
+     "type": "yesno"
+    },
+    {
+     "key": "directors_changed",
+     "label": "Did the AGM make an additional director a full director, or appoint a new one?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "mgt14",
+     "name": "File the special resolution",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "special": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about directors appointed at the AGM",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "directors_changed": true
+     },
+     "steps": [
+      "List each director whose post changed at the AGM.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "AGM resolution",
+      "DIR-2 and DIR-8 of each director"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "A director who retired by rotation and was reappointed usually needs no DIR-12."
+    }
+   ]
+  },
+  {
+   "id": "agm_held_listed",
+   "name": "AGM held (listed company)",
+   "ask": "Date of the AGM",
+   "who": "The annual general meeting took place.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "special",
+     "label": "Was a special resolution passed?",
+     "type": "yesno"
+    },
+    {
+     "key": "directors_changed",
+     "label": "Did the AGM make an additional director a full director, or appoint a new one?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_proceedings",
+     "name": "Send the meeting proceedings",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Write a short summary: date, items and how the votes went.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Summary of proceedings"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day."
+    },
+    {
+     "id": "voting_results",
+     "name": "Send the voting results",
+     "form": "Regulation 44",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 2,
+     "months": null,
+     "steps": [
+      "Get the scrutiniser's report.",
+      "Upload the results in XBRL and put them on the website."
+     ],
+     "keep_ready": [
+      "Scrutiniser's report",
+      "E-voting data"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 44(3)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "Two working days from the end of the meeting. Weekends and holidays are not counted, so the last date may be later than shown."
+    },
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "mgt15",
+     "name": "Report on the AGM",
+     "form": "MGT-15",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Write the report: date, attendance, items and voting.",
+      "Get it signed by the chairperson, or by two directors, one of them the managing director if there is one.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Attendance and voting results",
+      "AGM notice",
+      "Chairperson's signature"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 121; rule 31 of the management and administration rules",
+     "source": "https://ca2013.com/report-on-annual-general-meeting/",
+     "confidence": "sure",
+     "note": "Listed companies only."
+    },
+    {
+     "id": "mgt14",
+     "name": "File the special resolution",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "special": true
+     },
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "dir12",
+     "name": "Tell the Registrar about directors appointed at the AGM",
+     "form": "DIR-12",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "directors_changed": true
+     },
+     "steps": [
+      "List each director whose post changed at the AGM.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "AGM resolution",
+      "DIR-2 and DIR-8 of each director"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 170(2); directors' appointment rules, rule 18",
+     "source": "https://ca2013.com/rule-18-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "A director who retired by rotation and was reappointed usually needs no DIR-12."
+    }
+   ]
+  },
+  {
+   "id": "board_meeting",
+   "name": "Board meeting held",
+   "ask": "Date of the Board meeting",
+   "who": "The Board met.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "four_meetings",
+     "label": "Must it hold four Board meetings a year? Answer no for a small company, one person company or recognised start-up.",
+     "type": "yesno"
+    },
+    {
+     "key": "section_179",
+     "label": "Is it a public company that approved accounts, borrowing, investments or loans at this meeting?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "draft_minutes",
+     "name": "Send draft minutes to directors",
+     "form": "Draft minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Send the draft to all directors by e-mail or hand.",
+      "Give them seven days to comment."
+     ],
+     "keep_ready": [
+      "Meeting notes",
+      "Attendance register"
+     ],
+     "law": "Secretarial Standard SS-1; rule 3(12) of the Board meeting rules",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "next_board_meeting",
+     "name": "Hold the next Board meeting by",
+     "form": "Board meeting",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 120,
+     "months": null,
+     "when": {
+      "four_meetings": true
+     },
+     "steps": [
+      "Call it with at least seven days' notice.",
+      "Send the agenda and papers with the notice."
+     ],
+     "keep_ready": [
+      "Agenda and notes"
+     ],
+     "law": "Companies Act 2013, section 173(1)",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "No two meetings may be more than 120 days apart.",
+     "task": true,
+     "early": true
+    },
+    {
+     "id": "mgt14_board",
+     "name": "File the Board resolutions",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "section_179": true
+     },
+     "steps": [
+      "List the resolutions covered by section 179(3).",
+      "Take certified copies.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": "For decisions listed in section 179(3), such as approving accounts, borrowing, investing or lending. Private companies that file on time are exempt."
+    }
+   ]
+  },
+  {
+   "id": "board_meeting_listed",
+   "name": "Board meeting held (listed company)",
+   "ask": "Date of the Board meeting",
+   "who": "The Board met.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [
+    {
+     "key": "section_179",
+     "label": "Did it approve accounts, borrowing, investments or loans?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "lodr_outcome",
+     "name": "Send the outcome to the stock exchanges",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Prepare the outcome letter before the meeting.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "Outcome letter",
+      "Results, if approved"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792664915776.pdf",
+     "confidence": "sure",
+     "note": "Within 30 minutes of the meeting ending, or 3 hours if it ends after trading hours."
+    },
+    {
+     "id": "draft_minutes",
+     "name": "Send draft minutes to directors",
+     "form": "Draft minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 15,
+     "months": null,
+     "steps": [
+      "Send the draft to all directors by e-mail or hand.",
+      "Give them seven days to comment."
+     ],
+     "keep_ready": [
+      "Meeting notes",
+      "Attendance register"
+     ],
+     "law": "Secretarial Standard SS-1; rule 3(12) of the Board meeting rules",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "minutes",
+     "name": "Write and sign the minutes",
+     "form": "Minutes",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Enter the minutes in the minutes book, with the date of entry.",
+      "Get them signed by the chairperson."
+     ],
+     "keep_ready": [
+      "Attendance and proxies",
+      "Resolutions and voting results"
+     ],
+     "law": "Companies Act 2013, section 118",
+     "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "next_board_meeting",
+     "name": "Hold the next Board meeting by",
+     "form": "Board meeting",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 120,
+     "months": null,
+     "steps": [
+      "Call it with at least seven days' notice.",
+      "Send the agenda and papers with the notice."
+     ],
+     "keep_ready": [
+      "Agenda and notes"
+     ],
+     "law": "Companies Act 2013, section 173(1)",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "No two meetings may be more than 120 days apart.",
+     "task": true,
+     "early": true
+    },
+    {
+     "id": "mgt14_board",
+     "name": "File the Board resolutions",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "section_179": true
+     },
+     "steps": [
+      "List the resolutions covered by section 179(3).",
+      "Take certified copies.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": "For decisions listed in section 179(3), such as approving accounts, borrowing, investing or lending."
+    }
+   ]
+  },
+  {
+   "id": "name_changed",
+   "name": "Company name changed",
+   "ask": "Date of the general meeting",
+   "who": "Members approved a new name.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "mgt14",
+     "name": "File the special resolution for the new name",
+     "form": "MGT-14",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Take a certified copy of the resolution.",
+      "Attach the notice and explanatory statement, and the altered memorandum or articles if they changed.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Certified copy of the resolution",
+      "Notice with explanatory statement",
+      "Altered memorandum or articles, if changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 117",
+     "source": "https://ca2013.com/resolutions-and-agreements-to-be-filed/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "inc24",
+     "name": "Apply to the Registrar for the new name",
+     "form": "INC-24",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Reserve the new name on the MCA portal before the meeting.",
+      "File MGT-14 first; its SRN is needed here.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan.",
+      "When the new certificate arrives, change the name on the seal, letterheads, bank accounts, PAN, GST and share certificates."
+     ],
+     "keep_ready": [
+      "Name approval letter",
+      "MGT-14 SRN",
+      "Minutes of the general meeting",
+      "Altered memorandum and articles"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 13; Companies (Incorporation) Rules 2014, rule 29",
+     "source": "https://ca2013.com/alteration-of-memorandum/",
+     "confidence": "check",
+     "note": "The law gives no separate day limit. The reserved name lasts only about 60 days, so file soon after MGT-14. All overdue accounts and annual returns must be filed first. MCA has proposed a combined form to replace INC-24; check which form is live."
+    },
+    {
+     "id": "lodr_memorandum",
+     "name": "Tell the stock exchanges that the name and memorandum changed",
+     "form": "Exchange disclosure",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 0,
+     "months": null,
+     "steps": [
+      "Give the old and new names, and say briefly what changed in the memorandum and articles.",
+      "Upload the disclosure to every exchange where the shares are listed. Put it on the company's website."
+     ],
+     "keep_ready": [
+      "General meeting resolution",
+      "Altered memorandum and articles"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (LODR) Regulations 2015, regulation 30 and Schedule III",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/jan-2026/1769776024792.pdf",
+     "confidence": "sure",
+     "note": "SEBI gives 12 hours from the event, so treat it as due the same day. The Board's own decision to propose the change is disclosed after the Board meeting, within 30 minutes or 3 hours. The exchanges have their own steps for a new name: ask them.",
+     "applies": {
+      "types": [
+       "listed"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "beneficial_owner",
+   "name": "Real owner declared (significant beneficial owner)",
+   "ask": "Date the company received BEN-1",
+   "who": "Someone declared that they really own or control 10% or more through others.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "ben2",
+     "name": "Tell the Registrar about the real owner",
+     "form": "BEN-2",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Check the BEN-1 declaration against the shareholding.",
+      "Enter it in the register (BEN-3).",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Signed BEN-1",
+      "Holding chart",
+      "PAN or passport of the person"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 90; Significant Beneficial Owners Rules 2018, rule 4",
+     "source": "https://ca2013.com/7-2-4-companies-significant-beneficial-owners-rules-2018/",
+     "confidence": "sure",
+     "note": "The person gives BEN-1 to the company within 30 days of the change. The company then has 30 days from receiving it."
+    }
+   ]
+  },
+  {
+   "id": "nominee_holding",
+   "name": "Shares held in someone else's name (nominee)",
+   "ask": "Date the company received MGT-4 and MGT-5",
+   "who": "The registered holder and the real owner sent their declarations.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "mgt6",
+     "name": "Tell the Registrar about the nominee holding",
+     "form": "MGT-6",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Collect MGT-4 from the registered holder and MGT-5 from the real owner.",
+      "Note them in the register of members.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Signed MGT-4 and MGT-5",
+      "Share certificate or demat details"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 89; rule 9 of the management and administration rules",
+     "source": "https://ca2013.com/rule-9-companies-management-and-administration-rules-2014/",
+     "confidence": "sure",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "director_details_changed",
+   "name": "Director's mobile, e-mail or home address changed",
+   "ask": "Date of the change",
+   "who": "A director or designated partner changed contact details.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc",
+     "llp"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "dir3_kyc",
+     "name": "Update the director's details",
+     "form": "DIR-3 KYC Web",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Log in as the DIN holder and enter the new details.",
+      "Enter the OTPs sent to the mobile and e-mail.",
+      "Save the SRN, then update the register of directors."
+     ],
+     "keep_ready": [
+      "DIN and PAN",
+      "New mobile number and e-mail",
+      "Address proof, if the address changed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies (Appointment and Qualification of Directors) Rules 2014, rule 12A(2)",
+     "source": "https://ca2013.com/rule-12-companies-appointment-and-qualification-of-directors-rules2014/",
+     "confidence": "sure",
+     "note": "This is separate from the once-in-three-years KYC. For other changes, such as name, use DIR-6 within 30 days."
+    }
+   ]
+  },
+  {
+   "id": "dividend_declared",
+   "name": "Dividend declared",
+   "ask": "Date the dividend was declared",
+   "who": "The AGM declared a final dividend, or the Board declared an interim one.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "dividend_bank",
+     "name": "Put the dividend in a separate bank account",
+     "form": "Bank transfer",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 5,
+     "months": null,
+     "steps": [
+      "Open a separate account with a scheduled bank.",
+      "Transfer the full dividend amount. Tax to be deducted follows its own dates."
+     ],
+     "keep_ready": [
+      "Dividend working",
+      "Bank instruction"
+     ],
+     "law": "Companies Act 2013, section 123(4)",
+     "source": "https://ca2013.com/declaration-of-dividend/",
+     "confidence": "sure",
+     "note": "Government companies are partly exempt.",
+     "task": true
+    },
+    {
+     "id": "dividend_paid",
+     "name": "Pay the dividend to shareholders",
+     "form": "Payment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the list of holders on the record date.",
+      "Pay by bank transfer and keep the list of failed payments."
+     ],
+     "keep_ready": [
+      "Holders' list on the record date",
+      "Bank details of holders"
+     ],
+     "law": "Companies Act 2013, sections 124 and 127",
+     "source": "https://ca2013.com/unpaid-dividend-account/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "unpaid_dividend",
+     "name": "Move unpaid dividend to the Unpaid Dividend Account",
+     "form": "Bank transfer",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 37,
+     "months": null,
+     "steps": [
+      "List what is still unpaid or unclaimed after 30 days.",
+      "Transfer it within the next seven days.",
+      "Within 90 days of the transfer, put the names and amounts on the website."
+     ],
+     "keep_ready": [
+      "List of unpaid amounts"
+     ],
+     "law": "Companies Act 2013, section 124(1) and (2)",
+     "source": "https://ca2013.com/unpaid-dividend-account/",
+     "confidence": "sure",
+     "note": "If nothing is unpaid, mark this not applicable. Money unclaimed for seven years goes to the Investor Education and Protection Fund.",
+     "task": true
+    }
+   ]
+  },
+  {
+   "id": "company_formed",
+   "name": "New company formed",
+   "ask": "Date of incorporation",
+   "who": "A company was just incorporated.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed",
+     "opc"
+    ]
+   },
+   "extra": [
+    {
+     "key": "office_later",
+     "label": "Was the registered office address left to be given later?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "first_board",
+     "name": "Hold the first Board meeting",
+     "form": "Board meeting",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Note the certificate of incorporation, and take MBP-1 and DIR-8 from each director.",
+      "Appoint the first auditor and open a bank account.",
+      "Approve share certificates."
+     ],
+     "keep_ready": [
+      "Certificate of incorporation",
+      "Memorandum and articles",
+      "MBP-1 and DIR-8"
+     ],
+     "law": "Companies Act 2013, section 173(1)",
+     "source": "https://ca2013.com/173-meetings-of-board/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "first_auditor",
+     "name": "Appoint the first auditor",
+     "form": "Board appointment",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the auditor's consent and eligibility certificate.",
+      "Pass a Board resolution. The auditor holds office up to the end of the first AGM.",
+      "File ADT-1. Record the appointment here as an event to get its date."
+     ],
+     "keep_ready": [
+      "Auditor's consent and certificate"
+     ],
+     "law": "Companies Act 2013, section 139(6)",
+     "source": "https://ca2013.com/appointment-of-auditors/",
+     "confidence": "sure",
+     "note": "For a government company the Comptroller and Auditor General appoints.",
+     "task": true
+    },
+    {
+     "id": "inc22",
+     "name": "Give the registered office address",
+     "form": "INC-22",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "office_later": true
+     },
+     "steps": [
+      "Take photos of the office, outside and inside, with a director and the name board.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Rent agreement or ownership paper",
+      "Owner's no-objection letter",
+      "Utility bill not older than two months"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 12",
+     "source": "https://ca2013.com/registered-office-of-company/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "share_certificates",
+     "name": "Give share certificates to the first shareholders",
+     "form": "SH-1",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": null,
+     "months": 2,
+     "steps": [
+      "Pay the stamp duty and issue signed certificates.",
+      "Update the register of members."
+     ],
+     "keep_ready": [
+      "Details of first shareholders",
+      "Stamp duty challan"
+     ],
+     "law": "Companies Act 2013, section 56(4)(a)",
+     "source": "https://ca2013.com/transfer-and-transmission-of-securities/",
+     "confidence": "sure",
+     "note": "",
+     "task": true
+    },
+    {
+     "id": "inc20a",
+     "name": "Declare that business can start",
+     "form": "INC-20A",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 180,
+     "months": null,
+     "steps": [
+      "Make sure each first shareholder has paid for the shares into the company's bank account.",
+      "File INC-20A with the bank statement before starting business or borrowing.",
+      "Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Bank statement showing share money",
+      "Board resolution",
+      "Licence from a regulator such as the RBI, if needed"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies Act 2013, section 10A",
+     "source": "https://ca2013.com/commencement-of-business-etc/",
+     "confidence": "sure",
+     "note": "Not needed for a company without share capital."
+    }
+   ]
+  },
+  {
+   "id": "cost_auditor_appointed",
+   "name": "Cost auditor appointed",
+   "ask": "Date of the Board meeting",
+   "who": "The Board appointed a cost auditor.",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "cra2",
+     "name": "Tell the government about the cost auditor",
+     "form": "CRA-2",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get the cost auditor's consent and certificate.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Board resolution",
+      "Cost auditor's consent"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies (Cost Records and Audit) Rules 2014, rule 6(2)",
+     "source": "https://ca2013.com/rule-6-companies-cost-records-and-audit-rules-2014/",
+     "confidence": "check",
+     "note": "The limit is 30 days from the Board meeting or 180 days from 1 April (27 September), whichever is earlier. If 27 September comes first, use that."
+    }
+   ]
+  },
+  {
+   "id": "cost_audit_report",
+   "name": "Cost audit report received",
+   "ask": "Date the company received the report",
+   "who": "The cost auditor gave the signed report (CRA-3).",
+   "applies": {
+    "types": [
+     "private",
+     "public",
+     "listed"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "cra4",
+     "name": "File the cost audit report",
+     "form": "CRA-4",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Place the report before the Board and add explanations for each remark.",
+      "Prepare the XBRL file.",
+      "File on the MCA portal with the director's and certifying professional's digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Signed CRA-3 report",
+      "Company's explanations"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "Companies (Cost Records and Audit) Rules 2014, rule 6(6)",
+     "source": "https://ca2013.com/rule-6-companies-cost-records-and-audit-rules-2014/",
+     "confidence": "sure",
+     "note": "For FY 2025-26, MCA charges no extra fee up to 31 December 2026 (General Circular 06/2026)."
+    }
+   ]
+  },
+  {
+   "id": "insider_trade",
+   "name": "Promoter, director or designated person traded over Rs 10 lakh (listed company)",
+   "ask": "Date the company received the disclosure",
+   "who": "Trades in a calendar quarter crossed Rs 10 lakh.",
+   "applies": {
+    "types": [
+     "listed"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "pit_7_2",
+     "name": "Tell the stock exchanges about the trade",
+     "form": "Form C",
+     "area": "SEBI",
+     "regulator": "SEBI, through the stock exchanges",
+     "days": 2,
+     "months": null,
+     "steps": [
+      "Check the trade was pre-cleared and the trading window was open.",
+      "Upload Form C, unless the depositories already report it through the system."
+     ],
+     "keep_ready": [
+      "Form C from the person",
+      "Pre-clearance record"
+     ],
+     "portal": "https://neaps.nseindia.com",
+     "law": "SEBI (Prohibition of Insider Trading) Regulations 2015, regulation 7(2)",
+     "source": "https://www.sebi.gov.in/sebi_data/attachdocs/aug-2026/1786963663321.pdf",
+     "confidence": "check",
+     "note": "Two trading days, so the last date may be later than shown. The depositories now report many of these trades automatically."
+    }
+   ]
+  },
+  {
+   "id": "llp_formed",
+   "name": "New LLP formed",
+   "ask": "Date of incorporation",
+   "who": "An LLP was just registered.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "llp3",
+     "name": "File the LLP agreement",
+     "form": "LLP Form 3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get all partners to sign the agreement on stamp paper.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Changed LLP agreement on stamp paper",
+      "Partners' resolution"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 23; LLP Rules 2009, rule 21",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "llp_partner_changed",
+   "name": "LLP partner joined, left or changed details",
+   "ask": "Date of the change",
+   "who": "A partner or designated partner joined or left, or changed name or address.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "extra": [
+    {
+     "key": "agreement_changed",
+     "label": "Did the LLP agreement change too?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "llp4",
+     "name": "Tell the Registrar about the partner",
+     "form": "LLP Form 4",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get Form 9 (consent) from a new designated partner, or the resignation letter from one who left.",
+      "Update the register of partners.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Consent or resignation letter",
+      "PAN and address proof of the partner",
+      "DIN of a designated partner"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 25; LLP Rules 2009, rule 22",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "llp3",
+     "name": "File the changed LLP agreement",
+     "form": "LLP Form 3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "agreement_changed": true
+     },
+     "steps": [
+      "Get all partners to sign the agreement on stamp paper.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Changed LLP agreement on stamp paper",
+      "Partners' resolution"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 23; LLP Rules 2009, rule 21",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "llp_agreement_changed",
+   "name": "LLP agreement changed",
+   "ask": "Date of the changed agreement",
+   "who": "Profit shares, contribution, business or other terms changed.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "llp3",
+     "name": "File the changed LLP agreement",
+     "form": "LLP Form 3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get all partners to sign the agreement on stamp paper.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Changed LLP agreement on stamp paper",
+      "Partners' resolution"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 23; LLP Rules 2009, rule 21",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "llp_office_moved",
+   "name": "LLP registered office moved",
+   "ask": "Date the partners agreed to the move",
+   "who": "The LLP's registered office address changed.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "extra": [
+    {
+     "key": "agreement_changed",
+     "label": "Does the LLP agreement mention the old address?",
+     "type": "yesno"
+    }
+   ],
+   "forms": [
+    {
+     "id": "llp15",
+     "name": "Tell the Registrar the new address",
+     "form": "LLP Form 15",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Follow the LLP agreement. If it is silent, get the consent of all partners.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Partners' consent",
+      "Rent agreement or ownership paper",
+      "Owner's no-objection letter",
+      "Recent utility bill"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 13; LLP Rules 2009, rule 17",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": "For a move to another state, first get secured creditors' consent and publish a newspaper notice at least 21 days before filing."
+    },
+    {
+     "id": "llp3",
+     "name": "File the changed LLP agreement",
+     "form": "LLP Form 3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "when": {
+      "agreement_changed": true
+     },
+     "steps": [
+      "Get all partners to sign the agreement on stamp paper.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Changed LLP agreement on stamp paper",
+      "Partners' resolution"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 23; LLP Rules 2009, rule 21",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    }
+   ]
+  },
+  {
+   "id": "llp_name_changed",
+   "name": "LLP name changed",
+   "ask": "Date the partners agreed to the new name",
+   "who": "The partners approved a new name.",
+   "applies": {
+    "types": [
+     "llp"
+    ]
+   },
+   "extra": [],
+   "forms": [
+    {
+     "id": "llp5",
+     "name": "Tell the Registrar the new name",
+     "form": "LLP Form 5",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Reserve the new name on the MCA portal first.",
+      "Get the consent of all partners, unless the LLP agreement says otherwise.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Name approval letter",
+      "Partners' consent"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 19; LLP Rules 2009, rule 20",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": ""
+    },
+    {
+     "id": "llp3",
+     "name": "File the changed LLP agreement",
+     "form": "LLP Form 3",
+     "area": "MCA",
+     "regulator": "MCA (Registrar of Companies)",
+     "days": 30,
+     "months": null,
+     "steps": [
+      "Get all partners to sign the agreement on stamp paper.",
+      "File on the MCA portal with digital signatures. Save the SRN and challan."
+     ],
+     "keep_ready": [
+      "Changed LLP agreement on stamp paper",
+      "Partners' resolution"
+     ],
+     "portal": "https://www.mca.gov.in",
+     "law": "LLP Act 2008, section 23; LLP Rules 2009, rule 21",
+     "source": "https://ibclaw.in/llp-rules-2009/",
+     "confidence": "sure",
+     "note": "The agreement carries the LLP's name, so it changes too. Count from the date of the changed agreement if that is later."
+    }
+   ]
+  }
+ ]
+}

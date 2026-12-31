@@ -42,7 +42,7 @@ INK2 = (0x56, 0x64, 0x6C)
 INK3 = (0x8A, 0x96, 0x9B)
 RULE = (0xDD, 0xE1, 0xDA)
 RULE_STRONG = (0xB9, 0xC1, 0xB6)
-GREEN = (0x1E, 0x6B, 0x52)
+ACCENT = (0x2C, 0x43, 0x90)
 VIOLET = (0x5B, 0x3E, 0x96)
 AMBER = (0x8A, 0x5A, 0x12)
 DANGER = (0xA3, 0x3A, 0x2C)
@@ -422,7 +422,7 @@ def _render(c: dict, toc_pages: dict | None, total_pages: int = 0) -> _Doc:
             dt = ""
         parts = [(p, INK2, "") for p in (dt, ref) if p]
         if "Key change" in (r.get("tags") or []):
-            parts.insert(0, ("Key change", GREEN, ""))
+            parts.insert(0, ("Key change", ACCENT, ""))
         if by_due:
             parts.insert(0, (f"Published {short_date(r['date'])}" if r.get("date") else "Undated", INK2, ""))
         elif r["due"]:
@@ -433,7 +433,7 @@ def _render(c: dict, toc_pages: dict | None, total_pages: int = 0) -> _Doc:
         if also:
             parts.append(("Also from " + ", ".join(dict.fromkeys(also)), INK3, ""))
         if r.get("pdf_url"):
-            parts.append(("PDF", GREEN, r["pdf_url"]))
+            parts.append(("PDF", ACCENT, r["pdf_url"]))
         return parts
 
     def entry_height(r: dict, with_note: bool, stamp: str = "") -> float:
@@ -563,7 +563,7 @@ def _render(c: dict, toc_pages: dict | None, total_pages: int = 0) -> _Doc:
             pdf.set_xy(L + W - pw - cw - 1, y)
             pdf.cell(cw, 6, cnt)
             pdf.set_xy(L + W - pw, y)
-            pdf.use("sb", 8.5, GREEN if pg else INK3)
+            pdf.use("sb", 8.5, ACCENT if pg else INK3)
             pdf.cell(pw, 6, pg_txt, align="R", link=link)
             pdf.set_y(y + 6.4)
 

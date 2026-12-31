@@ -39,10 +39,10 @@ COLUMNS = [  # (header, width)
 COL = {h: i for i, (h, _) in enumerate(COLUMNS, 1)}
 HEADER_ROW = 5  # rows 1-3: sheet heading and context
 
-# palette: the app's ledger ink, green ink and stamp violet
+# palette: the app's ledger ink, blue accent and stamp violet
 INK, INK2, INK3 = "1D2A33", "56646C", "8A969B"
 RULE, PAPER = "DDE1DA", "F5F6F2"
-GREEN, VIOLET, AMBER, DANGER = "1E6B52", "5B3E96", "8A5A12", "A33A2C"
+ACCENT, VIOLET, AMBER, DANGER = "2C4390", "5B3E96", "8A5A12", "A33A2C"
 SANS, SERIF = "Segoe UI", "Sitka Text"
 
 THIN = Side(style="thin", color=RULE)
@@ -52,7 +52,7 @@ HEAD_FONT = Font(name="Segoe UI Semibold", size=10, color="FFFFFF")
 BODY = Font(name=SANS, size=10, color=INK)
 MUTED = Font(name=SANS, size=9.5, color=INK2)
 TITLE_LINK = Font(name=SERIF, size=10.5, color=INK)
-LINK = Font(name=SANS, size=10, color=GREEN, underline="single")
+LINK = Font(name=SANS, size=10, color=ACCENT, underline="single")
 WRAP_TOP = Alignment(wrap_text=True, vertical="top")
 TOP = Alignment(vertical="top")
 
@@ -113,9 +113,9 @@ def _cell_text(col: str, v) -> str:
 def read_sheets(path: Path) -> dict[str, dict[str, dict[str, str]]]:
     """{sheet: {uid: {column: text}}} for the team's columns that the file has; blank cells are "". Sheets from older
     versions come first and the latest fetch last. Raises if the file can't be read or isn't a tracker."""
-    wb = load_workbook(path, read_only=True)
     out: dict[str, dict[str, dict[str, str]]] = {}
-    try:
+    with open(path, "rb") as f:   # ours to close: openpyxl keeps a damaged workbook open, and Windows then won't move it
+        wb = load_workbook(f, read_only=True)
         for name in (*LEGACY_SHEETS, NOISE_SHEET, HISTORY_SHEET, RUN_SHEET):
             if name not in wb.sheetnames:
                 continue
@@ -137,8 +137,6 @@ def read_sheets(path: Path) -> dict[str, dict[str, dict[str, str]]]:
             for r in rows:
                 if r and iu < len(r) and r[iu]:
                     sheet[str(r[iu])] = {c: _cell_text(c, r[i] if i < len(r) else None) for c, i in idx.items()}
-    finally:
-        wb.close()
     if not out:
         raise ValueError("no sheet with a UID column")
     return out
@@ -183,7 +181,7 @@ def write_tracker(path: Path, rows: list[dict], new_uids: set[str], run_log: lis
     _register(wb.active, RUN_SHEET, [r for r in run_rows if not noise(r)], new_uids, keep, sources_by_id,
               heading="Latest fetch",
               context=f"Fetched {when:%d %b %Y, %H:%M}.  {_count(sum(1 for r in run_rows if not noise(r)), 'update')}, "
-                      f"{n_new} new.", tab=GREEN)
+                      f"{n_new} new.", tab=ACCENT)
     _register(wb.create_sheet(), HISTORY_SHEET, [r for r in rows if not noise(r)], new_uids, keep, sources_by_id,
               heading="All updates", context=f"{_count(sum(1 for r in rows if not noise(r)), 'update')} fetched so far.",
               tab=INK)
@@ -369,7 +367,7 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
                                                color=VIOLET if marker == "New" else AMBER)
         kc = ws.cell(n, COL["Key change"])
         if kc.value:
-            kc.font = Font(name="Segoe UI Semibold", size=9.5, color=GREEN if kc.value == "Key change" else AMBER)
+            kc.font = Font(name="Segoe UI Semibold", size=9.5, color=ACCENT if kc.value == "Key change" else AMBER)
         t = ws.cell(n, COL["Title"])
         t.font, t.alignment = TITLE_LINK, WRAP_TOP
         if r["url"]:
@@ -394,9 +392,9 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
     dv = DataValidation(type="list", formula1='"' + ",".join(STATUS_CHOICES) + '"', allow_blank=True)
     ws.add_data_validation(dv)
     dv.add(rng)
-    styles = {
-        "Relevant - action needed": (PatternFill("solid", fgColor="F6E3DF"), Font(color=DANGER, bold=True)),
-        "Reviewed / noted": (PatternFill("solid", fgColor="E3EEE8"), Font(color=GREEN)),
+    styles = {   # Excel takes the colour of a conditional fill from bgColor, others from fgColor
+        "Relevant - action needed": (PatternFill("solid", fgColor="F6E3DF", bgColor="F6E3DF"), Font(color=DANGER, bold=True)),
+        "Reviewed / noted": (PatternFill("solid", fgColor="E6EAF7", bgColor="E6EAF7"), Font(color=ACCENT)),
         "Not relevant": (None, Font(color=INK3)),
         "To review": (None, Font(color=VIOLET)),
     }
@@ -453,7 +451,7 @@ def _sources_sheet(ws, run_log, when: datetime):
         ws.cell(n, 1).font = MUTED
         ws.cell(n, 6).font, ws.cell(n, 6).alignment = Font(name=SANS, size=9.5, color=DANGER), WRAP_TOP
         ok = e["status"] == "OK"
-        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=GREEN if ok else AMBER if e["status"] == "PARTIAL" else DANGER)
+        ws.cell(n, 3).font = Font(name="Segoe UI Semibold", size=10, color=ACCENT if ok else AMBER if e["status"] == "PARTIAL" else DANGER)
         if e["homepage"]:
             ws.cell(n, 7).hyperlink, ws.cell(n, 7).font = e["homepage"], LINK
 

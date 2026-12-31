@@ -1,4 +1,5 @@
-/* Notified UI: shell, register, deadlines and the reading pane. Sources, Digest and Settings live in panels.js.
+/* Notified UI: shell, register, dates from updates, the reading pane and Ctrl+K. Sources, Digest and Settings live in
+   panels.js, Today in today.js, and the client views in clients.js and calendar.js, which use window.N (at the end).
    Talks to Python through window.pywebview.api; Python pushes events via RW.emit(). */
 "use strict";
 
@@ -27,11 +28,12 @@ window.RW = {
 };
 
 const S = {
-  boot: null, api: null, view: "register", running: false, regulatorsInHistory: [], hasHistory: false,
+  boot: null, api: null, view: "today", running: false, regulatorsInHistory: [], hasHistory: false,
   rows: [], byUid: new Map(), counts: {}, owners: [], newOpen: 0,
   scope: "run", tab: "open", showNoise: false, stale: false,
   sel: null, cur: null, picks: new Set(), anchor: null,   // cur: the row in the reading pane, even if the list has moved on
   dl: [], dlShown: [], dlByUid: new Map(),
+  other: new Map(), todayRows: [],   // entries opened from Today, Clients or Calendar, by uid
 };
 
 /* ---------------- helpers ---------------- */
@@ -95,26 +97,38 @@ async function copyText(text) {
 /* ---------------- theme ---------------- */
 const mq = window.matchMedia("(prefers-color-scheme: dark)");
 function applyTheme(choice) {
-  document.documentElement.dataset.theme = choice === "system" ? (mq.matches ? "dark" : "light") : choice;
+  const root = document.documentElement.dataset;
+  root.theme = choice === "system" ? (mq.matches ? "dark" : "light") : choice;
+  root.palette = S.boot.settings.palette;
   if (S.rows.length) renderList();  // regulator colours differ per theme
   if (S.view === "deadlines") renderDeadlines();
   if (S.cur) $("#drawer").style.setProperty("--tab-text", tabColor(S.cur.regulator));
   window.Panels?.refresh?.();
+  window.Today?.refresh?.();
 }
 mq.addEventListener("change", () => S.boot && S.boot.settings.theme === "system" && applyTheme("system"));
 
 /* ---------------- views ---------------- */
-function showView(name) {
+function showView(name, opts) {
   if (name !== S.view) { closeDrawer(); select(null); }
   S.view = name;
+  const nav = name === "deadlines" ? "register" : name;
   $$(".nav-item").forEach((b) => {
-    b.classList.toggle("is-active", b.dataset.view === name);
-    b.dataset.view === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+    b.classList.toggle("is-active", b.dataset.view === nav);
+    b.dataset.view === nav ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   });
   $$(".view").forEach((v) => v.classList.toggle("is-active", v.id === `view-${name}`));
-  if (name === "register" && S.stale) loadRegister();
+  if (name === "register" && opts) {  // {q} searches everything, {tab} shows every entry with that status
+    for (const id of ["q", "fReg", "fTopic", "fOwner"]) $(`#${id}`).value = "";
+    $("#q").value = opts.q || ""; S.scope = "all"; S.tab = opts.tab || "";
+    syncScope(); loadRegister();
+  }
+  else if (name === "register") { if (S.stale) loadRegister(); }
   else if (name === "deadlines") loadDeadlines();
-  else window.Panels?.show?.(name);
+  else if (name === "today") window.Today?.show?.(opts);
+  else if (name === "clients") window.Clients?.show?.(opts);
+  else if (name === "calendar") window.Calendar?.show?.(opts);
+  else window.Panels?.show?.(name, opts);
 }
 
 /* ---------------- period & fetch ---------------- */
@@ -127,6 +141,16 @@ function setPeriod(days, save = true) {
   $$(".period button").forEach((b) => b.setAttribute("aria-checked", String(Number(b.dataset.days) === days)));
   if (days !== 0) $("#fromDate").value = iso(sinceFor(days));
   if (save && days !== 0) { S.boot.settings.days = days; S.api.set_setting("days", days); }
+  paintFrom();
+}
+function paintFrom() {
+  const el = $("#fromDate"), bad = !el.value || oddDate(el);
+  $("#fromText").textContent = bad ? "Pick a start date" : `Looks back to ${dayMonth(parseISO(el.value))}`;
+}
+function openLookBack(open) {
+  $("#lookBack").hidden = !open;
+  $("#lookBtn").setAttribute("aria-expanded", String(open));
+  $("#lookBtn").textContent = open ? "Close" : "Change";
 }
 /** The app sits in the tray for days, so "today" from start-up goes stale. */
 async function refreshToday() {
@@ -140,16 +164,18 @@ async function refreshToday() {
   if (S.rows.length) renderList();
   if (S.cur) paintDue();
   loadDeadlines();
+  N.changed();
 }
 function setBusy(on) {
   S.running = on;
   $("#fetchBtn").setAttribute("aria-busy", String(on));
   $("#stopBtn").hidden = !on;
+  RW.emit("busy", on);
   if (!on) { $("#fetchFill").style.width = "0"; $("#fetchText").textContent = "Fetch updates"; }
 }
 function paintLastFetch() {
   const at = S.boot.lastRun?.at;
-  if (!at) { $("#fetchMeta").textContent = ""; return; }
+  if (!at) { $("#fetchMeta").textContent = "Nothing fetched yet"; return; }
   const d = new Date(at);
   $("#fetchMeta").textContent = `Last fetched ${d.getDate()} ${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
@@ -162,7 +188,7 @@ async function startFetch() {
   fixYear($("#fromDate"));
   const since = $("#fromDate").value;
   if (!since || oddDate($("#fromDate"))) {
-    setBusy(false); toast(since ? "Check the year in the From date." : "Pick a start date first."); $("#fromDate").focus();
+    setBusy(false); toast(since ? "Check the year in the From date." : "Pick a start date first."); openLookBack(true); $("#fromDate").focus();
     return;
   }
   $("#fetchText").textContent = `Checking 0 of ${sourcesOn()}`;
@@ -183,6 +209,7 @@ RW.on("fetch:progress", (p) => {
   }
 });
 RW.on("fetch:done", async (p) => {
+  S.other.clear();
   $("#fetchFill").style.width = "100%";
   setTimeout(() => setBusy(false), 350);
   const boot = await S.api.bootstrap().catch(() => null);
@@ -217,7 +244,7 @@ let writes = 0;  // bumped by every change: a list asked for before one and answ
 function enqueue(fn) { const p = queue.then(fn); queue = p.catch(() => {}); return p; }
 
 /** The row as the page holds it now. Rows are replaced on every load, so a reference kept from earlier may be stale. */
-const liveRow = (uid) => activeMap().get(uid) || (S.cur?.uid === uid ? S.cur : null) || S.byUid.get(uid) || S.dlByUid.get(uid);
+const liveRow = (uid) => activeMap().get(uid) || (S.cur?.uid === uid ? S.cur : null) || S.byUid.get(uid) || S.dlByUid.get(uid) || S.other.get(uid);
 
 const undoStack = [];  // {uids, run}: run() puts things back, and throws if that could not be saved
 function remember(step, said) {
@@ -281,7 +308,7 @@ async function saveNotes(uid, { status = null, owner = null, notes, due = null }
       if (full === mine) { st.base = mine; st.join = null; }
       else if (mine && full.includes(mine)) { st.base = full; st.join = { mine, full }; }
       else st.join = null;  // cannot tell the two apart: keep the base, and let the engine join again
-      if (full !== mine) for (const row of new Set([S.byUid.get(uid), S.dlByUid.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) row.notes = full;
+      if (full !== mine) for (const row of new Set([S.byUid.get(uid), S.dlByUid.get(uid), S.other.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) row.notes = full;
     });
   } finally { st.busy--; }
   if (S.cur?.uid === uid) settleFields();
@@ -328,7 +355,8 @@ async function undo() {
   }
   if (S.view !== "register") S.stale = true;
   loadDeadlinesSoon();
-  if (gone) await (S.view === "deadlines" ? loadDeadlines() : loadRegister());
+  if (gone && S.view === "deadlines") await loadDeadlines();
+  else if (gone && S.view === "register") await loadRegister();
   if (activeMap().has(step.uids[0])) select(step.uids[0], { scroll: true });
   toast("Undone.", 2500);
 }
@@ -341,7 +369,7 @@ function applyLocal(uids, changes) {
       S.counts[countKey(r.status)]--; S.counts[countKey(changes.status)]++;
       if (r.new) S.newOpen += isOpen({ status: changes.status }) - isOpen(r);
     }
-    for (const row of new Set([r, S.dlByUid.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) Object.assign(row, changes);
+    for (const row of new Set([r, S.dlByUid.get(uid), S.other.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) Object.assign(row, changes);
     if (r) repaintEntry(r);
   }
   if (S.view === "deadlines") {
@@ -350,6 +378,7 @@ function applyLocal(uids, changes) {
   }
   if (S.cur && uids.includes(S.cur.uid)) paintFields(changes);
   paintCounts();
+  RW.emit("rows", uids);
 }
 
 function repaintEntry({ uid }) {
@@ -562,14 +591,15 @@ function renderEmpty(box) {
 }
 
 /* ---------------- selection ---------------- */
-const activeRows = () => (S.view === "deadlines" ? S.dlShown : S.view === "register" ? S.rows : []);
-const activeMap = () => (S.view === "deadlines" ? S.dlByUid : S.byUid);
-const activeList = () => $(S.view === "deadlines" ? "#dlList" : "#list");
+const activeRows = () => ({ deadlines: S.dlShown, register: S.rows, today: S.todayRows }[S.view] || []);
+const activeMap = () => ({ deadlines: S.dlByUid, register: S.byUid }[S.view] || S.other);
+const activeList = () => $({ deadlines: "#dlList", register: "#list" }[S.view] || `#view-${S.view}`);
 const drawerOpen = () => $("#drawer").classList.contains("is-open");
 const overlay = window.matchMedia("(max-width: 1179px)");  // the pane lies over the page (same width as in app.css)
-/** Controls under the pane must not take focus or clicks. */
+/** Controls under the pane must not take focus or clicks. Outside the two lists, a click beside the pane closes it. */
 function syncOverlay() {
-  const on = overlay.matches && drawerOpen();
+  const on = overlay.matches && drawerOpen(), lists = S.view === "register" || S.view === "deadlines";
+  $$(".view").forEach((v) => (v.inert = on && !lists && v.id === `view-${S.view}`));
   $$("#view-register .head-tools, #view-register .filters, #tabs, #bulk, .foot-note").forEach((el) => (el.inert = on));
 }
 overlay.addEventListener("change", syncOverlay);
@@ -577,16 +607,17 @@ overlay.addEventListener("change", syncOverlay);
 /** Move the cursor. The pane follows if it is open, or opens when asked to. */
 function select(uid, { open = false, scroll = false } = {}) {
   S.sel = uid;
-  $$(".entry.is-selected").forEach((e) => e.classList.remove("is-selected"));
-  const list = activeList(), el = uid && $(`.entry[data-uid="${CSS.escape(uid)}"]`, list);
+  $$("[data-uid].is-selected").forEach((e) => e.classList.remove("is-selected"));
+  const list = activeList(), el = uid && $(`[data-uid="${CSS.escape(uid)}"]`, list);
   if (uid && (open || drawerOpen())) {
+    if (!activeMap().get(uid)) { openUpdate(uid); return; }
     const top = el && !drawerOpen() ? el.getBoundingClientRect().top : null;
     openDrawer(activeMap().get(uid));
     if (top !== null) list.scrollTop += el.getBoundingClientRect().top - top;  // titles re-wrap beside the pane; keep the row under the pointer
   }
   if (!el) { activeList()?.removeAttribute("aria-activedescendant"); return; }
   el.classList.add("is-selected");
-  activeList().setAttribute("aria-activedescendant", el.id);
+  if (el.id) activeList().setAttribute("aria-activedescendant", el.id);
   if (scroll || open) el.scrollIntoView({ block: "nearest" });
 }
 function moveSel(delta) {
@@ -651,7 +682,7 @@ async function dismissTip(r) {
   const { uid, suggestedDue: tip } = r;
   const set = async (on) => {
     const put = (v) => {
-      for (const row of new Set([S.byUid.get(uid), S.dlByUid.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) row.suggestedDue = v;
+      for (const row of new Set([S.byUid.get(uid), S.dlByUid.get(uid), S.other.get(uid), S.cur?.uid === uid ? S.cur : null])) if (row) row.suggestedDue = v;
       if (S.view === "deadlines") renderDeadlines();
       if (S.cur?.uid === uid) paintDue();
     };
@@ -694,6 +725,8 @@ async function loadDeadlines(repaint = true) {
   if (no !== dlNo) return;
   const late = res.rows.filter((r) => daysUntil(r.due) < 0).length;
   $("#navDeadlines").textContent = late ? `${late.toLocaleString("en-IN")} overdue` : "";
+  S.lateDates = late;
+  window.Today?.paintNav?.();
   if (!repaint && S.view === "deadlines") return;
   S.dl = [...res.rows, ...res.suggested];
   S.dlByUid = new Map(S.dl.map((r) => [r.uid, r]));
@@ -799,6 +832,7 @@ function openDrawer(r) {
   if (!r) return;
   const d = $("#drawer"), same = S.cur?.uid === r.uid;
   if (!same) flushDraft();
+  if (!d.classList.contains("is-open")) S.opener = document.activeElement;
   S.cur = r;
   d.style.setProperty("--tab-text", tabColor(r.regulator));
   $("#dMeta").innerHTML = `<b>${esc(r.regulator)}</b><span>${esc(r.type || "Update")}</span><span>${r.date ? shortDate(parseISO(r.date)) : "No date given"}</span>${r.late ? "<span>Posted late</span>" : ""}`;
@@ -809,7 +843,7 @@ function openDrawer(r) {
   const snip = $("#dSnip");
   snip.hidden = !r.snippet;
   snip.innerHTML = r.snippet ? `Found in the PDF: ${snippetHtml(r.snippet)}` : "";
-  if (!same) { paintFields(r, true); noteShown(r); paintSaved(""); $(".drawer-inner").scrollTop = 0; }
+  if (!same) { paintFields(r, true); noteShown(r); paintSaved(""); $(".drawer-inner").scrollTop = 0; loadMatches(r); }
   $("#dTagsBlock").hidden = !r.tags.length;
   $("#dTags").innerHTML = r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
   $("#dAlsoBlock").hidden = !r.also.length;
@@ -819,6 +853,7 @@ function openDrawer(r) {
   const uids = activeRows().map((x) => x.uid), i = uids.indexOf(r.uid);
   $("#dPrev").disabled = i <= 0;
   $("#dNext").disabled = i < 0 || i >= uids.length - 1;
+  $("#dPrev").hidden = $("#dNext").hidden = i < 0;
   d.inert = false;
   d.classList.add("is-open");
   $(".app").classList.add("has-drawer");
@@ -869,8 +904,204 @@ function closeDrawer() {
   $(".app").classList.remove("has-drawer");
   syncOverlay();
   dropHiddenSel();
-  if (had) activeList().focus({ preventScroll: true });
+  if (had) (S.view !== "register" && S.view !== "deadlines" && S.opener?.isConnected ? S.opener : activeList()).focus({ preventScroll: true });
 }
+
+/* Which clients an update affects. The app only suggests, with the reason; a person confirms. */
+let matchNo = 0;
+async function loadMatches(r) {
+  const box = $("#dClients"), no = ++matchNo;
+  box.hidden = true;
+  $("#dMove").hidden = true;
+  let res;
+  try { res = await N.call("update_clients", r.uid); } catch (e) { console.warn(e); return; }
+  if (no !== matchNo || S.cur?.uid !== r.uid) return;
+  S.match = { uid: r.uid, clients: res.clients || [], others: res.others || [], fresh: null };
+  paintMatches();
+  if (!r.tags.includes("Deadline / Extension") && !r.suggestedDue) return;
+  try { res = await N.call("extension_candidates", r.uid); } catch (e) { console.warn(e); return; }
+  if (no !== matchNo || S.cur?.uid !== r.uid || !res.filings?.length) return;
+  S.ext = res;
+  $("#dMoveText").textContent = `${res.newDate ? `This may move a due date to ${N.fmtDate(res.newDate)}.` : "This may move a due date."} ${plural(res.filings.length, "open filing")} may be affected.`;
+  $("#dMove").hidden = false;
+}
+function paintMatches() {
+  const m = S.match, box = $("#dClients");
+  box.hidden = !m.clients.length && !m.others.length;
+  $("#dClientRows").innerHTML = m.clients.map((c) => `<li class="${c.state === "no" ? "is-no" : ""}">
+      ${N.monogram(c)}
+      <div><button type="button" class="cl-name" data-open="${esc(c.id)}">${esc(c.name)}</button>${c.why ? `<small>${esc(c.why)}</small>` : ""}</div>
+      <div class="r">${c.state ? `${c.state === "yes" ? N.stamp("action", m.fresh === c.id) : `<span class="hint">Doesn't affect them</span>`}<button type="button" class="linkish" data-m="" data-id="${esc(c.id)}">Change</button>`
+        : `<button type="button" class="btn btn-quiet btn-small" data-m="yes" data-id="${esc(c.id)}">Affects them</button><button type="button" class="btn btn-quiet btn-small" data-m="no" data-id="${esc(c.id)}">Doesn't</button>`}</div>
+    </li>`).join("");
+  $("#dClientNone").hidden = m.clients.length > 0;
+  const add = $("#dClientAdd");
+  add.hidden = !m.others.length;
+  add.innerHTML = `<option value="">Add another client</option>${m.others.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}`;
+}
+async function setMatch(id, state) {
+  const m = S.match, uid = m.uid;
+  let c = m.clients.find((x) => String(x.id) === String(id));
+  const other = !c && m.others.find((x) => String(x.id) === String(id));
+  const was = c?.state || "";
+  if (other) { c = { ...other, why: "Added by you", state: "" }; m.clients.push(c); m.others = m.others.filter((x) => x !== other); }
+  c.state = state; m.fresh = state === "yes" ? c.id : null;
+  paintMatches();
+  m.fresh = null;
+  try { await N.call("match", c.id, uid, state); N.changed(); }
+  catch (e) {
+    c.state = was;
+    if (other) { m.clients = m.clients.filter((x) => x !== c); m.others.push(other); }
+    if (S.match === m) paintMatches();
+    N.toast(`Not saved. ${e.message}`, { bad: true });
+  }
+}
+/** Moving filing dates is never automatic: the person picks the filings and confirms the date. */
+function openMove() {
+  const x = S.ext, groups = new Map();
+  for (const f of x.filings) {
+    const k = `${f.name}|${f.period}|${f.due}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(f);
+  }
+  $("#mvTitle").textContent = x.title || S.cur?.title || "";
+  $("#mvDate").value = x.newDate || "";
+  $("#mvError").hidden = true;
+  $("#mvList").innerHTML = [...groups.values()].map((fs, g) => `<fieldset><label class="mv-g"><input type="checkbox" data-g="${g}"><span><b>${esc(N.withPeriod(fs[0]))}</b><small>Due ${N.fmtDate(fs[0].due)} now</small></span></label>
+    ${fs.map((f) => `<label><input type="checkbox" data-i="${x.filings.indexOf(f)}" data-of="${g}">${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}</span></label>`).join("")}</fieldset>`).join("");
+  syncMove();
+  $("#mv").showModal();
+}
+const moving = () => $$("#mvList [data-i]:checked").map((b) => S.ext.filings[Number(b.dataset.i)]);
+function syncMove() {
+  const n = moving().length;
+  $("#mvGo").disabled = !n || !$("#mvDate").value;
+  $("#mvGo").textContent = n ? `Move ${plural(n, "date")}` : "Move dates";
+  $$("#mvList [data-g]").forEach((g) => {
+    const of = $$(`#mvList [data-of="${g.dataset.g}"]`), on = of.filter((b) => b.checked).length;
+    g.checked = on === of.length; g.indeterminate = on > 0 && on < of.length;
+  });
+}
+async function applyMove(e) {
+  e.preventDefault();
+  const list = moving(), el = $("#mvDate"), err = $("#mvError");
+  fixYear(el);
+  const fail = (text) => { err.textContent = text; err.hidden = false; };
+  if (oddDate(el)) { fail("Check the year of the new date."); return; }
+  $("#mvGo").disabled = true;
+  try {
+    const res = await N.call("apply_extension", S.ext.uid, list.map((f) => ({ clientId: f.clientId, key: f.key })), el.value);
+    $("#mv").close();
+    N.toast(`${plural(res.changed ?? list.length, "filing")} moved to ${N.fmtDate(el.value)}.`, { undo: res.undo });
+    N.changed();
+    if (S.cur?.uid === S.ext.uid) loadMatches(S.cur);
+  } catch (x) { fail(`Not moved. ${x.message}`); }
+  $("#mvGo").disabled = false;
+}
+function bindMatches() {
+  $("#dClientRows").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.open) { showView("clients", { id: S.match.clients.find((c) => String(c.id) === b.dataset.open).id }); return; }
+    setMatch(b.dataset.id, b.dataset.m);
+    ($(`#dClientRows [data-id="${CSS.escape(b.dataset.id)}"]`) || $("#dClientAdd")).focus({ preventScroll: true });
+  });
+  $("#dClientAdd").onchange = (e) => { if (e.target.value) setMatch(e.target.value, "yes"); };
+  $("#dMoveBtn").onclick = openMove;
+  $("#mvList").addEventListener("change", (e) => {
+    if (e.target.dataset.g) $$(`#mvList [data-of="${e.target.dataset.g}"]`).forEach((b) => (b.checked = e.target.checked));
+    syncMove();
+  });
+  $("#mvDate").addEventListener("input", syncMove);
+  $("#mvForm").addEventListener("submit", applyMove);
+  $("#mvCancel").onclick = () => $("#mv").close();
+  RW.on("changed", () => { if (S.cur && drawerOpen()) refreshMatches(); });
+}
+/** Another client was added, or an undo ran, while the pane is open. */
+async function refreshMatches() {
+  const uid = S.cur.uid, no = matchNo;
+  try {
+    const res = await N.call("update_clients", uid);
+    if (no !== matchNo || S.cur?.uid !== uid) return;
+    S.match = { uid, clients: res.clients || [], others: res.others || [], fresh: null };
+    if (!$("#dClients").contains(document.activeElement)) paintMatches();
+  } catch (e) { console.warn(e); }
+}
+
+/* ---------------- Ctrl+K ---------------- */
+const JUMPS = [
+  ["Today", "", () => showView("today")], ["Register", "", () => showView("register")], ["Clients", "", () => showView("clients")],
+  ["Calendar", "", () => showView("calendar")], ["Dates from updates", "deadlines due register", () => showView("deadlines")],
+  ["Digest", "pdf report", () => showView("digest")], ["Sources", "", () => showView("sources")], ["Settings", "", () => showView("settings")],
+  ["Add client", "new", () => N.clientForm()], ["Import clients", "excel csv", () => showView("clients", { import: true })],
+  ["Something happened", "event director shares charge auditor form", () => showView("clients", { event: true })],
+  ["Create digest", "client pdf report", () => showView("digest")],
+  ["Fetch updates", "check", () => startFetch()],
+  ["Theme and colours", "settings appearance dark light", () => { showView("settings"); $("#looks [aria-checked=true]").focus(); }],
+  ["Firm name and logo", "settings letterhead", () => { showView("settings"); $("#firmName").focus(); }],
+  ["Your practice", "settings practice CA CS chartered accountant company secretary areas", () => { showView("settings"); $("#practiceSeg [aria-checked=true]").focus(); }],
+  ["Back up or restore", "settings copy zip backup", () => { showView("settings"); $("#backupBtn").focus(); }],
+];
+const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened" };
+let hits = [], hitAt = 0, palNo = 0;
+async function findAll() {
+  const q = $("#palQ").value.trim(), ql = q.toLowerCase(), no = ++palNo;
+  const words = ql.split(/\s+/), fits = (text) => words.every((w) => text.toLowerCase().includes(w));
+  const screens = JUMPS.filter(([t, more]) => !ql || fits(`${t} ${more}`)).slice(0, q ? 5 : 8)
+    .map(([title, , run]) => ({ title, sub: "Go to", run }));
+  const flat = (t) => t.toLowerCase().replace(/\s+/g, ""), top = q ? screens.filter((s) => flat(s.title).startsWith(flat(q))) : [];  // "reg" and Enter goes to the register
+  let found = [];
+  if (q) {
+    try { found = ((await N.call("palette", q)).hits || []).filter((h) => h.kind !== "screen"); }
+    catch (e) { console.warn(e); }
+    if (no !== palNo) return;
+  }
+  hits = [...top, ...found.map((h) => ({ title: h.title, sub: h.sub || HIT_SUB[h.kind] || "", mono: h.kind === "client" ? h : null, run: () => jump(h) })), ...screens.filter((s) => !top.includes(s))];
+  if (q) hits.push({ title: `Search the register for “${q}”`, sub: "Register", run: () => showView("register", { q }) });
+  hitAt = 0;
+  paintHits();
+}
+function jump(h) {
+  if (h.kind === "client") showView("clients", { id: h.clientId ?? h.id });
+  else if (h.kind === "update") openUpdate(h.id);
+  else if (h.kind === "event") showView("clients", { event: h.id });
+  else if (h.kind === "filing") {
+    const at = String(h.id).indexOf("|"), split = h.clientId === undefined && at > 0;  // "clientId|key" when not given apart
+    showView("calendar", { clientId: h.clientId ?? Number(String(h.id).slice(0, at)), key: h.key ?? (split ? String(h.id).slice(at + 1) : h.id), date: h.due });
+  }
+}
+function paintHits() {
+  $("#palHits").innerHTML = hits.map((h, i) => `<li role="option" id="hit${i}" data-i="${i}" aria-selected="${i === hitAt}"><span>${h.mono ? `${N.monogram({ id: h.mono.id, name: h.title })} ` : ""}${esc(h.title)}</span><small>${esc(h.sub)}</small></li>`).join("");
+  $("#palQ").setAttribute("aria-activedescendant", hits.length ? `hit${hitAt}` : "");
+  $(`#hit${hitAt}`)?.scrollIntoView({ block: "nearest" });
+}
+function openPalette() {
+  if ($("dialog[open]")) return;
+  flushDraft();
+  $("#palQ").value = "";
+  hits = []; paintHits();
+  $("#pal").showModal();
+  $("#palQ").focus();
+  findAll();
+}
+function runHit(i) { const h = hits[i]; if (h) { $("#pal").close(); h.run(); } }
+function bindPalette() {
+  const later = debounce(findAll, 120);
+  $("#findBtn").onclick = openPalette;
+  $("#palQ").addEventListener("input", later);
+  $("#palQ").addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && hits.length) { e.preventDefault(); hitAt = (hitAt + step + hits.length) % hits.length; paintHits(); }
+    else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); runHit(hitAt); }
+  });
+  $("#palHits").addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) runHit(Number(li.dataset.i)); });
+  $("#palHits").addEventListener("mousemove", (e) => { const li = e.target.closest("li"); if (li && Number(li.dataset.i) !== hitAt) { hitAt = Number(li.dataset.i); $$("#palHits li").forEach((x, i) => x.setAttribute("aria-selected", String(i === hitAt))); } });
+  $("#pal").addEventListener("click", (e) => { if (e.target.id === "pal") e.target.close(); });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); $("#pal").open ? $("#pal").close() : openPalette(); }
+  }, true);
+}
+
 async function copyRef() {
   const ref = S.cur?.ref;
   if (ref) toast(await copyText(ref) ? `Copied ${esc(ref)}` : "The reference couldn't be copied.", 3000);
@@ -913,7 +1144,7 @@ function bindDrawer() {
 
 /* ---------------- keyboard ---------------- */
 function onKey(e) {
-  if (e.defaultPrevented || $("#keys").open) return;
+  if (e.defaultPrevented || $("dialog[open]")) return;
   const at = document.activeElement, typing = /INPUT|TEXTAREA|SELECT/.test(at?.tagName);
   if (e.key === "Escape") {
     if (at?.id === "q" || at?.closest?.(".view#view-sources, #view-digest, #view-settings")) return;
@@ -929,7 +1160,7 @@ function onKey(e) {
     return;
   }
   if (typing || e.altKey) return;
-  const inList = S.view === "register" || S.view === "deadlines";
+  const inList = ["register", "deadlines", "today"].includes(S.view) || drawerOpen();
   // A key held down must not run through entries nobody has read; only moving repeats.
   const held = e.repeat && !/^(ArrowUp|ArrowDown|[jk])$/i.test(e.key);
   if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === "z" && inList && undoStack.length) { e.preventDefault(); if (!held) undo(); } return; }
@@ -1019,13 +1250,19 @@ function bindRegister() {
 function bind() {
   $$(".nav-item").forEach((b) => (b.onclick = () => showView(b.dataset.view)));
   $$(".period button").forEach((b) => (b.onclick = () => setPeriod(Number(b.dataset.days))));
+  $("#lookBtn").onclick = () => openLookBack($("#lookBack").hidden);
   $("#fromDate").addEventListener("change", () => setPeriod(0, false));
-  $("#fromDate").addEventListener("blur", (e) => fixYear(e.target));  // not on change, which fires at each digit of the year
+  $("#fromDate").addEventListener("blur", (e) => { fixYear(e.target); paintFrom(); });  // not on change, which fires at each digit of the year
   $("#fetchBtn").onclick = startFetch;
   $("#stopBtn").onclick = () => { S.api.cancel(); $("#fetchText").textContent = "Stopping…"; };
+  $("#openDates").onclick = () => showView("deadlines");
+  $("#dlBack").onclick = () => showView("register");
   bindRegister();
   bindDeadlines();
   bindDrawer();
+  bindMatches();
+  bindPalette();
+  $(".main").addEventListener("click", (e) => { if (overlay.matches && drawerOpen() && (e.target === e.currentTarget || e.target.inert)) closeDrawer(); });
   document.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", () => (pressed = true), true);
   for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, release, true);
@@ -1036,6 +1273,19 @@ function bind() {
   window.addEventListener("blur", () => (away = Date.now()));
   window.addEventListener("focus", () => { refreshToday(); if (away && Date.now() - away > 2000) syncFromTracker(); });
   document.addEventListener("visibilitychange", () => (document.hidden ? flushDraft() : refreshToday()));
+}
+
+/** Everything on screen again from the database: after a restore. */
+async function reloadAll() {
+  const today = S.boot.today;
+  S.boot = { ...S.boot, ...(await S.api.bootstrap()) };
+  S.other.clear(); undoStack.length = 0; clearPicks();
+  if (S.boot.today !== today) refreshToday();
+  applyTheme(S.boot.settings.theme);
+  paintLastFetch();
+  await loadRegister();
+  loadDeadlines();
+  N.changed();
 }
 
 async function checkUpdate() {
@@ -1062,10 +1312,96 @@ async function init() {
   paintLastFetch();
   bind();
   window.Panels?.init?.();
+  window.Today?.init?.();
+  showView("today");
   if (!S.boot.lastRun) S.scope = "all";
   syncScope();
   await loadRegister();
   loadDeadlines();
   setTimeout(checkUpdate, 2500);
 }
+/* ---------------- shared with today.js, clients.js and calendar.js ---------------- */
+/* N.api            the Python API. N.call("name", ...args) does the same but throws an Error with the plain sentence when the
+                    answer is {ok: false} or the call fails, so one catch covers both.
+   N.go(view, opts) "today" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
+                    clients:  Clients.show({id, add, import, event})   event: open "Something happened"
+                    calendar: Calendar.show({key, clientId, date, list, group})  key: a filing to select; group: one filing of several clients
+                    digest:   {clientId}   register: {q, tab}   sources: {failing}
+   N.toast(text, {undo, ms, bad})  text is plain and gets escaped. undo is a token from the API or a function.
+   N.fmtDate(iso, "long" | "short" | "")  "30 December 2026", "30 Dec" (year only if it is not this one), "30 Dec 2026".
+   N.relDay(days)   "Tomorrow", "In 5 days", "3 days late".
+   N.withPeriod(filing)            "GSTR-3B, December 2026", without saying a period twice.
+   N.monogram({id, name}, big)     html, coloured by id.
+   N.stamp(kind, fresh)            html. kind: filed, done, na, action, noted, new, check, late, moved. fresh: with the thump.
+   N.clientForm(client?)           set by clients.js: opens the add/edit form. Until then it goes to Clients.
+   N.markFiled(filings, {ticked})  ticked: false leaves every client unticked at first. Asks for the date and SRN, saves; resolves to {filings, undo} or null if cancelled.
+   N.openUpdate(uid)               the reading pane, on top of any view.
+   N.moveDates(uid)                the sheet that moves filing dates for an update that extends one. Resolves to false if none fits.
+   N.changed()      call after saving anything about clients or filings: counts are brought up to date.
+   N.on("changed", fn)             someone else saved something. Refresh if your view is showing (N.view). */
+const STAMPS = { filed: ["Filed", "is-noted"], done: ["Done", "is-noted"], na: ["Not applicable", "is-irrelevant"], action: ["Affects them", "is-action"],
+  noted: ["Noted", "is-noted"], new: ["New", ""], check: ["Confirm this date", "is-late"], late: ["Overdue", "is-action"], moved: ["Date changed", "is-late"] };
+window.N = {
+  get api() { return S.api; },
+  get view() { return S.view; },
+  get today() { return S.boot.today; },
+  async call(name, ...args) {
+    const res = await S.api[name](...args);
+    if (res && res.ok === false) throw new Error(res.error || "That didn't work. Try again.");
+    return res;
+  },
+  go: (view, opts) => showView(view, opts),
+  toast(text, { undo: back = null, ms, bad = false } = {}) {
+    const fn = typeof back === "function" ? back : back && (async () => {
+      try { await N.call("undo", back); N.toast("Undone.", { ms: 2500 }); N.changed(); }
+      catch (e) { N.toast(`Not undone. ${e.message}`, { bad: true, undo: back }); }
+    });
+    toast(bad ? `<b>${esc(text)}</b>` : esc(text), ms || (fn || bad ? 10000 : 5000), fn ? { label: "Undo", fn } : null);
+  },
+  esc,
+  fmtDate(s, style = "") {
+    const d = parseISO(String(s || "").slice(0, 10));
+    if (!d) return "";
+    return style === "long" ? `${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}` : style === "short" ? dayMonth(d) : shortDate(d);
+  },
+  relDay: (n) => relDay(n),
+  /** "GSTR-3B, December 2026": the period goes along unless the name already has it. */
+  withPeriod: (f) => [f.name, ...N.unsaid(f, f.period)].join(", "),
+  /** Those of the texts that the name of the filing doesn't say already. */
+  unsaid: (f, ...texts) => texts.filter((t) => t && !f.name.toLowerCase().includes(t.toLowerCase())),
+  monogram(c, big = false) {
+    const key = String(c?.id ?? c?.name ?? ""), name = String(c?.name || "?").trim();
+    const n = /^\d+$/.test(key) ? Number(key) : [...key].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    return `<span class="mg${big ? " big" : ""}" style="--m:var(--m${n % 10})" aria-hidden="true">${esc([...name][0]?.toUpperCase() || "?")}</span>`;
+  },
+  stamp(kind, fresh = false) {
+    const [label, cls] = STAMPS[kind] || [kind, ""];
+    return `<span class="stamp ${cls}${fresh ? " is-fresh" : ""}">${esc(label)}</span>`;
+  },
+  clientForm: (client) => showView("clients", client?.id ? { id: client.id, edit: true } : { add: true }),
+  openUpdate: (uid) => openUpdate(uid),
+  markFiled: (filings, opts) => window.Today.markFiled(filings, opts),
+  async moveDates(uid) {
+    const res = await N.call("extension_candidates", uid);
+    if (!res.filings?.length) return false;
+    S.ext = res; openMove();
+    return true;
+  },
+  changed() { RW.emit("changed"); },
+  on: (name, fn) => RW.on(name, fn),
+};
+
+/** Show an update in the reading pane, whichever view is open. */
+async function openUpdate(uid) {
+  let r = liveRow(uid) || S.other.get(uid);
+  if (!r) {
+    try { r = (await S.api.results("", "", "", "all", true, "", "", false)).rows.find((x) => x.uid === uid); }
+    catch (e) { N.toast(`The update couldn't be opened. ${e.message}`, { bad: true }); return; }
+    if (!r) { N.toast("This update is no longer in the register.", { bad: true }); return; }
+    S.other.set(uid, r);
+  }
+  S.sel = uid;
+  openDrawer(r);
+}
+
 window.addEventListener("pywebviewready", init);

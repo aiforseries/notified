@@ -1,6 +1,6 @@
 # Notified
 
-Free, open-source Windows app that pulls the latest Indian regulatory updates relevant to chartered accountants into one place: an in-app results browser, an Excel tracker, PDFs, full-text search and a client-ready digest.
+Free, open-source Windows app that pulls the latest Indian regulatory updates relevant to chartered accountants into one place: an in-app results browser, an Excel tracker, PDFs, full-text search and a client-ready digest. It also keeps your client list and works out what each client has to file, and by when.
 
 No account, no API keys, no subscription. Download `Notified.exe` from [Releases](https://github.com/aiforseries/notified/releases/latest), double-click, pick a period, click **Fetch updates**.
 
@@ -26,6 +26,12 @@ mca.gov.in and incometaxindia.gov.in block automated access, so they are reached
 
 ## Features
 
+- **Today** – what is overdue, what is due this week, and what is waiting for you.
+- **Clients** – add a client (or import a list from Excel), answer a few yes or no questions, and see what applies to them. Leave an answer on *Not sure* and the filing shows as *Check if this applies*; it is never hidden.
+- **Compliance calendar** – GST, income tax, TDS, PF and ESI, MCA and SEBI due dates across all clients, by month or as a list. Each filing has its steps, a link to the portal, and a place for the filing date, acknowledgement number and notes. Dates that could not be fully confirmed say *Confirm this date*.
+- **Something happened** – pick an event (AGM held, director appointed, new GST registration, …) and its date to get the forms and tasks that follow, with their due dates.
+- **Client digests** – one PDF per client with only the updates and dates that affect them, under your firm's name and logo.
+- **Backup** – everything in one file, and back again.
 - **Register** – every update as a dated register entry: regulator, type, reference number and title, newest first. Search titles, reference numbers *and the text inside downloaded PDFs*; filter by regulator, topic or owner. Tabs show what is Open, Action, Noted, Not relevant or on your Watchlist, with counts. Open an entry to read it beside the list, open it on the regulator's site or open the PDF, and stamp it with a status, owner, due date and notes. "Copy summary" gives text ready to paste in an email or WhatsApp.
 - **Fast triage** – `1`-`4` stamp the selected entry and move on, `x` selects for bulk stamping, assigning or due dates. `/` search, `↑ ↓` move, `Enter` open, `o` open on site, `Esc` close, `?` lists every shortcut.
 - **Deadlines** – entries with a due date, grouped Overdue / This week / Later, plus dates suggested from titles ("extended to 31st January 2027") that you accept with one click. Suggestions are deliberately cautious; a title without a clear deadline gets none, so they are not a complete list.
@@ -39,7 +45,7 @@ mca.gov.in and incometaxindia.gov.in block automated access, so they are reached
 - **Posted late** – a document that appears after its date was already checked is still caught and flagged. If you have not run Notified for a while, the next run also covers the gap (up to 180 days).
 - **Runs in the background** – optional daily / weekly checks from the system tray with a Windows notification ("5 new updates: SEBI 3, RBI 2"); can start with Windows. If every site fails, for example because the PC has just woken without a network, it tries again later instead of counting the day as checked.
 - **Update check** – tells you when a newer Notified is on GitHub (can be turned off in Settings). The download is checked against the SHA-256 GitHub records for it; each release also carries `Notified.exe.sha256`.
-- Light / dark theme (follows Windows if you like). The window uses Windows' built-in Edge WebView2, so nothing extra to install on Windows 10/11.
+- Five themes, each light, dark or matching Windows. The window uses Windows' built-in Edge WebView2, so nothing extra to install on Windows 10/11.
 
 ## Command line
 
@@ -50,8 +56,11 @@ Notified.exe --search "related party"          # search history + PDF text
 Notified.exe --list                            # list source ids
 ```
 
+The prompt comes back before the results do. To wait for them, add `| more` (Command Prompt) or `| Out-Host` (PowerShell).
+
 ## Caveats
 
+- Compliance due dates are worked out from rules shipped with the app and from what you enter. They are a guide: confirm them on the official site before you rely on them.
 - Titles, dates and links are as published by each regulator; always rely on the official document.
 - CBDT circulars come from the e-filing portal's Latest News, which does not carry all of them: of circulars 1 to 7 of 2026 it listed only 1, 2, 6 and 7. Check incometaxindia.gov.in by hand for the rest.
 - Many regulators go months without publishing in a category (SEBI master circulars, PFRDA regulations, NFRA orders), so an empty source is usually quiet, not broken. A page whose listing cannot be found is reported as an error rather than as "nothing new".

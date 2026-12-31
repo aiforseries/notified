@@ -5,8 +5,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import sys
 import threading
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
@@ -218,6 +220,22 @@ def single_instance(version: str, note: Path, show: bool) -> SingleInstance | No
     return inst
 
 
+# ---------- the exe's unpacked files ----------
+def clear_unpacked(mine: Path | None = None, now: float | None = None) -> None:
+    """The exe unpacks itself into a folder of its own (see build.ps1) and removes it when it ends, but not when Windows
+    shuts down under it. Remove what such runs left. A folder still in use can't be renamed, and is left alone."""
+    mine = mine or (Path(sys._MEIPASS) if hasattr(sys, "_MEIPASS") else None)
+    if not mine or mine.parent.name != "Notified-runtime":
+        return
+    for d in mine.parent.glob("_MEI*"):
+        try:
+            if d != mine and (now or time.time()) - d.stat().st_mtime > 86400:
+                old = d if d.suffix == ".old" else d.rename(d.with_name(d.name + ".old"))
+                shutil.rmtree(old, ignore_errors=True)
+        except OSError:
+            continue
+
+
 # ---------- a copy from before v0.6 ----------
 def _windows() -> list[tuple[int, str, str]]:
     """(pid, title, class) of every top-level window, hidden ones included. Windows only."""
@@ -321,15 +339,24 @@ class Tray:
             pystray.MenuItem("Quit", lambda: post("quit")),
         )
         self.icon = pystray.Icon("Notified", img, "Notified", menu)
+        if sys.platform == "win32":   # "may Windows shut down?" pystray answers 0, no, to all it doesn't know
+            getattr(self.icon, "_message_handlers", {})[0x0011] = lambda w, l: 1   # WM_QUERYENDSESSION
         self.icon.run_detached()
 
     def notify(self, title: str, msg: str) -> None:
         if len(msg) > 250:  # Windows takes 255 characters at most; pystray raises on more and nothing is shown
             msg = msg[:249].rstrip() + "…"
-        try:
-            self.icon.notify(msg, title[:63])
-        except Exception:  # noqa: BLE001 - notifications are best-effort
-            pass
+
+        def show():
+            for _ in range(100):   # a new icon takes a moment to appear, and Windows drops what is sent before that
+                if self.icon.visible:
+                    break
+                time.sleep(0.05)
+            try:
+                self.icon.notify(msg, title[:63])
+            except Exception:  # noqa: BLE001 - notifications are best-effort
+                pass
+        threading.Thread(target=show, daemon=True).start()
 
     def refresh(self) -> None:
         try:

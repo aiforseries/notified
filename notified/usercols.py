@@ -213,20 +213,20 @@ def _first_sight(now: dict[str, str], rows: list[dict], at: dict[str, str], when
     cells = {c: [r[c] for r in rows if c in r] for c in now}
     shown = {c: next((v for v in reversed(vals) if v), "") for c, vals in cells.items()}  # the last sheet counted
     real = {c: [v for v in dict.fromkeys(vals) if v and v != TO_REVIEW] for c, vals in cells.items()}
-    app_later = _later(at.get("Status"), when)
+    later = {c: _later(at.get(c), when) for c in now}
     new, lost = dict(now), []
 
     mine = now["Status"]
-    if cells["Status"] and not app_later:
+    if cells["Status"] and not later["Status"]:
         opened = shown["Status"] in ("", TO_REVIEW)
         new["Status"] = ACTION if opened and ACTION in (mine, *real["Status"]) else shown["Status"]
     # an owner blank in the file: removed there if the file did have the app's stamp, else it never got that far
     had_stamp = mine not in ("", TO_REVIEW) and (new["Status"] != mine or shown["Status"] == mine)
     for c in ("Owner", "Due"):
-        if cells[c] and not app_later and (shown[c] or had_stamp):
+        if cells[c] and not later[c] and (shown[c] or had_stamp):
             new[c] = shown[c]
     for c in ("Status", "Owner", "Due"):
-        if not app_later or new[c] in ("", TO_REVIEW):  # else the app's value simply replaced the file's
+        if not later[c] or new[c] in ("", TO_REVIEW):  # else the app's value simply replaced the file's
             lost += [f"{c} in the tracker: {v}" for v in real[c] if v != new[c] and v != now[c]]
         if now[c] not in ("", TO_REVIEW, new[c]):
             lost.append(f"{c} set in the app: {now[c]}")

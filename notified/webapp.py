@@ -3,6 +3,7 @@
 JS calls `window.pywebview.api.<method>()`; Python pushes events with `RW.emit(name, payload)`."""
 from __future__ import annotations
 
+import ctypes
 import functools
 import inspect
 import json
@@ -21,7 +22,8 @@ from pathlib import Path
 
 import webview
 
-from . import __version__, background, duedates, updater, watch
+from . import __version__, background, backup, duedates, updater, watch
+from .clientapi import ClientApi
 from .excel import STATUS_CHOICES
 from .paths import config_dir, resource
 from .runner import TRACKER_NAME, Settings, migrate_tracker, rewrite_tracker, run, selected_sources
@@ -31,7 +33,8 @@ from .usercols import _join, combined, merged
 
 log = logging.getLogger("notified.web")
 
-from .palette import FILE_TABS  # noqa: E402
+from .compliance import PRACTICES, area_order  # noqa: E402
+from .palette import FILE_TABS, THEMES  # noqa: E402
 from .tagger import NOISE_TAGS as NOISE  # noqa: E402
 
 
@@ -72,7 +75,7 @@ def _writes(fn):
     """Marks an Api call that saves something, so that finish() lets it end before the process does."""
     @functools.wraps(fn)
     def call(self, *a, **k):
-        with self._writing():
+        with self._writing(), self._data_lock:   # not into a folder that is being left, or data being replaced
             return fn(self, *a, **k)
     call.__signature__ = inspect.signature(fn)  # pywebview reads the parameters without following __wrapped__
     return call
@@ -98,7 +101,7 @@ def _members(r: dict) -> list[str]:
     return r.get("member_uids") or [r["uid"]]
 
 
-class Api:
+class Api(ClientApi):
     """Methods exposed to the page. Keep return values JSON-friendly."""
 
     def __init__(self):
@@ -115,8 +118,10 @@ class Api:
         self._cat_lock = threading.Lock()
         self._release: updater.Release | None = None
         self._quitting = False
+        self._leaving = False
         self._saves = 0  # calls that are saving something right now
         self._saves_lock = threading.Lock()
+        self._init_clients()
 
     # ---------- plumbing ----------
     @contextmanager
@@ -158,12 +163,12 @@ class Api:
         return {
             "version": __version__, "groups": list(groups.values()), "pdfRegulators": s.pdf_regulators,
             "fileTabs": FILE_TABS, "statuses": STATUS_CHOICES,
-            "settings": {"outputDir": s.output_dir, "days": s.days, "theme": s.theme, "autoCheck": s.auto_check,
+            "settings": {"outputDir": s.output_dir, "days": s.days, "theme": s.theme, "palette": s.palette, "practice": s.practice, "autoCheck": s.auto_check,
                          "autoTime": s.auto_time, "autoWeekday": s.auto_weekday, "trayOnClose": s.tray_on_close,
                          "notify": s.notify, "checkUpdates": s.check_updates, "startWithWindows": self._autostart(),
                          "watchTerms": s.watch_terms},
             "schedule": self._schedule_text(), "lastRun": last, "today": date.today().isoformat(),
-            "fyStart": background.fy_start(date.today()).isoformat(),
+            "fyStart": background.fy_start(date.today()).isoformat(), "areas": list(area_order(s.practice)),
         }
 
     def today(self) -> str:
@@ -182,6 +187,8 @@ class Api:
         st = Store(db)
         try:
             uids, since, ts = st.last_run()
+            if not ts:  # only clients so far
+                return None
             return {"at": ts, "since": since.isoformat() if since else None, "count": len(uids)}
         finally:
             st.close()
@@ -202,7 +209,6 @@ class Api:
     def _titlebar(self):
         """Match the native title bar to the app theme (Windows 10 2004+ / 11)."""
         try:
-            import ctypes
             hwnd = self._window.native.Handle.ToInt64()
             val = ctypes.c_int(1 if self._is_dark() else 0)
             for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old id)
@@ -214,10 +220,18 @@ class Api:
     # ---------- settings ----------
     @_writes
     def save_selection(self, enabled: list[str], pdf_regulators: list[str]):
-        s = self._s
-        s.enabled, s.pdf_regulators, s.known_ids = enabled, pdf_regulators, list(self._by_id)
-        s.save()
+        self._keep_settings(enabled=enabled, pdf_regulators=pdf_regulators, known_ids=list(self._by_id))
         return True
+
+    def _keep_settings(self, **new):
+        """Change settings and save them. If they can't be saved, the old ones stay in use, as the page then shows."""
+        was = {k: getattr(self._s, k) for k in new}
+        self._s.__dict__.update(new)
+        try:
+            self._s.save()
+        except OSError:
+            self._s.__dict__.update(was)
+            raise
 
     @_writes
     def set_setting(self, key: str, value):
@@ -226,15 +240,17 @@ class Api:
                    "autoWeekday": "auto_weekday", "trayOnClose": "tray_on_close", "notify": "notify",
                    "checkUpdates": "check_updates", "days": "days"}
         if key == "watchTerms":
-            s.watch_terms, dropped = watch.clean_terms(value)
-            s.save()
+            terms, dropped = watch.clean_terms(value)
+            self._keep_settings(watch_terms=terms)
         elif key == "startWithWindows":
             background.set_autostart(bool(value))
+        elif key == "palette" and value in THEMES or key == "practice" and value in PRACTICES:
+            self._keep_settings(**{key: value})
         elif key in mapping:
-            setattr(s, mapping[key], value)
+            new = {mapping[key]: value}
             if key == "autoCheck" and value != "off" and not s.last_auto_run:
-                s.last_auto_run = datetime.now().isoformat(timespec="seconds")  # don't fire the moment it's enabled
-            s.save()
+                new["last_auto_run"] = datetime.now().isoformat(timespec="seconds")  # don't fire the moment it's enabled
+            self._keep_settings(**new)
         if key == "theme":
             self._titlebar()
         if s.auto_check != "off" or key == "startWithWindows" and value:
@@ -244,11 +260,13 @@ class Api:
         return {"schedule": self._schedule_text(), **({"watchTerms": s.watch_terms, "dropped": dropped} if key == "watchTerms" else {})}
 
     def pick_folder(self):
+        """A folder the user chose, and what is in it. Nothing changes until use_folder()."""
         res = self._window.create_file_dialog(webview.FileDialog.FOLDER, directory=self._s.output_dir)
-        if res:
-            self.set_setting("outputDir", res[0])
-            return res[0]
-        return None
+        if not res:
+            return None
+        new = Path(res[0])
+        return {"path": str(new), "old": str(self._out()), "same": new.resolve() == self._out().resolve(),
+                "there": (new / "history.db").exists(), "here": (self._out() / "history.db").exists()}
 
     # ---------- fetch ----------
     def fetch(self, since_iso: str, auto: bool = False, asked: bool = True):
@@ -696,8 +714,11 @@ class Api:
                 out = build_digest(rows, since, until, path, title=title or "Regulatory Update", subtitle=subtitle or "",
                                    include_regulators=regulators or None, user_cols=user_cols, only=only, notes=bool(notes),
                                    rules_file=ensure_rules(self._out()))
-            os.startfile(str(out))  # noqa: S606 - file we just wrote
+            self._show_file(out)
             return {"ok": True, "path": str(out)}
+        except PermissionError:
+            log.exception("digest failed")
+            return {"ok": False, "error": f"{path.name} can't be written. Close it if it is open in another program, or save it under another name."}
         except Exception as e:  # noqa: BLE001
             log.exception("digest failed")
             return {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -770,11 +791,31 @@ class Api:
     def _tray_action(self, action: str):
         if action == "show" and self._window:
             self._window.show()
-            self._window.restore()
+            self._unminimise()
         elif action == "check":
             self._scheduled_fetch(asked=True)
         elif action == "quit":
-            self.quit()
+            self._leave()
+
+    def _unminimise(self):
+        """restore() would also shrink a maximised window."""
+        try:
+            hwnd = ctypes.c_void_p(self._window.native.Handle.ToInt64())
+            if ctypes.windll.user32.IsIconic(hwnd):
+                ctypes.windll.user32.ShowWindow(hwnd, 9)   # SW_RESTORE: back to maximised if it was that before
+        except AttributeError:   # not on Windows
+            self._window.restore()
+
+    def _heed_shutdown(self):
+        """Closing the window may hide it or wait for a note to be saved, which Windows takes as "don't shut down".
+        This runs after on_closing and lets Windows go ahead."""
+        def closing(sender, args):
+            if str(args.CloseReason) == "WindowsShutDown":
+                args.Cancel = False
+        try:
+            self._window.native.FormClosing += closing
+        except AttributeError:   # not on Windows
+            pass
 
     def _scheduled_fetch(self, asked: bool = False):
         s, last = self._s, self._last_auto()
@@ -816,10 +857,28 @@ class Api:
                     self._tray.notify("Notified is still running", "It keeps checking on schedule. Right-click the tray icon to quit.")
                     self._hinted = True
                 return False  # cancel the close
-        self._quitting = self._cancel = True
-        if self._tray:
-            self._tray.stop()
-        return True
+        self._cancel = True
+        if not self._leaving:
+            threading.Thread(target=self._leave, daemon=True).start()
+        return False   # _leave() closes it
+
+    def _leave(self):
+        """Quit, once the note being typed is saved. The page can't send it any more when the window has gone."""
+        self._leaving = True
+        try:
+            self._window.hide()
+            ask = threading.Thread(target=lambda: self._window.evaluate_js("flushDraft()"), daemon=True)
+            ask.start()
+            ask.join(2)   # a page that hangs must not keep the app open
+        except Exception:  # noqa: BLE001 - no window (any more)
+            log.exception("saving before closing")
+        self._saved(time.monotonic())
+        self.quit()
+
+    def _saved(self, t: float, save_grace: float = 35.0):
+        """Wait for what is being saved, and first 0.3 s for the page's call to arrive."""
+        while time.monotonic() - t < 0.3 or self._saves and time.monotonic() - t < save_grace:
+            time.sleep(0.02)
 
     def finish(self, grace: float = 5.0, save_grace: float = 35.0):
         """The window is gone: let what is being saved be saved, and a fetch finish what it is writing. The caller then
@@ -828,9 +887,8 @@ class Api:
         somebody's note can't, so that gets longer than the 30 s the database may take to become free."""
         self._quitting = self._cancel = True
         t = time.monotonic()
-        # the page sends an unsaved note as it closes: 0.3 s for that call to arrive
-        while (time.monotonic() - t < 0.3 or self._saves and time.monotonic() - t < save_grace
-               or self._running and time.monotonic() - t < grace):
+        self._saved(t, save_grace)
+        while self._running and time.monotonic() - t < grace:
             time.sleep(0.02)
 
     def quit(self):
@@ -841,6 +899,24 @@ class Api:
             self._window.destroy()
 
 
+def _screen() -> tuple[int, int] | None:
+    """The main screen without the taskbar, in the units windows are sized in (at 125 % a 1366 px screen is 1093 wide)."""
+    try:
+        area = (ctypes.c_long * 4)()
+        if not ctypes.windll.user32.SystemParametersInfoW(0x30, 0, area, 0):   # SPI_GETWORKAREA
+            return None
+        scale = ctypes.windll.user32.GetDpiForSystem() / 96
+        return int((area[2] - area[0]) / scale), int((area[3] - area[1]) / scale)
+    except (AttributeError, OSError):   # not on Windows, or before Windows 10
+        return None
+
+
+def _window_size(screen: tuple[int, int] | None) -> dict:
+    """1240 x 820, or the whole screen when that is smaller, as on many laptops."""
+    w, h = screen or (1240, 820)
+    return {"width": min(1240, w), "height": min(820, h), "min_size": (min(980, w), min(640, h)), "maximized": w < 1240 or h < 820}
+
+
 def main(start_hidden: bool = False):
     instance = background.single_instance(__version__, config_dir() / "running.txt", show=not start_hidden)
     if instance is None:
@@ -848,7 +924,6 @@ def main(start_hidden: bool = False):
     if not background.old_copy_gone():
         return
     try:  # own taskbar identity so Windows shows Notified's icon
-        import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Notified.Desktop")
     except Exception:  # noqa: BLE001
         pass
@@ -858,15 +933,17 @@ def main(start_hidden: bool = False):
             background.set_autostart(True)
     except Exception:  # noqa: BLE001
         pass
-    bg = {"dark": "#121A21", "light": "#F5F6F2"}.get(api._s.theme, "#F5F6F2")
-    win = webview.create_window("Notified", url=str(resource("web/index.html")), js_api=api, width=1240, height=820,
-                                min_size=(980, 640), background_color=bg, hidden=start_hidden, text_select=True)
+    bg = THEMES.get(api._s.palette, THEMES["ink"])[api._is_dark()]   # so that the window doesn't flash in another colour
+    win = webview.create_window("Notified", url=str(resource("web/index.html")), js_api=api,
+                                **_window_size(_screen()), background_color=bg, hidden=start_hidden, text_select=True)
     api._window = win
     win.events.closing += api.on_closing
+    win.events.before_show += api._heed_shutdown
     win.events.shown += api._titlebar
     if start_hidden:
         api._ensure_tray()
     threading.Thread(target=api.scheduler_loop, daemon=True).start()
+    threading.Thread(target=background.clear_unpacked, daemon=True).start()
     instance.listen(api._tray_action)
     webview.start(gui="edgechromium", icon=str(resource("assets/notified.ico")), private_mode=True)
     api.finish()
