@@ -59,21 +59,25 @@ def _message(text: str, updates: bool, dates: bool) -> str:
     return "Please find below the updates that affect you." if updates else "Please find below the dates coming up." if dates else ""
 
 
-def _names_another(title: str, client: dict, clients: list[dict]) -> bool:
-    return any(o["id"] != client["id"] and names_client(o["name"], title) and not names_client(o["name"], client["name"]) for o in clients)
+def _names_another(title: str, client: dict, clients: list[dict], named: dict[str, list[dict]]) -> bool:
+    if title not in named:
+        named[title] = [o for o in clients if names_client(o["name"], title)]
+    return any(o["id"] != client["id"] and not names_client(o["name"], client["name"]) for o in named[title])
 
 
 def compose(client: dict, clients: list[dict], rows: list[dict], state: dict[str, str], why: dict[str, str], filings: list[dict],
-            since: date, until: date, message: str, firm: dict) -> dict:
+            since: date, until: date, message: str, firm: dict, named: dict[str, list[dict]] | None = None) -> dict:
     """What the PDF will say; the preview shows the same. rows: the register's. state / why: {row uid: "yes" | "no" | ""}
-    and {row uid: reason it was matched}. Updates turned down for the client are left out."""
+    and {row uid: reason it was matched}. Updates turned down for the client are left out. named: pass one dict for several clients
+    of the same list, and which clients a title names is looked up once and not for each digest."""
     sure, maybe, left = [], [], 0
+    named = {} if named is None else named
     for r in rows:
         day = r["date"] or (r["first_seen"].date() if r["first_seen"] else None)
         s = state.get(r["uid"], "")
         if not day or not since <= day <= until or s == "no" or s != "yes" and r["uid"] not in why:
             continue
-        if _names_another(r["title"], client, clients):
+        if _names_another(r["title"], client, clients, named):
             left += 1
             continue
         item = {"uid": r["uid"], "title": r["title"], "regulator": r["regulator"], "date": r["date"].isoformat() if r["date"] else "",

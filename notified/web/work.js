@@ -120,7 +120,7 @@ window.Work = (() => {
   const labelsOf = (kind) => ({ ...Object.fromEntries((AMOUNTS[kind?.figures] || []).map(([k, l]) => [k, l])), ...(kind?.figureLabels || {}) });
   const draftNote = () => (D && mode === "list" ? `<div class="wk-box"><span>A notice${D.f.ref ? ` (${esc(D.f.ref)})` : ""} is half entered.</span><span class="wk-acts">${btn("form", "Go on with it")}${link("drop-draft", "Discard")}</span></div>` : "");
   const emptyForm = () => ({ clientId: null, kind: "", ref: "", dated: "", replyBy: "", period: "", to: "", asked: "", amounts: { shown: null, paid: null, claimed: null }, handler: "", rememberId: true });
-  const loadClients = async () => { [{ clients }] = await Promise.all([N.call("clients"), F.options()]); };
+  const loadClients = async () => { [{ clients }] = await Promise.all([N.call("client_names"), F.options()]); };
 
   async function startForm(f = {}, more = {}) {
     leaveJob();

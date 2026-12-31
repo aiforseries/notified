@@ -248,10 +248,10 @@ class _Doc(FPDF):
 def build_digest(rows: list[dict], since: date, until: date, out_path: Path, *, title: str = "Regulatory Update",
                  subtitle: str = "", exclude_tags=DEFAULT_EXCLUDE, include_regulators: list[str] | None = None,
                  user_cols: dict | None = None, rules_file: Path | None = None, only: str = "all",
-                 notes: bool = False) -> Path:
+                 notes: bool = False, merged: bool = False) -> Path:
     """Write the digest PDF. `rows` are Store.all_rows() dicts; `user_cols` maps uid -> {Status, Owner, Notes, Due}
-    (team flags, notes and due dates); `rules_file` re-applies the user's current topic rules; `only` and `notes` see select()."""
-    ctx = select(rows, since, until, include_regulators, only, user_cols, rules_file, exclude_tags, notes)
+    (team flags, notes and due dates); `rules_file` re-applies the user's current topic rules; `only`, `notes` and `merged` see select()."""
+    ctx = select(rows, since, until, include_regulators, only, user_cols, rules_file, exclude_tags, notes, merged)
     ctx.update(title=title, subtitle=subtitle)
     draft = _render(ctx, None)  # two passes: this one finds each section's page and the page count for the second
     pdf = _render(ctx, draft.section_pages, draft.page_no())
@@ -262,27 +262,27 @@ def build_digest(rows: list[dict], since: date, until: date, out_path: Path, *, 
 
 
 def preview(rows: list[dict], since: date, until: date, include_regulators: list[str] | None = None, only: str = "all",
-            user_cols: dict | None = None, rules_file: Path | None = None) -> dict:
+            user_cols: dict | None = None, rules_file: Path | None = None, merged: bool = False) -> dict:
     """What build_digest would print for the same choices, as counts: {total, key, deadlines, topics: [{name, count}]}."""
-    c = select(rows, since, until, include_regulators, only, user_cols, rules_file)
+    c = select(rows, since, until, include_regulators, only, user_cols, rules_file, merged=merged)
     return {"total": len(c["items"]), "key": len(c["key_changes"]), "deadlines": len(c["deadlines"]),
             "topics": [{"name": t, "count": len(c["groups"][t])} for t in c["order"]]}
 
 
 def select(rows: list[dict], since: date, until: date, include_regulators: list[str] | None = None, only: str = "all",
            user_cols: dict | None = None, rules_file: Path | None = None, exclude_tags=DEFAULT_EXCLUDE,
-           notes: bool = False) -> dict:
+           notes: bool = False, merged: bool = False) -> dict:
     """Choose and group the entries of a digest; the PDF and its preview both use this, so they cannot disagree.
     only: "all", "key" (key changes, deadline notices and entries with a due date) or "action" (stamped Action).
     Entries stamped Not relevant are always left out. `notes`: also print the team's owners and notes; off by default
-    because the digest usually goes to a client."""
+    because the digest usually goes to a client. `merged`: the rows are tagged and free of duplicates already."""
     rows = [dict(r) for r in rows]
     for r in rows:  # titles stored before v0.3.1 may still end in a file name
         r["title"] = re.sub(r"\.pdf\s*$", "", r.get("title") or "", flags=re.I).strip()
     if rules_file is not None:
         from .tagger import Tagger
         Tagger(rules_file).retag(rows)
-    if not any("member_uids" in r for r in rows):
+    if not merged and not any("member_uids" in r for r in rows):
         try:
             from .dedupe import merge_duplicates
             rows = merge_duplicates(rows)

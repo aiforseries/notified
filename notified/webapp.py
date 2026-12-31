@@ -680,12 +680,11 @@ class Api(ClientApi, WorkApi):
         if not st:
             return none
         from .digest import preview
-        from .tagger import ensure_rules
         try:
-            rows, user_cols = st.all_rows(), self._user_cols(st)
+            rows, user_cols = self._catalog(st).rows, self._user_cols(st)   # select() works on copies of the rows
         finally:
             st.close()
-        return preview(rows, since, until, regulators or None, only, user_cols, ensure_rules(self._out()))
+        return preview(rows, since, until, regulators or None, only, user_cols, merged=True)
 
     def make_digest(self, since_iso: str, until_iso: str, title: str, subtitle: str, regulators: list[str],
                     only: str = "all", notes: bool = False):
@@ -706,16 +705,15 @@ class Api(ClientApi, WorkApi):
             path = path.with_suffix(".pdf")
         try:
             from .digest import build_digest
-            from .tagger import ensure_rules
             st = Store(db)
             try:
-                rows, user_cols = st.all_rows(), self._user_cols(st)
+                rows, user_cols = self._catalog(st).rows, self._user_cols(st)
             finally:
                 st.close()
             with self._writing():
                 out = build_digest(rows, since, until, path, title=title or "Regulatory Update", subtitle=subtitle or "",
                                    include_regulators=regulators or None, user_cols=user_cols, only=only, notes=bool(notes),
-                                   rules_file=ensure_rules(self._out()))
+                                   merged=True)
             self._show_file(out)
             return {"ok": True, "path": str(out)}
         except PermissionError:
@@ -919,10 +917,8 @@ def _window_size(screen: tuple[int, int] | None) -> dict:
     return {"width": min(1240, w), "height": min(820, h), "min_size": (min(980, w), min(640, h)), "maximized": w < 1240 or h < 820}
 
 
-def main(start_hidden: bool = False):
-    instance = background.single_instance(__version__, config_dir() / "running.txt", show=not start_hidden)
-    if instance is None:
-        return  # Notified is already open (or in the tray) and has been asked to show itself
+def main(instance: background.SingleInstance, start_hidden: bool = False):
+    """instance: held by this process already, see __main__."""
     if not background.old_copy_gone():
         return
     try:  # own taskbar identity so Windows shows Notified's icon

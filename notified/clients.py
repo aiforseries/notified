@@ -4,6 +4,7 @@ Nothing here decides for the user: a missing answer stays "unknown", and a match
 from __future__ import annotations
 
 import csv
+import functools
 import io
 import json
 import re
@@ -512,16 +513,27 @@ _FORM_OF_FIRM = re.compile(r"\b(?:private|pvt|public|limited|ltd|llp|opc)\b|\(p\
 _ACRONYMS = {"tcs", "tds", "gst", "pan", "tan", "itr", "nbfc", "msme", "llp", "sebi", "rbi", "mca", "esi", "epf", "pf", "kyc", "ipo", "ca", "cs"}
 
 
+@functools.lru_cache(maxsize=4096)   # each title is held against every client's name
+def _plain_letters(s: str) -> str:
+    """"L&T", "L & T" and "L and T" are one name, and so are "Muller" and "Müller"."""
+    return squash(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", s)).replace("&", " and "))
+
+
+@functools.lru_cache(maxsize=MAX_ROWS)
+def _core_name(name: str) -> tuple[str, list[str], re.Pattern | None]:
+    """(a name without Pvt Ltd, its words, what finds it in a title)"""
+    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", _plain_letters(name), flags=re.I))).strip(" .,-")
+    words = re.findall(r"\w+", core.casefold())
+    return core, words, watch.pattern(core) if words else None
+
+
 def names_client(name: str, title: str) -> bool:
     """Whether a title names this client. Used to keep one client's name out of another's papers, so a short name counts
     too: "Infosys", "TCS Ltd". One that is also an everyday word or a tax term counts only with Ltd or the like behind it."""
-    # "L&T", "L & T" and "L and T" are one name, and so are "Muller" and "Müller"
-    name, title = (squash(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", s)).replace("&", " and ")) for s in (name, title))
-    core = squash(_FORM_OF_FIRM.sub(" ", re.sub(r"^\s*m/s\.?\s", "", name, flags=re.I))).strip(" .,-")
-    words = re.findall(r"\w+", core.casefold())
+    title, (core, words, rx) = _plain_letters(title), _core_name(name)
     if not words:
         return False
-    found = watch.pattern(core).finditer(title)
+    found = rx.finditer(title)
     if len(words) > 1:
         return next(found, None) is not None
     common = words[0] in _ACRONYMS or words[0] in _STOP or len(words[0]) < 3 or words[0].isdigit()
@@ -544,18 +556,15 @@ def _industry_terms(industry: str) -> list[tuple[str, list[re.Pattern]]]:
     return list(out.items())
 
 
-def flags(rows: list[dict]) -> list[tuple[dict, dict[str, bool]]]:
-    """The entries that can concern a client, with what their titles speak of. The slow part, and the same for everyone."""
+def flags(rows: list[dict]) -> list[tuple[dict, set[str], dict[str, bool]]]:
+    """The entries that can concern a client, with their topics and what their titles speak of. The same for everyone."""
     noise = set(NOISE_TAGS)
-    return [(r, {k: bool(v.search(r["title"] or "")) for k, v in _RX.items()}) for r in rows if not set(r["tags"]) & noise]
+    return [(r, tags, {k: bool(v.search(r["title"] or "")) for k, v in _RX.items()}) for r in rows if not (tags := set(r["tags"])) & noise]
 
 
-def _reasons(r: dict, rx: dict[str, bool], c: dict) -> list[str]:
-    """Why an entry may concern a client, going by its topic and title. Unanswered facts give no reason."""
-    tags, t, out = set(r["tags"]), c["type"], []
-
-    def yes(key):
-        return fact(c, key) is True
+def _reasons(r: dict, tags: set[str], rx: dict[str, bool], c: dict, facts: set[str]) -> list[str]:
+    """Why an entry may concern a client, going by its topic and title. facts: those answered yes; others give no reason."""
+    t, out, yes = c["type"], [], facts.__contains__
     if t == "listed" and "SEBI / Listing" in tags and rx["listed"]:
         out.append("Listed company")
     if yes("nbfc") and (rx["nbfc"] or r["regulator"] == "RBI" and rx["regulated"]):
@@ -625,7 +634,7 @@ def match_updates(rows: list[dict], clients: list[dict], db: Path, flagged: list
     for uid, found in watch.match_rows(rows, list(terms.values()), db).items():
         for t in found:
             hits.setdefault(t, set()).add(uid)
-    out = {}
+    out, trades = {}, {}   # trades: industry words -> uids of the entries that mention them
     for c in clients:
         got: dict[str, list[str]] = {}
         for t, why in mine[c["id"]]:
@@ -633,13 +642,15 @@ def match_updates(rows: list[dict], clients: list[dict], db: Path, flagged: list
                 got.setdefault(uid, []).append(why)
         alike = json.dumps([c["type"], c["facts"], c.get("gst_scheme")], sort_keys=True)
         if alike not in same:
-            same[alike] = [(r["uid"], why) for r, rx in flagged if (why := _reasons(r, rx, c))]
+            facts = {k for k in FACT_KEYS if fact(c, k) is True}
+            same[alike] = [(r["uid"], why) for r, tags, rx in flagged if (why := _reasons(r, tags, rx, c, facts))]
         for uid, why in same[alike]:
             got.setdefault(uid, []).extend(why)
         for what, words in _industry_terms(c.get("industry") or ""):
-            for r, _ in flagged:
-                if all(p.search(r["title"] or "") for p in words):
-                    got.setdefault(r["uid"], []).append(f"Industry: {what}")
+            if what not in trades:
+                trades[what] = [r["uid"] for r, _, _ in flagged if all(p.search(r["title"] or "") for p in words)]
+            for uid in trades[what]:
+                got.setdefault(uid, []).append(f"Industry: {what}")
         out[c["id"]] = {u: ", ".join(dict.fromkeys(w)) for u, w in got.items()}
     return out
 

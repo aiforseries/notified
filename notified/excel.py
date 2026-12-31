@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import re
+from copy import copy
 from datetime import date, datetime
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.formatting.rule import CellIsRule, FormulaRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles.cell_style import StyleArray
 from openpyxl.utils import get_column_letter
 from openpyxl.utils.datetime import from_excel
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -329,6 +331,25 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
     ws.row_dimensions[HEADER_ROW].height = 22
     ws.freeze_panes = ws.cell(HEADER_ROW + 1, COL["Title"])
 
+    fonts: dict[tuple, Font] = {}   # the semibold ones, by size and colour
+    looks: dict[tuple, StyleArray] = {}
+
+    def semibold(size: float, colour: str) -> Font:
+        if (size, colour) not in fonts:
+            fonts[size, colour] = Font(name="Segoe UI Semibold", size=size, color=colour)
+        return fonts[size, colour]
+
+    def dress(cell, font: Font, alignment: Alignment = TOP, fmt: str = "General"):
+        """Setting a font or a border takes openpyxl longer than writing the cell, so only the first cell of each look is
+        styled that way and the others copy it, as openpyxl's own WorksheetCopy does. Fonts and alignments are told apart by
+        id(): all of them live as long as `looks`."""
+        look = (id(font), id(alignment), fmt)
+        if look in looks:
+            cell._style = copy(looks[look])
+            return
+        cell.font, cell.alignment, cell.border, cell.number_format = font, alignment, ROW_BORDER, fmt
+        looks[look] = copy(cell._style)
+
     ordered = sorted(rows, key=lambda r: (not _is_new(r, new_uids),
                                           -(r["date"].toordinal() if r["date"] else 0)))
     for n, r in enumerate(ordered, HEADER_ROW + 1):
@@ -348,39 +369,34 @@ def _register(ws, title, rows, new_uids, keep, sources_by_id, *, heading: str, c
             "PDF": "", "Status": user.get("Status", "To review" if is_new else ""), "Owner": user.get("Owner", ""),
             "Due": _as_date(user.get("Due", "")), "Notes": norm(user.get("Notes", "")), "Also at": ", ".join(also), "UID": r["uid"],
         }
-        for h, v in values.items():
-            c = ws.cell(n, COL[h], norm(v) if isinstance(v, str) else v)
+        cells = {h: ws.cell(n, COL[h], norm(v) if isinstance(v, str) else v) for h, v in values.items()}
+        for c in cells.values():
             if c.data_type == "f":  # a title or note that starts with "=" is text, not a formula
                 c.data_type = "s"
-            c.font, c.alignment, c.border = BODY, TOP, ROW_BORDER
-        # column-specific styling
-        ws.cell(n, COL["Date"]).number_format = ws.cell(n, COL["Due"]).number_format = "DD-MMM-YY"
-        tab_hex = FILE_TABS.get(r["regulator"], ("#" + INK2,))[0].lstrip("#")
-        ws.cell(n, COL["Regulator"]).font = Font(name="Segoe UI Semibold", size=10, color=tab_hex)
-        for h in ("Type", "Reference", "Topic", "Also at"):
-            ws.cell(n, COL[h]).font = MUTED
-            ws.cell(n, COL[h]).alignment = WRAP_TOP
-        for h in ("Notes", "Owner"):
-            ws.cell(n, COL[h]).alignment = WRAP_TOP
-        if marker:
-            ws.cell(n, COL["New"]).font = Font(name="Segoe UI Semibold", size=9.5,
-                                               color=VIOLET if marker == "New" else AMBER)
-        kc = ws.cell(n, COL["Key change"])
-        if kc.value:
-            kc.font = Font(name="Segoe UI Semibold", size=9.5, color=ACCENT if kc.value == "Key change" else AMBER)
-        t = ws.cell(n, COL["Title"])
-        t.font, t.alignment = TITLE_LINK, WRAP_TOP
-        if r["url"]:
-            t.hyperlink = r["url"]
-        p = ws.cell(n, COL["PDF"])
+        key, p = values["Key change"], cells["PDF"]
         if r.get("local_pdf"):
-            p.value, p.hyperlink, p.font = "Open", Path(r["local_pdf"]).as_uri(), LINK
+            p.value, p.hyperlink = "Open", Path(r["local_pdf"]).as_uri()
         elif r["pdf_url"]:
-            p.value, p.hyperlink, p.font = "PDF", r["pdf_url"], LINK
+            p.value, p.hyperlink = "PDF", r["pdf_url"]
+        if r["url"]:
+            cells["Title"].hyperlink = r["url"]
+        dress(cells["Status"], BODY)
+        dress(cells["UID"], BODY)
+        for h in ("Date", "Due"):
+            dress(cells[h], BODY, fmt="DD-MMM-YY")
+        for h in ("Type", "Reference", "Topic", "Also at"):
+            dress(cells[h], MUTED, WRAP_TOP)
+        for h in ("Notes", "Owner"):
+            dress(cells[h], BODY, WRAP_TOP)
+        dress(cells["Regulator"], semibold(10, FILE_TABS.get(r["regulator"], ("#" + INK2,))[0].lstrip("#")))
+        dress(cells["New"], semibold(9.5, VIOLET if marker == "New" else AMBER) if marker else BODY)
+        dress(cells["Key change"], semibold(9.5, ACCENT if key == "Key change" else AMBER) if key else BODY)
+        dress(cells["Title"], TITLE_LINK, WRAP_TOP)
+        dress(p, LINK if p.value else BODY)
         if also:
             link = next((a["pdf_url"] or a["url"] for a in r.get("also") or [] if a["pdf_url"] or a["url"]), "")
             if link:
-                ws.cell(n, COL["Also at"]).hyperlink = link
+                cells["Also at"].hyperlink = link
         ws.row_dimensions[n].height = _row_height(values)
 
     last = max(ws.max_row, HEADER_ROW + 1)

@@ -293,7 +293,7 @@ window.Filings = (() => {
 /* ================ clients ================ */
 window.Clients = (() => {
   const F = window.Filings;
-  let mode = "list", list = [], page = null, opts = null, q = "", no = 0, added = null, moreDue = false, moreUps = false, showDone = false, earlier = false, showIds = false;
+  let mode = "list", list = [], page = null, opts = null, q = "", no = 0, added = null, moreDue = false, moreUps = false, showDone = false, earlier = false, showIds = false, saves = 0, listAt = -1, turn = 0;  // saves: changes so far; listAt: how many there were when the list was read; turn: pages asked for so far
   let importing = null, freshUid = "";  // importing: {token, rows, picked:Set}
   const root = () => $("#view-clients");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
@@ -305,26 +305,31 @@ window.Clients = (() => {
   const btn = (act, label, quiet = true) => `<button class="btn${quiet ? " btn-quiet" : ""}" data-act="${act}">${label}</button>`;
 
   /* ---------------- which page ---------------- */
+  /** False when another page was asked for before this one was ready: whoever waits must then leave the page and the focus alone. */
   async function show(o) {
+    const me = ++turn;
     if (o) added = null;
     if (!o?.added) F.justAdded([]);
     opts = o || null;
     try { await options(); } catch (e) { return paintError(e); }
+    if (me !== turn) return false;
     if (o?.add) return form(null);
     if (o?.import) return paintImport();
     if (o?.id != null && o.edit) return form(o.id);
     if (o?.id != null) { mode = "client"; moreDue = moreUps = showDone = earlier = showIds = false; page = null; await load(); }
-    else { mode = "list"; page = null; await load(); }
+    else { mode = "list"; page = null; const fresh = load(); if (listAt === saves) paintList(); else await fresh; }  // the list as last read can be used at once
+    if (me !== turn) return false;
     if (o?.event) Events.open({ clientId: o.id ?? null, eventId: typeof o.event === "string" ? o.event : null });
     if (o?.added && page) { moreDue = true; paintClient(); $(".fl-new", root())?.closest(".row").scrollIntoView({ block: "center" }); }
     if (o?.key && page) { const f = page.filings.find((x) => x.key === o.key); if (f) F.open(f); }
+    return true;
   }
   async function load() {
-    const me = ++no;
+    const me = ++no, on = turn, at = saves, wanted = () => me === no && on === turn;
     try {
-      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (me === no) { page = p; paintClient(); } }
-      else if (mode === "list") { const r = await N.call("clients"); if (me === no) { list = r.clients; paintList(); } }
-    } catch (e) { if (me === no) paintError(e); }
+      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (wanted()) { page = p; paintClient(); } }
+      else if (mode === "list") { const r = await N.call("clients"); if (wanted()) { list = r.clients; listAt = at; paintList(); } }
+    } catch (e) { if (wanted()) paintError(e); }
   }
   function paintError(e) {
     root().innerHTML = `${head("Clients", "")}<div class="cl-empty"><h2>Clients couldn't be read</h2><p>${esc(e.message)}</p><button class="btn" data-act="retry">Try again</button></div>`;
@@ -340,12 +345,14 @@ window.Clients = (() => {
     }
     const late = list.reduce((n, c) => n + (c.overdue || 0), 0), many = list.length > 8;
     const shown = list.filter((c) => !q || `${c.name} ${c.industry || ""} ${c.owner || ""} ${typeName(c.type)}`.toLowerCase().includes(q.toLowerCase()));
+    const find = $("#clQ"), caret = find && find === document.activeElement ? find.selectionStart : null;
     F.keepPlace(root(), () => {
       root().innerHTML = head("Clients", `${plural(list.length, "client")}${late ? `, ${plural(late, "filing")} overdue` : ", nothing overdue"}`, btn("import", "Import from Excel") + btn("event", "Something happened") + btn("add", "Add client", false))
         + `${many ? `<div class="filters"><div class="search search-small"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="clQ" type="search" placeholder="Find a client" aria-label="Find a client" autocomplete="off" value="${esc(q)}"></div></div>` : ""}
         <div class="scroll" data-keep="list">${shown.length ? `<table class="cl-table"><thead><tr><th>Client</th><th>Type</th><th>Owner</th><th>Updates to confirm</th><th>Next due</th></tr></thead><tbody>${shown.map(clientRow).join("")}</tbody></table>`
           : `<p class="note">No client matches “${esc(q)}”.</p>`}</div>`;
     });
+    if (caret != null) $("#clQ")?.setSelectionRange(caret, caret);
   }
   const clientRow = (c) => `<tr data-id="${esc(c.id)}" data-f="${esc(c.id)}"><td><span class="cl-name">${N.monogram(c)}<button data-act="client">${esc(c.name)}</button></span></td><td>${esc(typeName(c.type))}</td><td>${esc(c.owner || "")}</td>
     <td>${c.toConfirm || ""}</td><td>${c.overdue ? `<b class="is-bad">${c.overdue} overdue</b>` : c.next ? `<b>${esc(N.fmtDate(c.next.due, "short"))}</b> ${esc(c.next.name)}` : c.toAsk?.length ? "Nothing confirmed yet" : "Nothing due"}${c.toAsk?.length ? `<br><span class="fl-ask">${plural(c.toAsk.length, "question")} to answer</span>` : ""}</td></tr>`;
@@ -423,8 +430,13 @@ window.Clients = (() => {
   /* ---------------- add and edit ---------------- */
   let editing = null, saving = false;
   async function form(id) {
+    const me = ++turn;
     mode = "form"; F.close({ focus: false });
-    try { editing = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client; } catch (e) { return paintError(e); }
+    try {
+      const c = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client;
+      if (me !== turn) return;
+      editing = c;
+    } catch (e) { if (me === turn) paintError(e); return; }
     const c = editing, extra = c.industry || c.owner || c.cin || c.incorporated || c.notes || c.pan || c.address || (c.gstin || []).length || (c.watch || []).length;
     root().innerHTML = `<button class="linkish cl-back" data-act="cancel">${id == null ? "All clients" : esc(c.name)}</button>${head(id == null ? "Add a client" : "Edit client", "")}
     <div class="scroll"><form class="cl-form" id="clForm" novalidate>
@@ -473,9 +485,9 @@ window.Clients = (() => {
         cin: $("#cfCin").value.trim(), incorporated: inc.value, watch: splitWatch($("#cfWatch").value), notes: $("#cfNotes").value.trim(),
         gstin: splitWatch($("#cfGstin").value.toUpperCase()), pan: $("#cfPan").value.trim().toUpperCase(), address: $("#cfAddress").value.trim() });
       N.changed();
-      await show({ id: client.id });
-      if (isNew) { added = client.id; paintClient(); } else N.toast("Client saved.", { undo });
-      $("[data-home]", root())?.focus({ preventScroll: true });
+      const here = await show({ id: client.id });
+      if (isNew && here) { added = client.id; paintClient(); } else N.toast("Client saved.", { undo });
+      home(here);
     } catch (e) { say(`Not saved. ${e.message.replace(/[^.!?]$/, "$&.")} Nothing you typed was lost.`); $("#cfSave") && ($("#cfSave").disabled = false); }
     saving = false;
   }
@@ -483,7 +495,7 @@ window.Clients = (() => {
 
   /* ---------------- import ---------------- */
   function paintImport(message = "") {
-    mode = "import"; F.close({ focus: false });
+    turn++; mode = "import"; F.close({ focus: false });
     const rows = importing?.rows, n = importing?.picked.size;
     root().innerHTML = `<button class="linkish cl-back" data-act="back">All clients</button>${head("Import clients", rows ? "Nothing is added until you press the button." : "From an Excel or CSV file, one client on each row.", rows ? btn("pick", "Choose another file") : "")}
     <div class="scroll" data-keep="import">${!rows ? `<ol class="cl-steps"><li><b>Get the template</b><p>It opens in Excel, with a column for each detail. The name and type are enough to start.</p>${btn("template", "Open the template")}</li>
@@ -593,7 +605,7 @@ window.Clients = (() => {
       else try { const { undo, filed } = await N.call("delete_event", ev.id); N.toast(`${ev.name} removed, with its filings.${filed ? ` ${plural(filed, "of them was", "of them were")} marked filed.` : ""}`, { undo }); N.changed(); } catch (x) { fail("Not removed.", x); }
     }
   }
-  const home = () => $("[data-home]", root())?.focus({ preventScroll: true });
+  const home = (here = true) => { if (here) $("[data-home]", root())?.focus({ preventScroll: true }); };  // here: what show() answered
   const idNum = (s) => (/^\d+$/.test(s) ? Number(s) : s);
 
   async function saveAgm(el) {
@@ -607,7 +619,7 @@ window.Clients = (() => {
 
   const el = root();
   el.addEventListener("click", onClick);
-  el.addEventListener("input", (e) => { if (e.target.id === "clQ") { q = e.target.value; const at = e.target.selectionStart; paintList(); $("#clQ")?.setSelectionRange(at, at); } });
+  el.addEventListener("input", (e) => { if (e.target.id === "clQ") { q = e.target.value; paintList(); } });
   el.addEventListener("change", (e) => {
     const t = e.target;
     if (t.name === "cfType" || t.name === "f_gst" || options.v.facts.some((f) => t.name === `f_${f.needs}`)) paintFacts();
@@ -616,7 +628,7 @@ window.Clients = (() => {
   });
   el.addEventListener("focusout", (e) => { if (e.target.dataset?.act === "agm" && page) saveAgm(e.target); });
   el.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.id === "clForm") save(); });
-  N.on("changed", () => { if (N.view === "clients" && (mode === "client" || mode === "list")) load(); });
+  N.on("changed", () => { saves++; if (N.view === "clients" && (mode === "client" || mode === "list")) load(); });
   return { show };
 })();
 
@@ -640,7 +652,7 @@ window.Events = (() => {
       dlg.addEventListener("input", onInput);
       dlg.addEventListener("submit", (e) => { e.preventDefault(); add(); });
     }
-    try { [{ events: all }, { clients }] = await Promise.all([N.call("events"), N.call("clients")]); }
+    try { [{ events: all }, { clients }] = await Promise.all([N.call("events"), N.call("client_names")]); }
     catch (e) { N.toast(`Events couldn't be read. ${e.message}`, { bad: true }); return; }
     if (!clients.length) { N.toast("Add a client first. Then record what happened to them."); N.go("clients", { add: true }); return; }
     st = { clientId: clientId ?? (clients.length === 1 ? clients[0].id : null), fixed: clientId != null, eventId: edit?.eventId || eventId, date: edit?.date || "", extra: { ...edit?.extra }, edit };

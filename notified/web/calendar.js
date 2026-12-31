@@ -47,7 +47,7 @@ window.Calendar = (() => {
   async function load(openSel = false) {
     const me = ++no, [from, to] = range();
     try {
-      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients"), F.options()]);
+      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("client_names"), F.options()]);
       if (me !== no) return;
       data = res; updates = dl; clients = cl.clients;
       if (clientId != null && !clients.some((c) => c.id === clientId)) clientId = null;
@@ -236,6 +236,8 @@ window.Calendar = (() => {
     const n = picked().length;
     return n ? `<div class="cal-bulk" role="group" aria-label="Selected filings"><b role="status">${n} selected</b><button class="linkish" data-act="pick-all">Select all ${everyOpen().length}</button><button class="linkish" data-act="pick-none">Clear</button><button class="btn" data-act="bulk-file">Mark ${plural(n, "filing")} filed</button></div>` : "";
   }
+  /** After a tick only the bar changes; the list can have thousands of rows. */
+  function paintBulk() { $(".cal-bulk", root())?.remove(); root().insertAdjacentHTML("beforeend", bulkHtml()); }
 
   /* ---------------- adding a date ---------------- */
   let dlg;
@@ -278,10 +280,6 @@ window.Calendar = (() => {
   }
 
   /* ---------------- an update that may move a due date ---------------- */
-  async function candidates(uid) {
-    const r = await N.call("extension_candidates", uid);
-    return { uid, title: r.title, newDate: r.newDate || "", filings: (r.filings || []).filter((f) => !F.isClosed(f) && f.due < (r.newDate || "")) };
-  }
   let offersFor = "";
   /** Look quietly through the dates read from titles for one that fits an open filing. */
   async function lookForOffers() {
@@ -289,7 +287,8 @@ window.Calendar = (() => {
     const rows = updates.suggested.filter((r) => r.tags?.includes("Deadline / Extension")).slice(0, 12), key = rows.map((r) => r.uid).join();
     if (key === offersFor) return;
     offersFor = key;
-    const found = (await Promise.all(rows.map((r) => candidates(r.uid).catch(() => null)))).filter((o) => o?.filings.length && o.newDate);
+    const got = rows.length ? (await N.call("extension_offers", rows.map((r) => r.uid)).catch(() => ({ offers: [] }))).offers : [];
+    const found = got.map((o) => ({ ...o, filings: o.filings.filter((f) => !F.isClosed(f) && f.due < o.newDate) })).filter((o) => o.filings.length);
     if (!found.length && !offers.length) return;
     offers = found;
     if (N.view === "calendar" && data) paint();
@@ -363,7 +362,7 @@ window.Calendar = (() => {
     const t = e.target;
     if (t.id === "calClient") { clientId = t.value ? clients.find((c) => String(c.id) === t.value).id : null; sel = null; picks.clear(); load(); }
     else if (t.id === "calArea") { area = t.value; sel = null; picks.clear(); load(); }
-    else if (t.dataset.act === "tick") { const id = t.closest("[data-f]").dataset.f; t.checked ? picks.add(id) : picks.delete(id); paint(); }
+    else if (t.dataset.act === "tick") { const id = t.closest("[data-f]").dataset.f; t.checked ? picks.add(id) : picks.delete(id); paintBulk(); }
   });
   el.addEventListener("keydown", (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || view !== "month") return;

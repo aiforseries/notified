@@ -360,7 +360,7 @@ def test_errors_are_sentences():
 def test_page_can_call_everything():
     """pywebview passes positional arguments by the signature it reads, so the wrapped calls must show theirs."""
     want = "home clients client save_client delete_client undo client_options import_clients_pick import_clients client_template filings set_filing set_filings add_manual " \
-           "events preview_event add_event edit_event delete_event set_agm match extension_candidates apply_extension client_digest_preview make_client_digest firm save_firm " \
+           "events preview_event add_event edit_event delete_event set_agm match extension_candidates extension_offers client_names apply_extension client_digest_preview make_client_digest firm save_firm " \
            "pick_logo backup restore_pick restore palette update_clients skip_welcome delete_manual"
     api = make_api()
     for n in want.split():
@@ -555,6 +555,26 @@ def test_palette_finds_more():
     assert "it_notice" in events("scrutiny") and "it_return_notice" in events("143(1)") and "it_return_notice" in events("intimation")
     assert not any("resigned" in e for e in events("ESI")) and "director_resigned" in events("resign")
     clientapi.book = lambda: test_filings.BOOK
+
+
+def test_calls_that_do_the_work_once():
+    api = with_updates()
+    a, b = client(api, "Astra Ltd", "listed", gst="yes"), client(api, "Beta Pvt Ltd", gst="yes")
+    # several updates at once: what each gives alone, without the long texts
+    many = ok(api.extension_offers([GST.uid, "gone", SEBI.uid]))["offers"]
+    assert [o["uid"] for o in many] == [GST.uid, SEBI.uid] and {f["clientId"] for f in many[0]["filings"]} == {a, b} and ok(api.extension_offers([]))["offers"] == []
+    for o in many:
+        alone = ok(api.extension_candidates(o["uid"]))
+        assert {**alone, "filings": clientapi._brief(alone["filings"])} == {"ok": True, **o}
+    bad(api.extension_candidates("gone"), "no longer")
+    names = ok(api.client_names())["clients"]
+    assert names == [{k: c[k] for k in ("id", "name", "type", "owner")} for c in ok(api.clients())["clients"]] and [c["id"] for c in names] == [a, b]
+    # which clients a title names is looked up once for all digests of one go
+    k = client(api, "Kaveri Finserv Pvt Ltd")
+    ok(api.save_client({"id": a, "watch": ["KYC lapses"]}))
+    since, until = (T - timedelta(days=30)).isoformat(), T.isoformat()
+    together = api._digests([a, b, k], since, until, "")[0]
+    assert together == [api._digests([c], since, until, "")[0][0] for c in (a, b, k)] and together[0]["leftOut"] == 1 and together[2]["leftOut"] == 0
 
 
 if __name__ == "__main__":

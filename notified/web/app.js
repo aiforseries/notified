@@ -1049,7 +1049,14 @@ const JUMPS = [
   ["Back up or restore", "settings copy zip backup", () => { showView("settings"); $("#backupBtn").focus(); }],
 ];
 const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened", job: "Notice" };
-let hits = [], hitAt = 0, palNo = 0;
+let hits = [], hitAt = 0, palNo = 0, palBusy = false, palNext = null;
+/** One search at a time. Of the texts typed meanwhile only the last is looked for, or they queue up behind each other. */
+async function askPalette(q) {
+  if (palBusy) { palNext?.({}); return new Promise((done) => (palNext = done)).then((r) => r || askPalette(q)); }
+  palBusy = true;
+  try { return await N.call("palette", q); }
+  finally { palBusy = false; const go = palNext; palNext = null; go?.(); }
+}
 async function findAll() {
   const q = $("#palQ").value.trim(), ql = q.toLowerCase(), no = ++palNo;
   const words = ql.split(/\s+/), fits = (text) => words.every((w) => text.toLowerCase().includes(w));
@@ -1058,7 +1065,7 @@ async function findAll() {
   const flat = (t) => t.toLowerCase().replace(/\s+/g, ""), top = q ? screens.filter((s) => flat(s.title).startsWith(flat(q))) : [];  // "reg" and Enter goes to the register
   let found = [];
   if (q) {
-    try { found = ((await N.call("palette", q)).hits || []).filter((h) => h.kind !== "screen"); }
+    try { found = ((await askPalette(q)).hits || []).filter((h) => h.kind !== "screen"); }
     catch (e) { console.warn(e); }
     if (no !== palNo) return;
   }

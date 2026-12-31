@@ -12,7 +12,6 @@ Two rows from the same source are never merged, nor rows whose own ref numbers o
 from __future__ import annotations
 
 import re
-from datetime import date
 from difflib import SequenceMatcher
 
 from .tagger import NOISE_TAGS
@@ -167,10 +166,6 @@ def _rank(r: dict) -> tuple:
             str(r.get("first_seen") or ""), r.get("source_id", ""), r.get("uid", ""))
 
 
-def _days(a: date | None, b: date | None) -> int | None:
-    return abs((a - b).days) if a and b else None
-
-
 class _Info:
     __slots__ = ("row", "own", "title_refs")
 
@@ -192,9 +187,7 @@ def _conflict(a: _Info, b: _Info) -> bool:
 
 
 def _ref_match(a: _Info, b: _Info) -> bool:
-    d = _days(a.row.get("date"), b.row.get("date"))
-    if d is None or d > REF_DAYS:
-        return False
+    """One gives a number of its own that the other gives or cites. For entries at most REF_DAYS apart."""
     for mine, theirs in ((a.own, b.own | b.title_refs), (b.own, a.own | a.title_refs)):
         for x in mine:
             for y in theirs:
@@ -206,9 +199,7 @@ def _ref_match(a: _Info, b: _Info) -> bool:
 
 
 def _title_match(a: _Info, b: _Info) -> bool:
-    d = _days(a.row.get("date"), b.row.get("date"))
-    if d is None or d > TITLE_DAYS:
-        return False
+    """For entries at most TITLE_DAYS apart."""
     if not _regs_compatible(a.row.get("regulator", ""), b.row.get("regulator", "")):
         return False
     return titles_match(a.row.get("title", ""), b.row.get("title", ""))
@@ -222,18 +213,22 @@ def merge_duplicates(rows: list[dict]) -> list[dict]:
     n = len(infos)
     # Candidate pairs: only rows within the widest window can match, so sort by date and sweep.
     order = sorted((i for i in range(n) if infos[i].row.get("date")), key=lambda i: infos[i].row["date"])
-    pairs = []
+    pairs, n_dated = [], len(order)
     for x, i in enumerate(order):
-        di = infos[i].row["date"]
-        for j in order[x + 1:]:
-            if (infos[j].row["date"] - di).days > REF_DAYS:
+        a = infos[i]
+        di, source = a.row["date"], a.row.get("source_id")
+        for y in range(x + 1, n_dated):   # most rows have hundreds of these: the cheap questions come first
+            j = order[y]
+            b = infos[j]
+            apart = (b.row["date"] - di).days
+            if apart > REF_DAYS:
                 break
-            a, b = infos[i], infos[j]
-            if _conflict(a, b):
+            if b.row.get("source_id") == source:
                 continue
-            if _ref_match(a, b):
-                pairs.append((0, 0.0, i, j))
-            elif _title_match(a, b):
+            if (a.own or b.own) and _ref_match(a, b):
+                if not _conflict(a, b):
+                    pairs.append((0, 0.0, i, j))
+            elif apart <= TITLE_DAYS and _title_match(a, b) and not _conflict(a, b):
                 pairs.append((1, -token_set_ratio(a.row["title"], b.row["title"]), i, j))
     pairs.sort()
 

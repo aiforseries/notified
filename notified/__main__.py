@@ -131,6 +131,12 @@ def _self_test() -> int:
         assert word.stat().st_size > 5000, "Word file"
         got = noticeread.read(pdf.read_bytes(), [], jobs.kinds(), today)
         assert "TEST/1" in got["text"], "PDF text"
+    import io
+    from PIL import Image
+    from .clientdigest import logo_uri
+    webp = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(webp, "WEBP")
+    assert logo_uri(webp.getvalue()).startswith("data:image/png"), "WEBP logo"
     import cryptography  # noqa: F401 - opens protected PDFs
     import uharfbuzz  # noqa: F401 - sets Hindi
     print("self-test passed")
@@ -146,8 +152,15 @@ def main() -> int:
     if args and args != ["--tray"]:
         _console()
         return cli(args)
+    # Asked before the rest of the app is loaded: a double-click while it waits in the tray only has to wake that copy.
+    from . import __version__, background
+    from .paths import config_dir
+    hidden = args == ["--tray"]  # launched at Windows start-up, stay in the tray
+    instance = background.single_instance(__version__, config_dir() / "running.txt", show=not hidden)
+    if instance is None:
+        return 0  # Notified is already open (or in the tray) and has been asked to show itself
     from .webapp import main as gui_main
-    gui_main(start_hidden=args == ["--tray"])  # --tray: launched at Windows start-up, stay in the tray
+    gui_main(instance, start_hidden=hidden)
     return 0
 
 
