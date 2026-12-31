@@ -44,6 +44,11 @@ window.Work = (() => {
     if (el) { flag(el, ODD(el)); el.focus(); }
     return !!el;
   }
+  function oddFigures() {
+    if (step !== "figures" || !pend.job.figures || !refused.figures) return false;
+    N.toast(`These figures aren't saved. ${refused.figures}`, { bad: true, ms: 9000 });
+    return true;
+  }
   const ODD = (el) => ("money" in el.dataset ? "Enter this amount in figures." : "Enter the rate in figures, up to 100.");
   const cash = (attrs, v, label) => `<span class="cash"><i aria-hidden="true">₹</i><input ${attrs} data-money inputmode="decimal" autocomplete="off" value="${esc(plainNum(v))}" aria-label="${esc(label)}"></span>`;
 
@@ -319,7 +324,7 @@ window.Work = (() => {
     catch (e) { if (me === no) { fail("The notice couldn't be opened.", e); mode = "list"; J = null; await load(); } return; }
     if (me !== no) return;
     J = job; mode = "job"; sub = s; editing = null; details = false; allLog = false;
-    if (!same) { L = {}; done = {}; }
+    if (!same) { L = {}; done = {}; refused = {}; }
     if (pend.id === id) onto(J, pend.job);  // what could not be saved yet
     const left = lost.get(id);
     if (left) { lost.delete(id); pend.id = id; Object.assign(pend.job, left.job); onto(J, left.job); for (const [k, v] of Object.entries(left.letter)) mergeInto(pend.letter[k] ||= {}, v); soon(); }
@@ -342,7 +347,8 @@ window.Work = (() => {
     if (oddMoney()) return;
     await flush();
     if (!J) return;
-    step = k; sub = s; editing = null; details = false;
+    if (k !== step && oddFigures()) return;
+    step = k; sub = s; editing = null; details = k === "read" && ["title", "ref", "dated", "period", "to", "asked"].some((x) => x in pend.job && refused[x]);
     const id = J.id;
     await needs();
     if (J?.id !== id || mode !== "job") return;
@@ -354,15 +360,21 @@ window.Work = (() => {
 
   /* ---------- saving: what is typed is kept at once and sent a moment later ---------- */
   const pend = { id: null, job: {}, letter: {} }, lost = new Map();
-  let timer = 0, saving = Promise.resolve();
+  let timer = 0, saving = Promise.resolve(), refused = {};  // refused: {what: why}, for this notice
   const has = () => Object.keys(pend.job).length + Object.keys(pend.letter).length > 0;
   function mergeInto(to, from) { for (const [k, v] of Object.entries(from)) to[k] = { ...to[k], ...v }; return to; }
   const soon = () => { say("Saving…"); clearTimeout(timer); timer = setTimeout(flush, 600); };
   const say = (t, bad = false) => { const el = $("#wkSaid"); if (el) { el.textContent = t; el.classList.toggle("is-bad", bad); } };
   /** The page's checks are a list, what is saved for them is only {read}: the one is not laid over the other. */
   const onto = (job, { checks, ...rest }) => Object.assign(job, rest, checks && { checks: job.checks.map((c) => (c.person ? { ...c, ok: checks.read } : c)) });
-  function edit(change) { pend.id = J.id; Object.assign(pend.job, change); onto(J, change); soon(); }
+  function edit(change) { pend.id = J.id; for (const k in change) delete refused[k]; Object.assign(pend.job, change); onto(J, change); soon(); }
   function editLetter(kind, what) { pend.id = J.id; mergeInto(pend.letter[kind] ||= {}, what); soon(); }
+  /** A copy of the job from the data file, with what could not be saved yet laid over it. */
+  const kept = (job) => (pend.id === job.id ? onto({ ...job }, pend.job) : job);
+  /** The fields that were refused say why, wherever they are painted. */
+  function showRefused() {
+    for (const k of Object.keys(pend.job)) { const el = refused[k] && $(`[data-j="${k}"]`, root()); if (el && el.getAttribute("aria-invalid") !== "true") flag(el, refused[k]); }
+  }
   /** The letter with what is typed and not saved yet laid over it. */
   function over(m, kind) {
     const p = pend.id === J?.id && pend.letter[kind];
@@ -383,7 +395,9 @@ window.Work = (() => {
       const one = async (what) => {
         try { await put(what); } catch (e) {
           error = e; lay(kind ? (left.letter[kind] ||= {}) : left.job, what);
-          const [k, v] = Object.entries(what)[0], el = !kind && here() && $(`[data-j="${k}"]`, root());
+          const [k, v] = Object.entries(what)[0];
+          if (!kind && here()) refused[k] = e.message;
+          const el = !kind && here() && $(`[data-j="${k}"]`, root());
           if (el && el.value === v) flag(el, e.message);  // unless it has been put right meanwhile
         }
       };
@@ -420,19 +434,27 @@ window.Work = (() => {
   /** A newer copy of the job: what is being typed stays, the rest of the page follows. */
   function take(job) {
     if (!job || J?.id !== job.id) return;
-    J = onto({ ...job }, pend.job);
+    J = kept(job);
     if (mode === "job") repaint("work-parts", paintParts);
   }
   /** A change made with a button: saved at once, then shown. Returns the answer, or null when it failed. */
-  async function act(call, said, { undo = true, whole = true } = {}) {
+  async function act(call, said, { undo = true, whole = true, saved = "" } = {}) {
     await flush();
+    if (!J || (saved && unsaved(saved))) return null;
     try {
       const id = J.id, res = await call();
-      if (J?.id === id && res.job) { J = res.job; if (whole && mode === "job") paintJob(); }
+      if (J?.id === id && res.job) { J = kept(res.job); if (whole && mode === "job") paintJob(); }
       if (said) N.toast(typeof said === "function" ? said(res) : said, { undo: undo && res.undo });
       quietly();
       return res;
     } catch (e) { fail("Not saved.", e); return null; }
+  }
+  /** A file holds only what is saved: it is not made without the words on the page. */
+  function unsaved(what) {
+    if (!has()) return false;
+    const why = $("#wkSaid")?.classList.contains("is-bad") ? $("#wkSaid").textContent.replace(/^Not saved\. /, "") : "Try again in a moment.";
+    N.toast(`${what} Something you typed isn't saved yet. ${why}`, { bad: true, ms: 9000 });
+    return true;
   }
   let mine = false;
   function quietly() { mine = true; N.changed(); mine = false; }  // the counts elsewhere follow; this page is up to date
@@ -444,7 +466,7 @@ window.Work = (() => {
       root().innerHTML = `<header class="hero cover${closed ? " is-closed" : ""}" id="wkCover"></header>
         <div class="scroll wk-body" data-keep="step">${step === "reply" || sub === "request" ? `<div id="wkStep"></div>` : `<div class="two"><div id="wkStep"></div><aside id="wkSide"></aside></div>`}</div>
         <footer class="wk-foot" id="wkFoot"></footer>`;
-      paintCover(); paintStep(); paintSide(); paintFoot();
+      paintCover(); paintStep(); paintSide(); paintFoot(); showRefused();
     });
     fresh = false;
   }
@@ -666,7 +688,7 @@ window.Work = (() => {
   }
   function pulse(key) { $$("#wkLetter .mf").filter((x) => x.dataset.m === key).forEach((x) => { x.classList.remove("is-hot"); void x.offsetWidth; x.classList.add("is-hot"); }); }
   async function saveFile(type) {
-    const kind = kindNow(), res = await act(async () => { const r = await N.call("save_letter_file", J.id, kind, type); if (r.letter) L[kind] = r.letter; return r; }, (r) => `Saved as ${r.name}, with this notice's papers.`, { undo: false, whole: false });
+    const kind = kindNow(), res = await act(async () => { const r = await N.call("save_letter_file", J.id, kind, type); if (r.letter) L[kind] = over(r.letter, kind); return r; }, (r) => `Saved as ${r.name}, with this notice's papers.`, { undo: false, whole: false, saved: "The file wasn't made." });
     if (res && mode === "job") paintParts();
   }
 
@@ -768,7 +790,9 @@ window.Work = (() => {
     back: () => goStep(J.steps[idx(step) - 1].key),
     next: async () => {
       const next = J.steps[idx(step) + 1]?.key;
-      if (!next) return;
+      if (!next || oddMoney()) return;
+      await flush();
+      if (!J || oddFigures()) return;
       if (J.state === "open" && idx(next) > idx(J.step)) edit({ step: next });
       await goStep(next);
       if (!has()) quietly();
@@ -822,8 +846,8 @@ window.Work = (() => {
     "b-back": () => setBlocks(L[kindNow()].blocks.filter((b) => b.removed).map((b) => b.id), () => null, ""),
     address: () => (kindNow() === "request" ? (N.go("settings"), $("#firmAddress").focus()) : N.go("clients", { id: J.clientId, edit: true })),
     "save-docx": () => saveFile("docx"), "save-pdf": () => saveFile("pdf"),
-    "copy-mail": async () => { await flush(); try { const r = await N.call("request_text", J.id); N.toast((await copyText(`${r.subject}\n\n${r.text}`)) ? "Copied. Paste it into an email or a message." : "The text couldn't be copied."); } catch (e) { fail("Not copied.", e); } },
-    pack: async () => { const r = await act(() => N.call("reply_pack", J.id), (x) => `Reply pack saved: the letter${x.count ? ` and ${plural(x.count, "paper")}` : ""}.`, { undo: false, whole: false }); if (r) { done.pack = true; J = (await N.call("job", J.id)).job; paintJob(); } },
+    "copy-mail": async () => { await flush(); if (!J || unsaved("Not copied.")) return; try { const r = await N.call("request_text", J.id); N.toast((await copyText(`${r.subject}\n\n${r.text}`)) ? "Copied. Paste it into an email or a message." : "The text couldn't be copied."); } catch (e) { fail("Not copied.", e); } },
+    pack: async () => { const r = await act(() => N.call("reply_pack", J.id), (x) => `Reply pack saved: the letter${x.count ? ` and ${plural(x.count, "paper")}` : ""}.`, { undo: false, whole: false, saved: "The pack wasn't made." }); if (r) { done.pack = true; J = kept((await N.call("job", J.id)).job); paintJob(); } },
     portal: async () => { try { await N.call("open_portal", J.id); done.portal = true; repaintStep(); } catch (e) { fail("The portal couldn't be opened.", e); } },
     "close-job": () => act(() => N.call("job_state", J.id, "closed"), "Closed. You can find it under Closed."),
     reopen: () => act(() => N.call("job_state", J.id, "open"), "Open again, and so is its reply date."),
@@ -1013,9 +1037,9 @@ window.Work = (() => {
       if (mode === "list") return load();
       if (mode !== "job" || !J) return;
       await flush();  // an undo, or something saved elsewhere: read the job again
-      if (!J || has()) return;
+      if (!J) return;
       const id = J.id;
-      try { const { job } = await N.call("job", id); if (J?.id !== id || has()) return; J = job; await needs(); if (J?.id === id) repaint("work", () => mode === "job" && J && paintJob()); }
+      try { const { job } = await N.call("job", id); if (J?.id !== id) return; J = kept(job); await needs(); if (J?.id === id) repaint("work", () => mode === "job" && J && paintJob()); }
       catch { if (J?.id === id) { J = null; N.go("work"); } }
     });
     new ResizeObserver(() => mode === "job" && grow()).observe(el);

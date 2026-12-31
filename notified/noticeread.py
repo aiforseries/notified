@@ -952,10 +952,10 @@ def _row_sum(cells: list[tuple[Decimal, str]], head: list[str], taxes: int, tota
         return None
     if len(v) == 1:
         return v[0]
-    if len(v) > 2 and sum(v[:-1]) == v[-1]:
+    if not totalled and taxes == len(v):   # tax in every column. Before the next check: 0 + CGST = SGST is no total
+        return sum(v)
+    if len(v) > 2 and sum(v[:-1]) == v[-1] and (sum(x != 0 for x in v[:-1]) > 1 or re.search(r"(?i)\btotal\b", " ".join(head))):
         return v[-1]
     if len(v) == 2 and totalled and v[0] == v[1]:
         return v[1]
-    if not totalled and taxes == len(v):
-        return sum(v)
     return None

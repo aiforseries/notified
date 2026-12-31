@@ -357,6 +357,13 @@ def test_the_right_amount():
     assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=w) == (900000, 720000, 180000)
     rows = [["Particulars", "Taxable turnover (Rs.)"], ["As per GSTR-1", "50,00,000"], ["As per GSTR-3B", "40,00,000"], ["Difference in taxable turnover", "10,00,000"]]
     assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[90, 50]) == (None, None, None)
+    # within one state IGST is 0, and 0 + CGST = SGST is no total
+    for zero in ("0", "0.00"):
+        rows = [["Particulars", "Taxable value", "IGST", "CGST", "SGST"], ["As per GSTR-1", "50,00,000", zero, "4,50,000", "4,50,000"],
+                ["As per GSTR-3B", "40,00,000", zero, "3,60,000", "3,60,000"], ["Difference", "10,00,000", zero, "90,000", "90,000"]]
+        assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[40, 38, 30, 34, 34]) == (900000, 720000, 180000), zero
+        rows = [[r[0], *r[2:]] for r in rows]
+        assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[50, 40, 40, 40]) == (900000, 720000, 180000), zero
     # one item of several is not the whole
     rows = [["Sl", "Discrepancy", "Tax involved (Rs.)"], ["1", "Difference between GSTR-1 and GSTR-3B", "1,10,000"], ["2", "ITC on supplies from cancelled dealers", "3,25,000"]]
     assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[12, 110, 40]) == (None, None, None)
