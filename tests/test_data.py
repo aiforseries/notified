@@ -466,6 +466,16 @@ def test_upgrade_app_edit_after_the_file():
     assert d.store(lambda s: s.covered_to("fake")) == ago(0)
 
 
+def test_first_read_goes_by_each_column():
+    """The tracker was saved after the last stamp in the app, but before the owner was changed there."""
+    from datetime import datetime
+    from notified.usercols import _first_sight
+    now = {"Status": "Reviewed / noted", "Owner": "Kiran", "Due": "", "Notes": ""}
+    at = {"Status": "2026-12-01T10:00:00", "Owner": "2026-12-03T10:00:00"}
+    file = [{"Status": "Reviewed / noted", "Owner": "Asha", "Due": "2026-12-20", "Notes": ""}]
+    assert _first_sight(now, file, at, datetime(2026, 12, 2, 10)) == {"Due": "2026-12-20"}
+
+
 def test_history_lost_but_tracker_there():
     d = Desk()
     d.run()
