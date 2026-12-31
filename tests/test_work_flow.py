@@ -216,7 +216,7 @@ def test_backup_and_restore():
 
 
 def test_who_signs_is_typed_once():
-    api = an_api()
+    api = shipped_api()
     cid = ok(api.save_client({"name": "Meera Textiles LLP", "type": "llp", "gstin": [GSTIN]}))["client"]
     assert cid["facts"]["gst"] == "yes"      # a GSTIN answers the question
     assert ok(api.save_client({"id": cid["id"], "facts": {"gst": "no"}}))["client"]["facts"]["gst"] == "no"
