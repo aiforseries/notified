@@ -505,6 +505,10 @@ def test_an_update_for_several_clients():
     assert GST.uid not in {u["uid"] for u in ok(api.to_confirm([a, b, c]))["updates"]}
     texts = ok(api.update_text(GST.uid, [a, c]))["texts"]
     assert [x["clientId"] for x in texts] == [a, c] and GST.title in texts[0]["text"] and "may concern Astra Components Ltd" in texts[0]["text"] and "Gamma" not in texts[0]["text"] and texts[0]["text"].endswith("Rao and Co")
+    link = "https://example.gov.in/ABCDE1234F/27ABCDE1234F1Z5.pdf"   # a link that looks like it holds a PAN still opens
+    real, api._catalog = api._catalog, lambda st: (lambda cat: setattr(cat, "member", {GST.uid: {**cat.member[GST.uid], "url": link}}) or cat)(real(st))
+    assert link in ok(api.update_text(GST.uid, [a]))["texts"][0]["text"]
+    api._catalog = real
     told = ok(api.set_told([a, c], GST.uid))
     assert {x["id"]: x["told"] for x in ok(api.update_clients(GST.uid))["clients"]} == {a: T.isoformat(), b: "", c: T.isoformat()}
     ok(api.undo(told["undo"]))
@@ -772,6 +776,9 @@ def test_what_is_pending_for_a_client():
     assert "Lease papers" in r["text"] and "Old one" not in r["text"] and r["late"] == 1 and "private remark" not in r["text"] and r["text"].endswith("Regards,\nRao and Co")
     assert "past their due date" in ok(api.pending_text(a, True))["text"]
     bad(api.pending_text(999))
+    b = client(api, "Bare Pvt Ltd", facts={})
+    r = ok(api.pending_text(b, days=1))
+    assert ("no confirmed due dates" in r["text"]) == (r["asks"] > 0 and not r["soon"])   # "nothing is due" is only said when that is known
 
 
 def test_forms_named_in_a_title():

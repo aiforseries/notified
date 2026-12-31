@@ -4068,11 +4068,13 @@
   },
   {
    "id": "board_meeting",
+   "keywords": "call convene plan coming agenda notice",
    "name": "Board meeting held",
    "ask": "Date of the Board meeting",
    "who": "The Board met.",
    "planned": {
     "name": "Board meeting planned",
+    "pick": "Board meeting, held or planned",
     "who": "The Board will meet."
    },
    "applies": {
@@ -4090,7 +4092,7 @@
     },
     {
      "key": "section_179",
-     "label": "Is it a public company that approved accounts, borrowing, investments or loans at this meeting?",
+     "label": "Is it a public company whose Board approves accounts, borrowing, investments or loans at this meeting?",
      "type": "yesno"
     }
    ],
@@ -4105,17 +4107,17 @@
      "months": null,
      "before": true,
      "steps": [
-      "Write to every director at the address or e-mail the company has.",
+      "Send it to every director by hand, post or e-mail, at the address registered with the company.",
       "Send the agenda and the notes with it."
      ],
      "keep_ready": [
       "Agenda and notes",
       "Proof that it was sent"
      ],
-     "law": "Companies Act 2013, section 173(3)",
+     "law": "Companies Act 2013, section 173(3); Secretarial Standard SS-1",
      "source": "https://ca2013.com/173-meetings-of-board/",
      "confidence": "sure",
-     "note": "At least seven days before the meeting. Shorter notice is allowed only for urgent business.",
+     "note": "At least seven days before the meeting. Add two days if it goes by speed post or registered post, and check the articles for a longer period. Shorter notice is only for urgent business, with at least one independent director present if the company has any. If none is present, one of them has to ratify the decisions.",
      "task": true,
      "early": true
     },
@@ -4154,8 +4156,8 @@
       "Get them signed by the chairperson."
      ],
      "keep_ready": [
-      "Attendance and proxies",
-      "Resolutions and voting results"
+      "Attendance register",
+      "Notes of the meeting and the resolutions passed"
      ],
      "law": "Companies Act 2013, section 118",
      "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
@@ -4206,8 +4208,7 @@
      ],
      "keep_ready": [
       "Certified copy of the resolution",
-      "Notice with explanatory statement",
-      "Altered memorandum or articles, if changed"
+      "Date of the Board meeting"
      ],
      "portal": "https://www.mca.gov.in",
      "law": "Companies Act 2013, section 117",
@@ -4219,11 +4220,13 @@
   },
   {
    "id": "board_meeting_listed",
+   "keywords": "call convene plan coming agenda notice",
    "name": "Board meeting held (listed company)",
    "ask": "Date of the Board meeting",
    "who": "The Board met.",
    "planned": {
     "name": "Board meeting planned (listed company)",
+    "pick": "Board meeting, held or planned (listed company)",
     "who": "The Board will meet."
    },
    "applies": {
@@ -4234,7 +4237,7 @@
    "extra": [
     {
      "key": "section_179",
-     "label": "Did it approve accounts, borrowing, investments or loans?",
+     "label": "Does the Board approve accounts, borrowing, investments or loans at this meeting?",
      "type": "yesno"
     }
    ],
@@ -4249,17 +4252,17 @@
      "months": null,
      "before": true,
      "steps": [
-      "Write to every director at the address or e-mail the company has.",
+      "Send it to every director by hand, post or e-mail, at the address registered with the company.",
       "Send the agenda and the notes with it."
      ],
      "keep_ready": [
       "Agenda and notes",
       "Proof that it was sent"
      ],
-     "law": "Companies Act 2013, section 173(3)",
+     "law": "Companies Act 2013, section 173(3); Secretarial Standard SS-1",
      "source": "https://ca2013.com/173-meetings-of-board/",
      "confidence": "sure",
-     "note": "At least seven days before the meeting. Shorter notice is allowed only for urgent business.",
+     "note": "At least seven days before the meeting. Add two days if it goes by speed post or registered post, and check the articles for a longer period. Shorter notice is only for urgent business, with at least one independent director present if the company has any. If none is present, one of them has to ratify the decisions.",
      "task": true,
      "early": true
     },
@@ -4320,8 +4323,8 @@
       "Get them signed by the chairperson."
      ],
      "keep_ready": [
-      "Attendance and proxies",
-      "Resolutions and voting results"
+      "Attendance register",
+      "Notes of the meeting and the resolutions passed"
      ],
      "law": "Companies Act 2013, section 118",
      "source": "https://ca2013.com/minutes-of-proceedings-of-general-meeting-meeting-of-board-of-directors-and-other-meeting-and-resolutions-passed-by-postal-ballot/",
@@ -4369,8 +4372,7 @@
      ],
      "keep_ready": [
       "Certified copy of the resolution",
-      "Notice with explanatory statement",
-      "Altered memorandum or articles, if changed"
+      "Date of the Board meeting"
      ],
      "portal": "https://www.mca.gov.in",
      "law": "Companies Act 2013, section 117",

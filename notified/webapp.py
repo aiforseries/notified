@@ -344,7 +344,7 @@ class Api(ClientApi, WorkApi):
 
     def _new_summary(self, n: int) -> tuple[str, int, int, int]:
         """(one-line summary of the last fetch, watchlist entries first; new entries on the watchlist, new entries the
-        register shows, new events and notices it hides). `n` counts every source's copy, so it is only a fallback."""
+        register shows, new events and announcements it hides). `n` counts every source's copy, so it is only a fallback."""
         if not n:
             return "Nothing new.", 0, 0, 0
         text = f"{n} new update{'s' if n != 1 else ''}"
@@ -358,7 +358,7 @@ class Api(ClientApi, WorkApi):
             new = [r for r in every if r["uid"] in cat.watch or not set(r["tags"]) & set(NOISE)]  # as results() shows them
             noise = len(every) - len(new)
             if not new:
-                return "Only events and notices are new.", 0, 0, noise
+                return "Only events, courses and admin announcements are new.", 0, 0, noise
             text = f"{len(new)} new update{'s' if len(new) != 1 else ''}"
             c = Counter(r["regulator"] for r in new)
             text += ": " + ", ".join(f"{k} {v}" for k, v in c.most_common(4)) if c else ""
@@ -863,11 +863,11 @@ class Api(ClientApi, WorkApi):
         return False   # _leave() closes it
 
     def _leave(self):
-        """Quit, once the note being typed is saved. The page can't send it any more when the window has gone."""
+        """Quit, once what is being typed or ticked is saved. The page can't send it any more when the window has gone."""
         self._leaving = True
         try:
             self._window.hide()
-            ask = threading.Thread(target=lambda: self._window.evaluate_js("flushDraft()"), daemon=True)
+            ask = threading.Thread(target=lambda: self._window.evaluate_js("beforeQuit()"), daemon=True)
             ask.start()
             ask.join(2)   # a page that hangs must not keep the app open
         except Exception:  # noqa: BLE001 - no window (any more)

@@ -2164,7 +2164,7 @@
      "law": "1961 Act sections 142, 143(2) and 148, or Income-tax Act 2025 sections 268, 270 and 280",
      "source": "https://prsindia.org/files/bills_acts/bills_parliament/2025/Bill_as_passed_by_LS_Income_Tax_(No.2)_Bill.pdf",
      "confidence": "sure",
-     "note": "This is the date you entered from the notice. To get more time, ask on the portal before it. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026."
+     "note": "This is the date you entered from the notice. To get more time, ask on the portal before it. For years up to FY 2025-26 (AY 2026-27) the 1961 Act and its forms still apply, even if the order came after 1 April 2026."
     }
    ],
    "date_is": "reply due",
@@ -2266,7 +2266,7 @@
     {
      "id": "it_appeal",
      "name": "Appeal to the Commissioner (Appeals)",
-     "form": "Form 35 (years up to 2025-26) or Form 99 (2026-27 onwards)",
+     "form": "Form 35 (up to FY 2025-26) or Form 99 (tax year 2026-27 onwards)",
      "area": "Income tax",
      "regulator": "Income Tax Department",
      "days": 30,
@@ -2291,7 +2291,7 @@
      "law": "1961 Act section 249(2); Income-tax Act 2025 section 358(3)",
      "source": "https://www.caclubindia.com/acts/33762-form-of-appeal-and-limitation-income-tax-act-2025.asp",
      "confidence": "sure",
-     "note": "For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026. Late appeals are accepted only for a good reason."
+     "note": "For years up to FY 2025-26 (AY 2026-27) the 1961 Act and its forms still apply, even if the order came after 1 April 2026. Late appeals are accepted only for a good reason."
     },
     {
      "id": "it_pay_demand",
@@ -2336,7 +2336,7 @@
     {
      "id": "it_itat",
      "name": "Appeal to the Income Tax Appellate Tribunal",
-     "form": "Form 36 (years up to 2025-26) or Form 115 (2026-27 onwards)",
+     "form": "Form 36 (up to FY 2025-26) or Form 115 (tax year 2026-27 onwards)",
      "area": "Income tax",
      "regulator": "Income Tax Department",
      "days": 0,
@@ -2356,7 +2356,7 @@
      "law": "1961 Act section 253(3); Income-tax Act 2025 section 362(3)",
      "source": "https://www.caclubindia.com/acts/33766-appeals-to-appellate-tribunal--income-tax-act-2025.asp",
      "confidence": "sure",
-     "note": "Two months from the end of the month in which the order was received. For years up to 2025-26 the 1961 Act and its forms still apply, even if the order came after 1 April 2026.",
+     "note": "Two months from the end of the month in which the order was received. For years up to FY 2025-26 (AY 2026-27) the 1961 Act and its forms still apply, even if the order came after 1 April 2026.",
      "from": "month_end"
     }
    ],

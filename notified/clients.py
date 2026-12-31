@@ -272,7 +272,7 @@ TEMPLATE = (
     ("Address", "Printed at the head of letters."),
     ("Incorporation date", "Day-month-year, for example 15-08-2019."),
     ("Industry", "In a few words. Updates that mention it are pointed out."),
-    ("Owner", "Who in your team looks after this client."),
+    ("Handled by", "Who in your team looks after this client."),
     ("GST", "Yes or No. Leave blank if you are not sure."),
     ("GST returns", "Monthly or Quarterly (QRMP)."),
     ("Turnover above Rs 2 crore", "Yes or No: is it above Rs 2 crore a year? It decides the GST annual return."),

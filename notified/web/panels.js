@@ -81,9 +81,10 @@ window.Panels = (() => {
       </section>`;
     }
     const checked = Object.values(health).some((h) => h.state !== "never");
-    box.innerHTML = html || `<div class="src-empty"><h3>${q ? "No source matches" : "Nothing needs attention"}</h3><p>${
+    box.innerHTML = html || `<div class="card no-match"><h3>${q ? "No source matches" : "Nothing needs attention"}</h3><p>${
       q ? `Nothing here is called “${esc(q)}”.` : checked ? "Every source that is switched on was read at its last check."
-        : "Sources have not been checked yet. Fetch updates to see how each one is doing."}</p></div>`;
+        : "Sources have not been checked yet. Fetch updates to see how each one is doing."}</p>${q ? `<button class="btn btn-quiet" id="srcClear">Clear filters</button>` : ""}</div>`;
+    if ($("#srcClear")) $("#srcClear").onclick = () => { const el = $("#srcQ"); el.value = ""; el.dispatchEvent(new Event("input", { bubbles: true })); el.focus(); };
     $("#srcCols").hidden = !html;
     $$(".is-mixed", box).forEach((el) => (el.indeterminate = true));  // the look alone would be read out as "off"
     if (mark) $$(`[data-${mark[0]}]`, box).find((el) => el.dataset[mark[0]] === mark[1])?.focus({ preventScroll: true });
@@ -182,7 +183,7 @@ window.Panels = (() => {
   function syncGo() { $("#dGo").disabled = creating || !(canCreate || dBad.length); }
 
   /* a digest for one client, or one PDF for each of several */
-  let mode = "", who = "one", cdPreset = "month", clients = [], cdNo = 0, cdReady = false, cdBusy = false, cdBad = [];
+  let mode = "", stood = false, who = "one", cdPreset = "month", clients = [], cdNo = 0, cdReady = false, cdBusy = false, cdBad = [];
   const ticked = new Set();   // ids chosen under "Several". It stays while the app is open, as the client does
   const DEFAULT_MSG = "Please find below the updates that affect you, and the dates coming up.";
   const oneClient = () => clients.find((c) => String(c.id) === $("#cdClient").value);
@@ -218,25 +219,31 @@ window.Panels = (() => {
     if (w === "several") { if (!ticked.size && oneClient()) ticked.add(oneClient().id); paintTicks(); }
   }
   async function prepDigest(opts) {
-    try { clients = (await N.call("clients")).clients || []; }
-    catch (e) { clients = []; N.toast(`Your clients couldn't be read. ${e.message}`, { bad: true }); }
+    let error = null;
+    try { clients = (await N.call("clients")).clients || []; } catch (e) { clients = []; error = e; }
     if (S.view !== "digest") return;
+    const empty = (head, text, label, run) => { $("#cdEmpty").innerHTML = `<h2>${head}</h2><p>${esc(text)}</p><button class="btn">${label}</button>`; $("#cdEmpty button").onclick = run; };
+    if (error) {   // what was chosen stays, for when they can be read again
+      empty("Your clients couldn't be read", error.message, "Try again", () => prepDigest(opts));
+      return setMode(opts?.clientId !== undefined || opts?.clientIds?.length ? "client" : mode || "client");
+    }
     const sel = $("#cdClient"), was = opts?.clientId ?? sel.value;
     clients.sort((a, b) => byName(a.name, b.name));
     sel.innerHTML = clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
     if ([...sel.options].some((o) => o.value === String(was))) sel.value = String(was);
     const there = new Set(clients.map((c) => c.id)), owners = [...new Set(clients.map((c) => c.owner).filter(Boolean))].sort(byName);
     ticked.forEach((id) => there.has(id) || ticked.delete(id));
-    fillSelect($("#cdOwner"), owners, "All owners");
+    fillSelect($("#cdOwner"), owners, "Everyone");
     $("#cdOwner").hidden = !owners.length;
     $("#cdAll").textContent = `All ${clients.length.toLocaleString("en-IN")}`;
     $("#cdWho").parentElement.hidden = clients.length < 2;
     if (opts?.clientIds?.length) { ticked.clear(); opts.clientIds.forEach((id) => there.has(id) && ticked.add(id)); }
     setWho(opts?.clientId !== undefined || clients.length < 2 ? "one" : opts?.clientIds?.length ? "several" : who);
     said("");
-    $("#cdEmpty").innerHTML = `<h3>Add a client first</h3><p>A client digest lists only the updates and dates that affect one client.</p><div><button class="btn">Add a client</button></div>`;
-    $("#cdEmpty button").onclick = () => N.clientForm();
-    setMode(opts?.clientId !== undefined || opts?.clientIds?.length ? "client" : mode || (clients.length ? "client" : "all"));
+    empty("Add a client first", "A client digest lists only the updates and dates that affect one client.", "Add a client", () => N.clientForm());
+    const kept = !stood && mode;
+    setMode(opts?.clientId !== undefined || opts?.clientIds?.length ? "client" : kept || (clients.length ? "client" : "all"));
+    stood = !kept && !clients.length;   // "All updates" only for want of clients: chosen afresh once there are some
   }
   /** The tick list, narrowed by the find box and the owner. What is ticked stays ticked when it is not shown. */
   const listed = () => { const q = $("#cdFind").value.trim().toLowerCase(), o = $("#cdOwner").value; return clients.filter((c) => c.name.toLowerCase().includes(q) && (!o || (c.owner && sameText(c.owner, o)))); };
@@ -275,7 +282,7 @@ window.Panels = (() => {
   /** The words the PDF will have (clientdigest.py), laid out as one page. */
   function paintCd(p, firm, client, on) {
     const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`, note = $("#cdNote"), c = p.counts || {}, every = on.length > 1;
-    const groups = (gs) => gs.map((g) => `<h5>${esc(g.topic)}</h5>${ul(g.items.map((u) => `${esc(u.title)} <small>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date)}` : ""}</small>`))}`).join("");
+    const groups = (gs) => gs.map((g) => `<h5>${esc(g.topic)}</h5>${ul(g.items.map((u) => `${N.whole(u.title)} <small>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date)}` : ""}</small>`))}`).join("");
     const affects = p.affects || [], may = p.mayAffect || [], msg = p.message ?? $("#cdMsg").value.trim();
     Object.assign($("#cdPage").dataset, { palette: S.boot.settings.palette, theme: "light" });  // the PDF is on white paper
     $("#cdPage").innerHTML = `<div class="cov">${firm.name || firm.logo ? `<div class="firm">${/^data:image\//.test(firm.logo || "") ? `<img src="${esc(firm.logo)}" alt="">` : ""}${esc(firm.name || "")}</div>` : ""}
@@ -305,7 +312,7 @@ window.Panels = (() => {
     try { ({ updates } = await N.call("to_confirm", ids)); } catch (e) { return N.toast(`The updates couldn't be read. ${e.message}`, { bad: true }); }
     const picks = new Map();
     const dlg = N.sheet(`<h2 id="shHead">Which updates affect them?</h2><p>One answer counts for every client named under the update. Leave out what you are not sure of.</p>
-      <ul class="cf-list">${updates.map((u, i) => `<li><div><b>${esc(u.title)}</b><p>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date, "short")}` : ""}. <span title="${esc(u.clients.map((x) => x.name).join(", "))}">${u.clients.length > 2 ? plural(u.clients.length, "client") : esc(some(u.clients.map((x) => x.name)))}</span></p><button type="button" class="linkish" data-one="${i}">${u.clients.length > 1 ? "Answer client by client" : "Open it"}</button></div>
+      <ul class="cf-list">${updates.map((u, i) => `<li><div><b>${N.whole(u.title)}</b><p>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date, "short")}` : ""}. <span title="${esc(u.clients.map((x) => x.name).join(", "))}">${u.clients.length > 2 ? plural(u.clients.length, "client") : esc(some(u.clients.map((x) => x.name)))}</span></p><button type="button" class="linkish" data-one="${i}">${u.clients.length > 1 ? "Answer client by client" : "Open it"}</button></div>
         <div class="seg is-small" role="radiogroup" aria-label="${esc(u.title)}">${[["yes", "Yes"], ["no", "No"]].map(([v, l]) => `<button type="button" role="radio" data-i="${i}" data-v="${v}" aria-checked="false">${l}</button>`).join("")}</div></li>`).join("") || `<li class="note">Everything is confirmed.</li>`}</ul>
       <p class="form-error" role="alert" hidden></p><div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn" disabled></button></div>`, { cls: "cf-sheet", submit: async () => { await save(); dlg.close(); } });
     const go = $(".sheet-actions .btn:not(.btn-quiet)", dlg), sync = () => { go.disabled = !picks.size; go.textContent = picks.size ? `Save ${plural(picks.size, "answer")}` : "Save answers"; };
@@ -360,7 +367,7 @@ window.Panels = (() => {
   function bindClientDigest() {
     const later = debounce(cdPreview, 250), changed = () => { said(""); syncCd(); cdPreview(); };
     $("#cdMsg").value = DEFAULT_MSG;
-    $$("#dMode button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+    $$("#dMode button").forEach((b) => (b.onclick = () => { stood = false; setMode(b.dataset.mode); }));
     $$("#cdWho button").forEach((b) => (b.onclick = () => { setWho(b.dataset.who); changed(); }));
     $("#cdClient").onchange = changed;
     $("#cdFind").addEventListener("input", paintTicks);
@@ -384,13 +391,14 @@ window.Panels = (() => {
       if (!N.invalid(e.target, cdBad) || !cdReady) return;
       const ids = chosen().map((c) => c.id);
       if (!ids.length) return;
+      const free = N.hold($("#cdGo"));
       cdBusy = true; syncCd();
       said(ids.length > 1 ? `Creating ${ids.length} PDFs…` : "Creating the PDF…");
       try {
         const what = `digest:${$("#cdFrom").value}:${$("#cdTo").value}`, res = await N.call("make_client_digest", ids, $("#cdFrom").value, $("#cdTo").value, $("#cdMsg").value.trim(), $("#cdSure").checked);
         if (res.files?.length) paintSaved(res.files.map(String), res.made, what); else said("");
       } catch (x) { said(`Not created. ${x.message}`, true); }
-      cdBusy = false; syncCd();
+      cdBusy = false; free(); syncCd();
     });
   }
 
@@ -458,6 +466,7 @@ window.Panels = (() => {
       if (creating) return;
       dBad = periodFaults("#dFrom", "#dTo");
       if (!N.invalid(e.target, dBad) || !canCreate) return;
+      const free = N.hold($("#dGo"));
       creating = true; syncGo();
       const status = $("#dStatus");
       status.textContent = "Creating the digest…";
@@ -466,7 +475,7 @@ window.Panels = (() => {
         status.textContent = res.ok ? `Saved ${res.path.split(/[\\/]/).pop()}` : res.cancelled ? "" : res.error;
       } catch (err) { status.textContent = `The digest could not be created. ${err.message}`; }
       status.scrollIntoView({ block: "nearest" });
-      creating = false; syncGo();
+      creating = false; free(); syncGo();
     });
   }
 
@@ -557,7 +566,7 @@ window.Panels = (() => {
   }
 
   /* firm details: typed text stays until it is saved */
-  let firmLogo = "", firmDirty = false;
+  let firmLogo = "", firmDirty = false, firmRead = false;   // firmRead: the boxes hold what is saved. Until then nothing may be saved over it
   const firmSay = (t, bad = false) => { $("#firmStatus").textContent = t; $("#firmStatus").classList.toggle("is-bad", bad); };
   function paintLogo() {
     const shown = /^data:image\//.test(firmLogo);
@@ -567,16 +576,27 @@ window.Panels = (() => {
     $("#firmPick").textContent = firmLogo ? "Change" : "Choose";
     $("#firmNoLogo").hidden = !firmLogo;
   }
+  function firmOpen(read, failed = false) {
+    firmRead = read;
+    for (const id of ["#firmName", "#firmAddress"]) { $(id).readOnly = !read; $(id).disabled = failed; }
+    for (const id of ["#firmPick", "#firmNoLogo", "#firmSave"]) $(id).disabled = !read;
+  }
   async function loadFirm() {
     if (firmDirty) return;
     try {
       const res = await N.call("firm"), f = res.firm || res;
       if (firmDirty) return;
       $("#firmName").value = f.name || ""; $("#firmAddress").value = f.address || ""; firmLogo = f.logo || "";
-      paintLogo();
-    } catch (e) { firmSay(`Your firm's details couldn't be read. ${e.message}`, true); }
+      paintLogo(); firmOpen(true);
+    } catch (e) {
+      firmOpen(false, true);
+      firmSay(`Your firm's details couldn't be read. ${e.message}`, true);
+      $("#firmStatus").insertAdjacentHTML("beforeend", ` <button type="button" class="linkish">Try again</button>`);
+      $("#firmStatus button").onclick = async () => { firmSay(""); await loadFirm(); (firmRead ? $("#firmName") : $("#firmStatus button"))?.focus(); };
+    }
   }
   function bindFirm() {
+    firmOpen(false);
     const touched = () => { firmDirty = true; firmSay(""); };
     $("#firmName").addEventListener("input", touched);
     $("#firmAddress").addEventListener("input", touched);
@@ -587,11 +607,12 @@ window.Panels = (() => {
     $("#firmNoLogo").onclick = () => { firmLogo = ""; paintLogo(); touched(); firmSay("Press Save to remove the logo."); $("#firmPick").focus(); };
     $("#firmForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!firmRead || $("#firmSave").disabled) return;
       const sent = { name: $("#firmName").value.trim(), address: $("#firmAddress").value.trim(), logo: firmLogo };
-      $("#firmSave").disabled = true;
+      const free = N.hold($("#firmSave"));
       try { await N.call("save_firm", sent); firmDirty = false; firmSay("Saved."); }
       catch (x) { firmSay(`Not saved. ${x.message}`, true); }
-      $("#firmSave").disabled = false;
+      free();
     });
   }
 
@@ -608,10 +629,11 @@ window.Panels = (() => {
     const say = (t) => ($("#backupStatus").textContent = t), papers = $("#backupPapers");
     $("#backupBtn").onclick = async (e) => {
       const b = e.currentTarget;
-      b.disabled = true; say("Backing up…");
+      const free = N.hold(b);
+      say("Backing up…");
       try { await flushDraft(); await queue; const res = await N.call("backup", papers.checked); say(res.path ? `Saved ${res.path}` : ""); }
       catch (x) { say(`Not backed up. ${x.message}`); }
-      b.disabled = false;
+      free();
     };
     let token = null;
     $("#restoreBtn").onclick = async () => {
@@ -626,7 +648,8 @@ window.Panels = (() => {
     $("#restoreNo").onclick = () => $("#restoreDlg").close();
     $("#restoreGo").onclick = async (e) => {
       const b = e.currentTarget;
-      b.disabled = true; b.textContent = "Restoring…";
+      const free = N.hold(b);
+      b.textContent = "Restoring…";
       try {
         await flushDraft(); await queue;
         const { kept, note } = await N.call("restore", token);
@@ -636,7 +659,7 @@ window.Panels = (() => {
         $("#restoreDlg").close();
         N.toast(`Restored.${kept ? ` What you had before is kept as ${kept}` : ""}${note ? ` ${note}` : ""}`, { ms: 15000 });
       } catch (x) { $("#restoreError").textContent = `Not restored. ${x.message}`; $("#restoreError").hidden = false; }
-      b.disabled = false; b.textContent = "Restore";
+      free(); b.textContent = "Restore";
     };
   }
 
@@ -720,7 +743,8 @@ window.Panels = (() => {
     $("#folderForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const b = $("#folderGo"), said = b.textContent, copy = !$("#folderHow").hidden && $("#folderHow input").checked;
-      b.disabled = true; b.textContent = copy ? "Copying…" : "Opening…";
+      const free = N.hold(b);
+      b.textContent = copy ? "Copying…" : "Opening…";
       try {
         const { path, old } = await N.call("use_folder", folder.path, copy);
         firmDirty = false;
@@ -729,7 +753,7 @@ window.Panels = (() => {
         $("#folderDlg").close();
         N.toast(`Notified now uses ${path}. The old folder, ${old}, is unchanged.`, { ms: 15000 });
       } catch (x) { $("#folderError").textContent = `Not changed. ${x.message}`; $("#folderError").hidden = false; }
-      b.disabled = false; b.textContent = said;
+      free(); b.textContent = said;
     });
     $("#outOpen").onclick = () => S.api.open_folder();
     $$("#themeSeg button").forEach((b) => (b.onclick = () => look("theme", b.dataset.themeIs)));

@@ -4,6 +4,7 @@
 .cal-nav { display: flex; align-items: center; gap: 4px; }
 .cal-nav h2, .cal-h { margin: 0; min-width: 174px; text-align: center; font: 400 20px/1.2 var(--serif); }
 .cal-h { text-align: left; }
+.cal-brief { display: none; }
 .cal-nav .linkish { margin-left: 8px; font-size: 13px; white-space: nowrap; }
 .cal-bar .icon-btn svg { stroke: var(--ink); }
 .cal-bar select:first-of-type { margin-left: auto; }
@@ -83,7 +84,7 @@ button.ev:active { transform: translateY(1px); }
 .cal-offer { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex: none; margin-bottom: 14px; padding: 11px 14px; border: 1px solid var(--rule-strong); border-left: 3px solid var(--mark); border-radius: var(--r-sm); background: var(--sheet); }
 .cal-offer p { margin: 2px 0 0; font-size: 13px; }
 
-.cal-end { display: flex; gap: 20px; padding: 0 4px 22px; }
+.cal-end { display: flex; gap: 20px; padding: 0 0 22px; }
 .cal-end .linkish { font-size: 13px; }
 .act-bar.cal-bulk { margin: 10px 0 14px; }
 body:has(#view-calendar.is-active .cal-bulk) .toast { margin-bottom: 62px; }
@@ -104,12 +105,24 @@ body:has(#view-calendar.is-active .cal-bulk) .toast { margin-bottom: 62px; }
 
 @media (prefers-reduced-motion: no-preference) { .cal-fold .ico { transition: transform .14s; } }
 
+@container main (max-width: 900px) {   /* the filters need the room more than the month does */
+  .cal-nav h2 { min-width: 90px; }
+  .cal-nav .cal-long { display: none; }
+  .cal-nav .cal-brief { display: inline; }
+}
 @container main (max-width: 800px) {
   .cal-bar { flex-wrap: nowrap; }
-  .cal-nav h2 { min-width: 150px; font-size: 18px; }
+  .cal-nav h2 { font-size: 18px; }
   .cal-bar select { flex: 0 1 130px; }
   .month { grid-auto-rows: minmax(78px, auto); min-height: 0; }
   .cal .prog i { max-width: 120px; }
   .cal-offer { align-items: flex-start; }
+}
+@container main (max-width: 700px) {   /* the filters have a line of their own */
+  .cal-bar { flex-wrap: wrap; }
+  .cal-bar select { order: 1; flex: 1 1 0; min-width: 110px; max-width: none; }
+  .cal-bar select:first-of-type { margin-left: 0; }
+  .cal-bar .seg { margin-left: auto; }
+  .cal-bar::after { content: ""; flex: 1 0 100%; }
 }
 @media (max-height: 700px) { .month { grid-auto-rows: minmax(78px, auto); min-height: 0; } }

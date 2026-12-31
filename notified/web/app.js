@@ -290,7 +290,7 @@ RW.on("fetch:done", async (p) => {
   }
   let msg = p.stopped ? "<b>Stopped.</b> " : "";
   msg += p.new ? `<b>${plural(p.new, "new entry", "new entries")}</b> in the register.` : "No new entries since the last fetch.";
-  if (p.newHidden) msg += ` ${plural(p.newHidden, "new event or notice", "new events and notices")} hidden.`;
+  if (p.newHidden) msg += ` ${plural(p.newHidden, "new event, course or admin announcement", "new events, courses or admin announcements")} hidden.`;
   if (p.watch) msg += ` ${p.watch.toLocaleString("en-IN")} on your watchlist.`;
   if (p.pdfs) msg += ` ${plural(p.pdfs, "PDF")} saved.`;
   if (p.failures.length) msg += ` ${plural(p.failures.length, "source")} couldn't be read: ${esc(p.failures.slice(0, 3).join(", "))}${p.failures.length > 3 ? "…" : ""}.`;
@@ -659,7 +659,7 @@ function entryHtml(r, thump = false) {
     <span class="tab"></span>
     <div class="who"><div class="reg">${esc(r.regulator)}</div><div class="type">${esc(r.type)}</div></div>
     <div class="what">
-      <div class="title">${fresh ? `<span class="dot"></span><span class="vh">New. </span>` : ""}${esc(r.title)}</div>
+      <div class="title">${fresh ? `<span class="dot"></span><span class="vh">New. </span>` : ""}${N.whole(r.title)}</div>
       <div class="sub">${r.late && isOpen(r) ? `<span class="pill is-warn">Posted late</span>` : ""}${dueFlag(r)}${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ""}${key}${watch}${r.owner ? `<span class="owner">${esc(r.owner)}</span>` : ""}${topics ? `<span>${esc(topics)}</span>` : ""}${also}</div>
       ${r.snippet ? `<div class="snip">${snippetHtml(r.snippet)}</div>` : ""}
     </div>
@@ -843,7 +843,7 @@ async function loadDeadlines(repaint = true) {
   try {
     for (let w = -1; w !== writes;) { w = writes; await queue; res = await S.api.deadlines(); await released(); }  // as in askResults()
   } catch (e) {
-    if (repaint && S.view === "deadlines") toast(`<b>Deadlines couldn't be read.</b> ${esc(e.message)}`, 10000);
+    if (repaint && S.view === "deadlines") toast(`<b>Dates from updates couldn't be read.</b> ${esc(e.message)}`, 10000);
     return;
   }
   if (no !== dlNo) return;
@@ -878,7 +878,7 @@ function deadlineHtml(r, suggested) {
     <span class="tab"></span>
     <div class="who"><div class="due">${dayMonth(parseISO(date))}</div><div class="type${n < 0 && !done ? " is-late" : ""}">${relDay(n)}</div></div>
     <div class="what">
-      <div class="title">${esc(r.title)}</div>
+      <div class="title">${N.whole(r.title)}</div>
       <div class="sub">${deadlineSub(r)}</div>
     </div>
     <div class="mark-col">${act}</div>
@@ -955,7 +955,7 @@ function fieldLeft(k) {
   const back = [{ uid, prev: { [k]: was } }];
   remember({ uids: [uid], run: () => revert(back) }, k === "due" ? (now ? `Due date set to <b>${shortDate(parseISO(now))}</b>.` : "Due date removed.") : now ? `Owner set to <b>${esc(now)}</b>.` : "Owner removed.");
 }
-/** Save what is being typed, here and in Work. Python calls it too, before the window closes. */
+/** Save what is being typed, here and in Work. */
 async function flushDraft() {
   const work = window.Work?.flush?.();
   clearTimeout(draftTimer);
@@ -967,6 +967,8 @@ async function flushDraft() {
   if (S.cur?.uid === uid && !draft) paintSaved(ok === "joined" ? "This note was also changed in Excel. Both texts are kept." : ok ? "Saved. The Excel tracker picks this up next time you open it." : "Not saved. Edit the text to try again.", !ok);
   await work;
 }
+/** Python calls this before the window closes: answers that are ticked are saved then too. */
+async function beforeQuit() { await Promise.all([flushDraft(), window.Questions.flush()]); }
 function paintSaved(text, bad = false) { $("#dSaved").textContent = text; $("#dSaved").classList.toggle("is-bad", bad); }
 
 function openDrawer(r) {
@@ -1225,7 +1227,7 @@ function openMove() {
   $("#mvDate").value = x.newDate || "";
   $("#mvError").hidden = true;
   N.valid($("#mvDate"));
-  $("#mvList").innerHTML = [...groups.values()].map((fs, g) => `<fieldset><label class="mv-g"><input type="checkbox" data-g="${g}"><span><b>${esc(N.withPeriod(fs[0]))}</b><small>Due ${N.fmtDate(fs[0].due)} now</small></span></label>
+  $("#mvList").innerHTML = [...groups.values()].map((fs, g) => `<fieldset><label class="mv-g"><input type="checkbox" data-g="${g}"><span><b>${N.whole(N.withPeriod(fs[0]))}</b><small>Due ${N.fmtDate(fs[0].due)} now</small></span></label>
     ${fs.map((f) => `<label><input type="checkbox" data-i="${x.filings.indexOf(f)}" data-of="${g}">${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}</span></label>`).join("")}</fieldset>`).join("");
   syncMove();
   $("#mv").showModal();
@@ -1246,7 +1248,7 @@ async function applyMove(e) {
   fixYear(el);
   const fail = (text) => { err.textContent = text; err.hidden = false; };
   if (!N.invalid($("#mvForm"), !el.value ? [[el, "Pick the new due date."]] : oddDate(el) ? [[el, "Check the year."]] : [])) return;
-  $("#mvGo").disabled = true;
+  const free = N.hold($("#mvGo"));
   try {
     const res = await N.call("apply_extension", S.ext.uid, list.map((f) => ({ clientId: f.clientId, key: f.key })), el.value);
     $("#mv").close();
@@ -1254,7 +1256,7 @@ async function applyMove(e) {
     N.changed();
     if (S.cur?.uid === S.ext.uid) loadMatches(S.cur);
   } catch (x) { fail(`Not moved. ${x.message}`); }
-  $("#mvGo").disabled = false;
+  free();
 }
 function bindMatches() {
   $("#dClientRows").addEventListener("click", (e) => {
@@ -1663,7 +1665,7 @@ function bind() {
 async function reloadAll() {
   const today = S.boot.today;
   S.boot = { ...S.boot, ...(await S.api.bootstrap()) };
-  S.other.clear(); undoStack.length = 0; clearPicks(); setRecent([]);
+  S.other.clear(); undoStack.length = 0; clearPicks(); window.Clients.forget(); setRecent([]);
   if (S.boot.today !== today) refreshToday();
   applyTheme(S.boot.settings.theme);
   paintLastFetch();
@@ -1756,6 +1758,8 @@ window.N = {
     toast(bad ? `<b>${esc(text)}</b>` : esc(text), wait, step ? { label: "Undo", fn: () => { const i = undoStack.indexOf(step); if (i >= 0) { undoStack.splice(i, 1); undoSaid(step); } } } : null);
   },
   esc,
+  /** The text, escaped, with the names of forms and years kept on one line: GSTR-3B, FY 2025-26. */
+  whole: (s) => esc(s).replace(/(?:\b[FA]Y )?\b[A-Z\d]{2,6}-[A-Z\d]{1,4}\b/g, `<span class="nb">$&</span>`),
   fmtDate(s, style = "") {
     const d = parseISO(String(s || "").slice(0, 10));
     if (!d) return "";
@@ -1795,6 +1799,17 @@ window.N = {
   /** n ruled lines where rows are on their way. Show them only if the answer takes longer than some 150 ms. */
   ghost: (n = 6) => `<div class="card ghost" aria-hidden="true">${"<i></i>".repeat(n)}</div>`,
   undo: () => undo(),
+  /** Switches buttons off while something is saved. The answer switches them on again: const free = N.hold(b); ... free();
+      The focus goes back to where it was, unless something else has it by then. */
+  hold(...bs) {
+    bs = bs.filter(Boolean);
+    const at = document.activeElement;
+    bs.forEach((b) => (b.disabled = true));
+    return () => {
+      bs.forEach((b) => (b.disabled = false));
+      if (at?.isConnected && document.activeElement === document.body) at.focus({ preventScroll: true });
+    };
+  },
   /** A small sheet over the page. submit runs for its one main button and throws what is wrong; it closes the sheet itself. */
   sheet(html, { submit, bind, cls = "" } = {}) {
     const dlg = document.createElement("dialog");
@@ -1807,9 +1822,10 @@ window.N = {
       e.preventDefault();
       const go = $("button.btn:not(.btn-quiet, [type=button])", dlg), err = $(".form-error", dlg);
       if (go.disabled) return;
-      err.hidden = true; go.disabled = true;
+      err.hidden = true;
+      const free = N.hold(go);
       try { await submit(dlg); } catch (x) { err.textContent = x.message; err.hidden = false; }
-      go.disabled = false;
+      free();
     });
     bind?.(dlg);
     dlg.showModal();

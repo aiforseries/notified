@@ -604,7 +604,7 @@ def test_note_typed_just_before_closing():
     t = time.monotonic()
     while len(did) < 3 and time.monotonic() - t < 5:
         time.sleep(0.01)
-    assert did == ["hide", "flushDraft()", "destroy typed"] and api.on_closing() is True
+    assert did == ["hide", "beforeQuit()", "destroy typed"] and api.on_closing() is True
 
 
 def test_windows_may_shut_down():

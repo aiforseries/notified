@@ -871,9 +871,16 @@ class _Notice:
         found, kind = out["found"], next((k for k in kinds if k["id"] == out["found"]["kind"]), {})
         if kind.get("figures") != "demand":
             return
-        rows = []
-        for m in re.finditer(rf"(?i)^[ \t]*((?:(?:tax|interest|penalty|late fee|fee|total)\s*:?\s*(?:{_CUR}\s*)?(?:{_NUM})\s*(?:/-)?\s*){{2,}})$", self.text, re.M):
-            rows.append([(x[1].capitalize(), _amount(x[2]), x[2]) for x in re.finditer(rf"(?i)(tax|interest|penalty|late fee|fee|total)\s*:?\s*(?:{_CUR}\s*)?({_NUM})", m[1])])
+        rows, pair = [[]], re.compile(rf"(?i)(tax|interest|penalty|late fee|fee|total) ?:? ?(?:{_CUR} ?)?({_NUM}) ?(?:/-)?")
+        for line in map(squash, self.text.split("\n")):   # with single blanks: a wide table is as quick to read
+            if pair.sub("", line).strip():   # other words end the row
+                rows.append([])
+                continue
+            for x in pair.finditer(line):   # it may stand on several lines, and the next one starts with the same word again
+                if any(k == x[1].capitalize() for k, *_ in rows[-1]):
+                    rows.append([])
+                rows[-1].append((x[1].capitalize(), _amount(x[2]), x[2]))
+        rows = [r for r in rows if len(r) > 1]
         parts = [p["amount"] for p in found["points"] if p["amount"]]
         now = found["amounts"]["claimed"]
         if len(rows) == 1 and (one := {k: (v, s) for k, v, s in rows[0]}):

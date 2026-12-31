@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from datetime import date
 from pathlib import Path
 
@@ -489,6 +490,22 @@ def test_points_one_by_one():
     for s in r["spans"]:
         assert 0 <= s["start"] < s["end"] <= len(r["text"])
     assert r["text"][next(s for s in r["spans"] if s["field"] == "point:2")["start"]:].startswith("Credit of Rs.")
+
+
+def test_amounts_in_a_row():
+    def found(body):
+        p = Page().text("FORM GST DRC-01", "C").text("Summary of Show Cause Notice", "C").text("Reference No.: ZD271226099999X          Date: 26/12/2026")
+        f = nr.read(bytes(p.text("You are to reply on or before 25/01/2027.").text(body).pdf.output()), CLIENTS, KINDS, TODAY)["found"]
+        return f["amounts"]["claimed"], [(x["label"], x["amount"]) for x in f["amountChoices"]]
+    all_four = [("Tax", 371600), ("Interest", 133776), ("Penalty", 37160), ("Total", 542536)]
+    assert found("Tax 3,71,600.00\nInterest 1,33,776.00\nPenalty 37,160.00\nTotal 5,42,536.00") == (371600, all_four)
+    two = found("Tax 1,00,000 Interest 10,000\nTax 2,00,000 Interest 20,000")
+    assert two[0] is None and len(two[1]) == 4      # one row a year: neither is what the whole notice asks for
+    n, gap = nr._Notice.__new__(nr._Notice), " " * 8       # wide gaps between the columns, and words after them: no row, and quickly so
+    n.text = gap.join(["Tax", "3,71,600", "Interest", "1,33,776", "Penalty", "37,160", "Fee", "10,000", "Total", "5,52,536", "(in words)"])
+    out, t = {"found": {"kind": "drc01", "points": [], "amounts": {"claimed": 371600}}}, time.perf_counter()
+    n.settle(out, CLIENTS, KINDS)
+    assert out["found"]["amountChoices"] == [] and out["found"]["amounts"]["claimed"] == 371600 and time.perf_counter() - t < 1
 
 
 def test_no_points_when_it_is_not_plain():

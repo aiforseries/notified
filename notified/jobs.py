@@ -282,9 +282,19 @@ def data_row(job: dict, data: dict, **more) -> tuple:
     return "jobs", {"id": job["id"]}, {"data": json.dumps(data, ensure_ascii=False), **more}
 
 
+def hearing_gone(st: Store, job: dict) -> list[tuple]:
+    """The rows that take a hearing off the calendar."""
+    key = (job["data"].get("hearing") or {}).get("key") or ""
+    rid = key.partition(":")[2]
+    if not rid.isdigit() or not st.rows("client_manual", id=int(rid)):
+        return []
+    return [("client_manual", {"id": int(rid)}, None),
+            *(("filings_state", {"client_id": job["client_id"], "filing_key": key}, None) for _ in st.rows("filings_state", client_id=job["client_id"], filing_key=key))]
+
+
 def gone(st: Store, job_id: int) -> list[tuple]:
-    """The rows that take a job away. Its files stay."""
-    return [*((t, {"id": r["id"]}, None) for t in ("job_papers", "job_letters", "job_log") for r in st.rows(t, job_id=job_id)), ("jobs", {"id": job_id}, None)]
+    """The rows that take a job away, and its hearing off the calendar. Its files stay."""
+    return [*(x for j in load(st, id=job_id) for x in hearing_gone(st, j)), *((t, {"id": r["id"]}, None) for t in ("job_papers", "job_letters", "job_log") for r in st.rows(t, job_id=job_id)), ("jobs", {"id": job_id}, None)]
 
 
 def gone_with(st: Store, client_id: int, prefix: str) -> list[tuple]:
@@ -336,6 +346,11 @@ def follow(st: Store, eng: Engine, rows: list[tuple], state: str = "", why: str 
             out.append(log_row(job["client_id"], job_id, _SAID[now]))
         due = new.get("due_override") or f["origDue"]
         if due != f["due"]:
+            data = {k: v for k, v in job["data"].items() if k not in ("moreTime", "timeAsked")}
+            if due > f["due"]:
+                data["moreTime"] = {"was": f["due"], "to": due, "reason": why}
+            if data != job["data"]:
+                out.append(data_row(job, data))
             out.append(log_row(job["client_id"], job_id, f"Reply date moved to {nice(date.fromisoformat(due))}.{_stop(why)}"))
     return out
 
@@ -488,7 +503,7 @@ class Desk:
         if o["step"] == "papers" and asks and asks["n"] < o["missingPapers"]:   # the rest is with the client already
             return say("office", f"Collect {_s(o['missingPapers'] - asks['n'], 'paper')}.")
         if o["step"] == "reply" and o["pointCount"] > 1 and 0 < o["pointsLeft"] < o["pointCount"]:
-            return say("office", f"Answer {o['pointsLeft']} of {o['pointCount']} points.")
+            return say("office", f"Answer {_s(o['pointsLeft'], 'point')}.")
         return say("office", o["next"])
 
     @staticmethod

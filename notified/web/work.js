@@ -63,7 +63,7 @@ window.Work = (() => {
   const sec = (title, note, body, cls = "") => `<section class="sec ${cls}"><div class="sec-h"><h2>${esc(title)}</h2><span>${note}</span></div>${body}</section>`;
   const size = (n) => (!n ? "" : n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const lower = (t) => (t ? t[0].toLowerCase() + t.slice(1) : "");
-  const goBtn = (id) => `<button class="btn btn-quiet btn-small" data-work="open" data-id="${esc(id)}">Continue</button>`;
+  const goBtn = (id, more = "") => `<button class="btn btn-quiet btn-small" data-work="open" data-id="${esc(id)}"${more}>Continue</button>`;
 
   /** A question over the page. click: what its buttons do, by their data-act; "no" closes it. */
   function ask(id, html, { submit = null, click = {}, closed = null } = {}) {
@@ -72,12 +72,17 @@ window.Work = (() => {
       dlg = document.createElement("dialog");
       dlg.id = id; dlg.className = "sheet"; dlg.setAttribute("aria-labelledby", `${id}Head`);
       document.body.append(dlg);
+      const run = async (b, what) => {   // one thing at a time: a second Enter while it is saved does nothing
+        if (b.disabled) return;
+        const free = N.hold(b);
+        try { await what?.(b); } finally { free(); }
+      };
       dlg.addEventListener("click", (e) => {
         const b = e.target.closest("[data-act]"), r = dlg.getBoundingClientRect();
         if (b?.dataset.act === "no" || (e.target === dlg && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom))) return dlg.close();
-        if (b) dlg.on.click[b.dataset.act]?.(b);
+        if (b) run(b, dlg.on.click[b.dataset.act]);
       });
-      dlg.addEventListener("submit", (e) => { e.preventDefault(); dlg.on.submit?.(); });
+      dlg.addEventListener("submit", (e) => { e.preventDefault(); run($("button.btn:not(.btn-quiet, [type=button])", dlg), dlg.on.submit); });
       dlg.addEventListener("close", () => dlg.on.closed?.());
     }
     dlg.on = { submit, click, closed };
@@ -92,8 +97,10 @@ window.Work = (() => {
   const whoHas = (t) => ({ office: "Us", client: "Client", reader: t.name || "Reader" }[t.who] || "");
   const turnText = (t) => (t.who === "client" ? `Waiting for ${noStop(t.text)}` : noStop(t.text));
 
+  const known = new Map();   // the notices that stood in a list: the title is there before the notice is
   /** One notice as a row: here, on Today and on a client's page. A click anywhere on it opens the notice. */
   function row(j, { who = true, fresh = false } = {}) {
+    known.set(j.id, j);
     const open = j.state === "open", n = j.due ? daysUntil(j.due) : 0, t = turnOf(j), papers = open && j.papersWanted > 0;
     const sub = [who && j.clientName, open && j.hearing && !j.hearing.done && `Hearing ${short(j.hearing.on)}`, j.handler].filter(Boolean);
     const next = open ? turnText(t) : j.state === "replied" ? `Replied${j.sentOn ? ` on ${short(j.sentOn)}` : ""}` : "Closed", small = !open ? j.ack : t.since ? `since ${short(t.since)}` : j.asks && j.step === "papers" && t.who === "office" ? `${j.asks.n} with the client since ${short(j.asks.on)}` : "";
@@ -116,6 +123,7 @@ window.Work = (() => {
   async function show(o) {
     opts = o || null;
     const me = ++no;
+    waitFor(o);
     try { await options(); } catch (e) { return paintError(e); }
     if (me !== no) return;
     if (o?.from) return fromFiling(o.from);
@@ -125,14 +133,26 @@ window.Work = (() => {
     mode = "list";
     await load();
   }
+  /** The title, and lines where the rest will be, when the answer takes a moment. */
+  function waitFor(o) {
+    clearTimeout(slow);
+    if (o?.from || o?.add || (o?.id != null ? J?.id === o.id : $("#wkRows, .wk-first", root()))) return;
+    const j = known.get(o?.id);
+    slow = setTimeout(() => {
+      root().innerHTML = `${o?.id == null ? `<header class="head"><div><h1 tabindex="-1" data-home>Work</h1></div></header>` : `<header class="hero cover"><div class="cover-t"><div><button class="linkish" data-act="list">All notices</button><h1 tabindex="-1" data-home>${esc(j?.title || "")}&nbsp;</h1></div></div><div class="cover-m">${j ? `<span class="cl">${N.monogram({ id: j.clientId, name: j.clientName })}<span>${esc(j.clientName)}</span></span>` : ""}</div></header>`}<div class="scroll" aria-busy="true">${N.ghost(7)}</div>`;
+    }, 150);
+  }
+  let slow = 0;
   function leaveJob() { flush(); J = null; L = {}; }
   function paintError(e) {
+    clearTimeout(slow);
     mode = "list";
     root().innerHTML = `<header class="head"><div><h1 tabindex="-1" data-home>Work</h1></div></header><div class="cl-empty"><h2>Work couldn't be read</h2><p>${esc(e.message)}</p><button class="btn" data-act="retry">Try again</button></div>`;
   }
   const home = () => $("[data-home]", root())?.focus({ preventScroll: true });
   /** Repaints and puts the focus back; in a list, on the line it was on. */
   function place(paint) {
+    clearTimeout(slow);
     const at = document.activeElement, li = root().contains(at) && at.closest("[data-paper]")?.dataset.paper, act = at?.dataset?.act;
     const caret = at && /^(TEXTAREA|INPUT)$/.test(at.tagName) && at.id && root().contains(at) && at.selectionStart !== null ? [at.id, at.selectionStart, at.selectionEnd] : null;
     const typed = ["wkPaperName", "wkPaperFrom"].map((id) => $(`#${id}`)).filter(Boolean), of = typed[0]?.form.dataset.of;
@@ -246,7 +266,7 @@ window.Work = (() => {
     const back = { mode, view: N.view };
     $("#toast").hidden = true;  // it was about the file before this one
     if (N.view !== "work") showView("work", { quiet: true });
-    leaveJob(); no++;
+    leaveJob(); no++; clearTimeout(slow);
     mode = "reading";
     root().innerHTML = `<div class="wk-reading" role="status"><div class="tray-art" aria-hidden="true"><i class="sh"></i><i class="sh"><b>Notice</b><u></u><u></u><u></u><u></u><u></u></i></div><h1 tabindex="-1" data-home>Reading the notice</h1><p>${esc(file.name)}</p></div>`;
     home();
@@ -300,7 +320,7 @@ window.Work = (() => {
         <div class="rd-l" data-keep="page">${got ? `<button type="button" class="btn btn-small rd-pick" id="wkPick" data-act="pick-point" hidden>Add as a point</button><div class="sht rd-page" data-palette="${esc(S.boot.settings.palette)}" data-theme="light" tabindex="0" aria-label="The text of the notice">${pageHtml()}</div>`
           : r && !r.locked && !D.scan?.fail ? `<div id="wkScan"></div>`
           : r ? `<div class="rd-none"><h2>${r.locked ? "This PDF has a password" : "This PDF is a scan"}</h2><p>${r.locked ? "Open it with its password, print it to a new PDF, and drop that one here. Or fill in the details yourself." : "Its text can't be read. Fill in the details, with the PDF open beside this window."}</p><p class="rd-file">${esc(D.name)}</p>${btn("pick", "Choose another PDF")}</div>`
-          : `<div class="rd-none">${tray().replace("Start without a PDF", "").replace("A notice has arrived?", "Do you have the PDF?").replace(/<button class="linkish" data-work="manual"><\/button>/, "")}<p>Drop it here and the blanks on the right are filled from it. What you have typed stays.</p></div>`}</div>
+          : `<div class="rd-none">${tray().replace(`class="btn" data-work="pick"`, `class="btn btn-quiet" data-work="pick"`).replace("Start without a PDF", "").replace("A notice has arrived?", "Do you have the PDF?").replace(/<button class="linkish" data-work="manual"><\/button>/, "")}<p>Only the blanks are filled from it. What you have typed stays.</p></div>`}</div>
         <div class="rd-r" data-keep="form">
           ${D.adding ? newClient(r?.found || {}) : `<label class="field" data-k="clientId"><span>Client${own && because.client ? `, matched by ${esc({ "GSTIN matches": "GSTIN", "PAN matches": "PAN", "Name matches": "name" }[because.client] || lower(because.client))}` : ""}</span>
             <select id="wkF_clientId" data-f="clientId" ${D.from ? "disabled" : ""}>${cl ? "" : `<option value="">Pick a client</option>`}${clients.map((c) => `<option value="${esc(c.id)}" ${c === cl ? "selected" : ""}>${esc(c.name)}</option>`).join("")}${D.from ? "" : `<option value="new">Add a new client…</option>`}</select>${!cl && got ? `<small class="wk-hint is-blank">No client matches the notice. Pick one, or <button type="button" class="linkish" data-act="new-client">add this client</button>.</small>` : theirs ? `<small class="wk-hint is-blank">${/GSTIN|PAN/.test(because.client) ? `The ${because.client.split(" ")[0]} on this PDF is that of ${esc(whose.name)}.` : `This PDF names ${esc(whose.name)}.`} Check that it is the right one.</small>` : ""}</label>
@@ -313,7 +333,7 @@ window.Work = (() => {
           ${text("to", "Addressed to <em>the officer you reply to</em>", `maxlength="300"`)}
           ${inWords() ? `<label class="field" data-k="asked"><span>What they ask, in a sentence</span><textarea id="wkF_asked" data-f="asked" rows="2" maxlength="600">${esc(f.asked)}</textarea>${hint("asked")}</label>` : ""}
           <fieldset class="rd-pts"><legend>What they ask, point by point</legend>${f.points.length ? `<ol class="pts">${f.points.map((p, i) => `<li class="field"${p.n ? ` data-k="point:${p.n}"` : ""}><textarea data-fp="${i}" rows="1" aria-label="Point ${i + 1}" placeholder="What do they ask?" maxlength="1000">${esc(p.ask)}</textarea><button type="button" class="icon-btn" data-act="fp-del" data-i="${i}" aria-label="Remove point ${i + 1}" title="Remove">${ICON.x}</button></li>`).join("")}</ol>` : `<p class="hint">${kind?.id && kind.id !== "other" ? "Without any here, the usual points of this kind are set up." : "You answer them one by one in the reply."}</p>`}${link("fp-add", "Add a point")}${got ? `<span class="hint">or select the words in the notice</span>` : ""}${inWords() ? "" : `<p class="rd-more">${link("in-words", "Add a sentence that sums it up")}</p>`}</fieldset>
-          ${f.hearing ? `<fieldset class="rd-hear field" data-k="hearing"><legend>Personal hearing</legend><div class="row2"><input type="date" id="wkHearOn" data-fh="on" aria-label="Date of the hearing" value="${esc(f.hearing.on || "")}"><input id="wkHearAt" data-fh="time" aria-label="Time of the hearing" value="${esc(f.hearing.time || "")}" placeholder="e.g. 11:30 AM" maxlength="40" autocomplete="off"></div><small class="wk-hint">It goes in the Calendar too. ${link("fh-del", "No hearing")}</small></fieldset>` : `<p class="rd-more">${link("fh-add", "Add a hearing")}</p>`}
+          ${f.hearing ? `<fieldset class="rd-hear field" data-k="hearing"><legend>Personal hearing</legend><div class="row2"><span class="wk-one"><input type="date" id="wkHearOn" data-fh="on" aria-label="Date of the hearing" value="${esc(f.hearing.on || "")}"></span><input id="wkHearAt" data-fh="time" aria-label="Time of the hearing" value="${esc(f.hearing.time || "")}" placeholder="e.g. 11:30 AM" maxlength="40" autocomplete="off"></div><small class="wk-hint">It goes in the Calendar too. ${link("fh-del", "No hearing")}</small></fieldset>` : `<p class="rd-more">${link("fh-add", "Add a hearing")}</p>`}
           <label class="field"><span>Handled by <em>optional</em></span><input id="wkF_handler" data-f="handler" list="ownerList" value="${esc(f.handler)}" autocomplete="off" maxlength="80"></label>
         </div></form>
       <footer class="wk-foot"><p class="form-error" id="wkErr" role="alert" hidden></p><span class="sp"></span><button type="button" class="btn btn-quiet" data-act="drop-draft">Discard</button><button class="btn" form="wkForm" id="wkGo">Set up the work</button></footer>`;
@@ -356,7 +376,8 @@ window.Work = (() => {
     const say = (t, el) => { err.textContent = t; err.hidden = !t; el?.focus(); };
     if (!name) return say("Enter the client's name.", $("#wkNewName"));
     if (!type) return say("Pick the type of client.", $("#wkNewType"));
-    say(""); b.disabled = true;
+    say("");
+    const free = N.hold(b);
     try {
       const { client, undo } = await N.call("save_client", { name, type, facts: {}, gst_scheme: "", ...(found.gstin && { gstin: [found.gstin] }), ...(found.pan && { pan: found.pan }) });
       await loadClients();
@@ -365,7 +386,7 @@ window.Work = (() => {
       $("[data-f=kind]", root())?.focus();
       N.toast(`${client.name} is added. Answer the questions on the client's page later.`, { undo: async () => { await N.call("undo", undo); D && (D.f.clientId = null); await loadClients(); if (mode === "form") paintForm(); N.changed(); } });
       N.changed();
-    } catch (e) { say(`Not added. ${e.message}`); b.disabled = false; }
+    } catch (e) { say(`Not added. ${e.message}`); free(); }
   }
   function addPoint(text) {
     D.f.points.push({ ask: text.slice(0, 1000), amount: null }); D.hand.add("points");
@@ -393,16 +414,18 @@ window.Work = (() => {
   async function setUp() {
     const f = D.f, at = (k) => $(`[data-f="${k}"]`, root()), go = $("#wkGo");
     if (go.disabled) return;
-    for (const k of ["dated", "replyBy"]) { fixYear(at(k)); if (oddDate(at(k))) return formErr("Check this date. It is incomplete or the year is wrong.", at(k)); f[k] = at(k).value; }
+    const day = Object.fromEntries(["dated", "replyBy"].map((k) => { fixYear(at(k)); const bad = oddDate(at(k)); if (!bad) f[k] = at(k).value; return [k, bad && "Check this date. It is incomplete or the year is wrong."]; }));
     const odd = $("#wkForm [data-money][aria-invalid=true]");
     if (D.adding) return formErr("Add the client first.", $("#wkNewName"));
-    if (f.clientId == null) return formErr("Pick the client.", at("clientId"));
-    if (!f.kind) return formErr("Pick the kind of notice.", at("kind"));
-    if (!f.replyBy) return formErr("Enter the date to reply by.", at("replyBy"));
-    if (odd) return formErr("Enter this amount in figures.", odd);
-    if (kindOf(f.kind)?.needsDated && !f.dated && !D.from) return formErr("Enter the date of the notice.", at("dated"));
-    if (f.hearing) { const h = $("#wkHearOn"); fixYear(h); if (!h.value || oddDate(h)) return formErr("Enter the day of the hearing, or press No hearing.", h); f.hearing.on = h.value; }
-    formErr(""); go.disabled = true;
+    const h = f.hearing && $("#wkHearOn");
+    if (h) fixYear(h);
+    formErr("");
+    if (!N.invalid($("#wkForm"), [f.clientId == null && [at("clientId"), "Pick the client."], !f.kind && [at("kind"), "Pick the kind of notice."],
+      (day.dated || (kindOf(f.kind)?.needsDated && !f.dated && !D.from)) && [at("dated"), day.dated || "Enter the date of the notice."],
+      (day.replyBy || !f.replyBy) && [at("replyBy"), day.replyBy || "Enter the date to reply by."],
+      odd && [odd, "Enter this amount in figures."], h && (!h.value || oddDate(h)) && [h, "Enter the day of the hearing, or press No hearing."]].filter(Boolean))) return;
+    if (h) f.hearing.on = h.value;
+    const free = N.hold(go);
     try {
       const { handler, rememberId, amounts, points, hearing, ...rest } = f, ask = !!$("[data-f=rememberId]", root());
       const res = await N.call("start_job", { ...rest, amounts, points: points.filter((p) => p.ask.trim()).map((p) => ({ ask: p.ask, amount: p.amount })), hearing: hearing?.on ? hearing : null, handler: handler.trim(), rememberId: ask && rememberId, ...(D.token && { token: D.token }), ...(D.from && { filingKey: D.from.key }) }), was = D;
@@ -410,13 +433,19 @@ window.Work = (() => {
       await openJob(res.job.id, { step: "read", job: res.job });
       N.toast("Set up. The reply date is on Today and in the Calendar.", { undo: async () => {
         await N.call("undo", res.undo);
-        if (J?.id === res.job.id) J = null;
+        const here = J?.id === res.job.id;
+        if (here) J = null;
+        if (D && (D.token || D.from || D.hand.size)) {   // another one is half entered by now
+          N.toast("Undone. The notice you are entering now is kept.");
+          if (here && N.view === "work") N.go("work");
+          return N.changed();
+        }
         D = { ...was, token: "", read: null, guess: null, scan: null }; N.toast("Undone. The details are still here; choose the PDF again to keep it with them.");
         if (N.view === "work") { mode = "form"; paintForm(); }
         N.changed();
       } });
       N.changed();
-    } catch (e) { formErr(`Not set up. ${e.message}`); go.disabled = false; }
+    } catch (e) { formErr(`Not set up. ${e.message}`); free(); }
   }
   /** Light the words a field came from, and the field the words went to. */
   function light(k, scroll = false) {
@@ -572,8 +601,9 @@ window.Work = (() => {
     J = kept(job);
     if (mode === "job") repaint("work-parts", paintParts);
   }
-  /** A change made with a button: saved at once, then shown. Returns the answer, or null when it failed. */
-  async function act(call, said, { undo = true, whole = true, saved = "" } = {}) {
+  /** A change made with a button: saved at once, then shown. Returns the answer, or null when it failed. refused: says why
+      in a place of its own. */
+  async function act(call, said, { undo = true, whole = true, saved = "", refused: no = (e) => fail("Not saved.", e) } = {}) {
     await flush();
     if (!J || (saved && unsaved(saved))) return null;
     try {
@@ -582,7 +612,7 @@ window.Work = (() => {
       if (said) N.toast(typeof said === "function" ? said(res) : said, { undo: undo && res.undo });
       quietly();
       return res;
-    } catch (e) { fail("Not saved.", e); return null; }
+    } catch (e) { no(e); return null; }
   }
   /** A file holds only what is saved: it is not made without the words on the page. */
   function unsaved(what) {
@@ -622,8 +652,8 @@ window.Work = (() => {
     const n = J.due ? daysUntil(J.due) : 0, open = J.state === "open", furthest = idx(J.step), thin = step !== "read" || !!sub, t = turnOf(J);
     const el = $("#wkCover");
     if (!el) return;
-    const turn = open && whoHas(t) ? `<span class="turn${t.late ? " is-late" : ""}" title="${esc(turnText(t))}"><b>${esc(whoHas(t))}</b> ${esc(turnText(t))}${t.since ? `, since ${esc(short(t.since))}` : ""}</span>` : "";
-    const cl = `<button class="cl" data-act="client">${N.monogram({ id: J.clientId, name: J.clientName })}<span>${esc(J.clientName)}</span></button>`, back = `<button class="linkish" data-act="list">All notices</button>`;
+    const turn = open && whoHas(t) ? `<span class="turn${t.late ? " is-late" : ""}" title="${esc(`${turnText(t)}${t.since ? `, since ${short(t.since)}` : ""}`)}"><b>${esc(whoHas(t))}</b> ${esc(turnText(t))}</span>` : "";
+    const cl = `<button class="cl" data-act="client" title="${esc(J.clientName)}">${N.monogram({ id: J.clientId, name: J.clientName })}<span>${esc(J.clientName)}</span></button>`, back = `<button class="linkish" data-act="list">All notices</button>`;
     el.classList.toggle("is-thin", thin);
     el.innerHTML = `${thin ? `<div class="cover-1">${back}<h1 tabindex="-1" data-home title="${esc(J.title)}">${esc(J.title)}</h1>${cl}${turn || `<span class="turn"></span>`}
         ${open ? `<div class="leaf${n < 0 ? " is-late" : ""}"><span class="vh">Reply by </span><b>${esc(J.due ? short(J.due) : "No date")}</b><strong>${J.due ? esc(N.relDay(n)) : ""}</strong></div>` : `<div class="leaf">${N.stamp(J.state)}</div>`}</div>`
@@ -702,11 +732,12 @@ window.Work = (() => {
   }
   function paperRow(p) {
     if (editing === p.id) return `<li class="ck is-edit" data-paper="${p.id}">${mark(p.state === "in" ? "ok" : "")}<form data-form="paper"><input id="wkPapName" aria-label="Name of the paper" value="${esc(p.name)}" maxlength="160"><select aria-label="Who has it?"><option value="client" ${p.source === "client" ? "selected" : ""}>From the client</option><option value="office" ${p.source !== "client" ? "selected" : ""}>In our office</option></select><button class="btn btn-small">Save</button>${link("pap-cancel", "Cancel")}${link("pap-del", p.file ? "Remove the file" : "Delete the line", `data-id="${p.id}"`)}</form></li>`;
+    const of = (label) => `aria-label="${esc(`${label}: ${p.name}`)}"`;
     const a = p.asked, asked = a ? `Asked ${short(a.first || a.on)}${a.first && a.first !== a.on ? `, again ${short(a.on)}` : ""}${a.by ? `, wanted by ${short(a.by)}` : ""}` : p.source === "client" ? "Not asked for yet" : "Not here yet";
-    const file = p.file ? `${link("open-paper", p.file, `data-id="${p.id}"`)} <span>${esc([size(p.size), p.added && N.fmtDate(p.added, "short")].filter(Boolean).join(", "))}</span>${bad(p)}` : `<span>${esc(p.state === "na" ? "Not needed" : p.state === "in" ? "Received, no file" : asked)}</span>${p.state === "in" ? ` ${link("pap-want", "Not received yet")}` : ""}`;
+    const file = p.file ? `${link("open-paper", p.file, `data-id="${p.id}"`)} <span>${esc([size(p.size), p.added && N.fmtDate(p.added, "short")].filter(Boolean).join(", "))}</span>${bad(p)}` : `<span>${esc(p.state === "na" ? "Not needed" : p.state === "in" ? "Received, no file" : asked)}</span>${p.state === "in" ? ` ${link("pap-want", "Not received yet", of("Not received yet"))}` : ""}`;
     return `<li class="ck${p.state === "na" ? " is-off" : ""}" data-paper="${p.id}">${mark(p.state === "in" ? (p.status === "missing" ? "no" : "ok") : p.state === "na" ? "" : "wait")}
       <div><button type="button" class="t" data-act="pap-edit" data-id="${p.id}" title="Change">${esc(p.name)}</button><div class="s">${file}</div></div>
-      <div class="r">${p.state === "in" ? `<label class="wk-check"><input type="checkbox" data-act="enclose" ${p.enclose ? "checked" : ""}><span>Send with the reply</span></label>${p.file ? "" : btn("pap-file", "Add file")}` : p.state === "na" ? btn("pap-want", "Needed after all") : `${link("pap-na", "Not needed")}${link("pap-in", "Received")}${btn("pap-file", "Add file")}`}</div></li>`;
+      <div class="r">${p.state === "in" ? `<label class="wk-check"><input type="checkbox" data-act="enclose" ${p.enclose ? "checked" : ""}><span>Send with the reply</span></label>${p.file ? "" : btn("pap-file", "Add file", undefined, of("Add file"))}` : p.state === "na" ? btn("pap-want", "Needed after all", undefined, of("Needed after all")) : `${link("pap-na", "Not needed", of("Not needed"))}${link("pap-in", "Received", of("Received"))}${btn("pap-file", "Add file", undefined, of("Add file"))}`}</div></li>`;
   }
   /* The app doesn't send anything itself, so it asks whether a letter that was copied or saved has gone out. */
   const toldNow = (kind) => J.state === "open" && told[`${J.id} ${kind}`];
@@ -790,7 +821,7 @@ window.Work = (() => {
     return `${head(demand ? "What they ask for" : "Where the difference comes from", "Change a figure and everything follows, including the reply.", empty ? btn("next", "No money in this one") : "")}
       <div class="led is-fig">${demand ? line("claimed") : line("shown") + line("paid")}
         ${demand ? "" : `<div class="led-r is-tot"><div>Difference</div><div data-sum="difference"></div></div>`}
-        ${gs.map((p, i) => `<section class="fig-p" aria-label="Point ${i + 1}"><div class="led-r is-pt"><div><b title="${esc(p.ask)}">${esc(p.ask || `Point ${i + 1}`)}</b></div><div>${esc(inr(p.amount))}</div></div>${explains(p).map(why).join("")}
+        ${gs.map((p, i) => `<section class="fig-p" aria-label="Point ${i + 1}"><div class="led-r is-pt"><div><b title="${esc(p.ask)}">${N.whole(p.ask || `Point ${i + 1}`)}</b></div><div>${esc(inr(p.amount))}</div></div>${explains(p).map(why).join("")}
           <div class="led-r is-left"><div>${link("x-add", explains(p).length ? "Add another explanation" : "Add what explains it", `data-p="${esc(p.id)}"`)}</div><div>Left <b data-left="${esc(p.id)}"></b></div></div></section>`).join("")}
         ${rest.map(why).join("")}
         ${add(gs.length ? "Add something that explains the whole" : rest.length ? "Add another explanation" : "Add what explains it")}
@@ -805,7 +836,7 @@ window.Work = (() => {
     $$("[data-sum]", root()).forEach((el) => { const v = s[el.dataset.sum]; el.textContent = blank(v) ? "–" : inr(v); });
     const gs = grounds(), of = sum(gs), odd = $("#wkOdd");
     $$("[data-left]", root()).forEach((el) => { const p = gs.find((x) => x.id === el.dataset.left); if (p) { el.textContent = inr(leftOn(p)); el.classList.toggle("is-bad", leftOn(p) < 0); } });
-    if (odd) odd.textContent = gs.some((p) => leftOn(p) < 0) ? "What explains one of the points comes to more than its amount. Check the amounts." : gs.length && !blank(s.difference) && of !== s.difference ? `The points add up to ${inr(of)}, not ${inr(s.difference)}. Interest or a penalty may be the rest.` : s.difference < 0 ? "More was paid than the notice shows. Check the two amounts. The letter leaves the figures out." : s.left < 0 ? "What explains it comes to more than the difference. Check the amounts." : "";
+    if (odd) odd.textContent = gs.some((p) => leftOn(p) < 0) ? "What explains one of the points comes to more than its amount. Check the amounts." : gs.length && !blank(s.difference) && of !== s.difference ? (of > s.difference ? `The points add up to ${inr(of)}, more than the ${inr(s.difference)} in the notice. Check the amounts.` : `The points add up to ${inr(of)}, not ${inr(s.difference)}. Interest or a penalty may be the rest.`) : s.difference < 0 ? "More was paid than the notice shows. Check the two amounts. The letter leaves the figures out." : s.left < 0 ? "What explains it comes to more than the difference. Check the amounts." : "";
     if (!box) return;
     const f = J.figures || {}, need = blank(s.left) ? "the figures above" : !f.due_on ? "the date it was due" : blank(f.rate) && blank(s.builtInRate) ? "the rate" : "";
     box.innerHTML = i ? `<div class="est-t"><span>${esc(N.fmtDate(i.from, "short"))}</span><i></i><b>${plural(i.days, "day")}</b><i></i><span>${esc(N.fmtDate(i.to, "short"))}</span></div>
@@ -821,7 +852,7 @@ window.Work = (() => {
     const kind = kindNow(), m = L[kind], reply = kind === "reply";
     if (!m) return head(SAY[kind][0], "") + `<div class="cl-empty"><p>The letter couldn't be made. What you typed is safe.</p>${btn("again", "Try again", "")}</div>`;
     return `<div class="dr is-${kind}" data-leaf="${leaf}"><div class="dr-tabs"><div class="seg" role="radiogroup" aria-label="What to show">${[["write", reads ? "Remarks" : reply ? "Write" : "Details"], ["letter", "Letter"]].map(([k, l]) => `<button type="button" role="radio" data-act="leaf" data-k="${k}" aria-checked="${leaf === k}">${l}</button>`).join("")}</div>${reply && !reads ? "<span data-written></span>" : ""}</div>
-      <div class="dr-f" data-keep="words">${reads ? readerPane() : `${reply ? "" : `<button type="button" class="linkish wk-up" data-act="back-papers">${kind === "request" ? "Back to the papers" : "Back to the notice"}</button>`}<div class="dr-h"><h2 tabindex="-1" data-step-h>${SAY[kind][0]}</h2>${reply ? "<span data-written></span>" : ""}</div>
+      <div class="dr-f" data-keep="words">${reads ? readerPane() : `<div class="dr-h"><h2 tabindex="-1" data-step-h>${SAY[kind][0]}</h2>${reply ? "<span data-written></span>" : ""}</div>
         ${reply ? `${remarks()}<div id="wkAns">${answers()}</div>` : `<p class="hint">${SAY[kind][1]}</p>`}`}
         <section class="sec fold" id="wkFold">${reply ? `<button type="button" class="sec-h" data-act="fold" aria-expanded="${foldOpen}" aria-controls="wkFoldIn"><h2>Details</h2><span id="wkFoldSay"></span><svg viewBox="0 0 14 14" aria-hidden="true"><path d="m3.500 5.500 3.500 3.500 3.500-3.500"/></svg></button>` : `<div class="sec-h"><h2>Details</h2></div>`}
           <div id="wkFoldIn"${reply && !foldOpen ? " hidden" : ""}><div id="wkFields" hidden></div><div id="wkParts"></div></div></section></div>
@@ -833,7 +864,7 @@ window.Work = (() => {
 
   /* the reply, one point at a time */
   const said = (p) => !!(p.answer || "").trim();
-  const ptSay = (p) => (said(p) ? "Written" : blank(p.amount) || J.points.length > 3 ? "To write" : `To write: ${inr(p.amount)}`);
+  const ptSay = (p) => (said(p) ? "Written" : "To write");
   /** The point being answered: the one chosen, or the first without an answer. */
   function pointNow() {
     const i = J.points.findIndex((p) => p.id === ptAt);
@@ -847,7 +878,7 @@ window.Work = (() => {
     if (!n) return `<section class="ans is-none"><p>No points yet. ${link("to-read", "Add what they ask")}</p></section>`;
     const i = pointNow(), p = ps[i];
     return `${n > 1 ? `<nav class="pt-tabs ${n <= 3 ? "is-few" : n <= 6 ? "is-some" : "is-many"}" aria-label="Points of the notice">${ps.map((x, k) => `<button type="button" data-act="pt" data-v="${esc(x.id)}" ${k === i ? `aria-current="true"` : ""} class="${said(x) ? "is-said" : ""}" title="${esc(x.ask)}"><b>${k + 1}</b><span class="w">${esc(x.ask || "No text yet")}</span><em>${esc(ptSay(x))}</em></button>`).join("")}</nav>` : ""}
-      <section class="ans" data-p="${esc(p.id)}"><div class="ans-q"><label for="ans${i}">${esc(p.ask || "This point has no text yet")}</label>${blank(p.amount) ? "" : `<b>${esc(inr(p.amount))}${explains(p).length && grounds().length ? `<small>${esc(inr(leftOn(p)))} left</small>` : ""}</b>`}</div>
+      <section class="ans" data-p="${esc(p.id)}"><div class="ans-q"><label for="ans${i}">${N.whole(p.ask || "This point has no text yet")}</label>${blank(p.amount) ? "" : `<b>${esc(inr(p.amount))}${explains(p).length && grounds().length ? `<small>${esc(inr(leftOn(p)))} left</small>` : ""}</b>`}</div>
         <textarea id="ans${i}" data-pt="answer" rows="9" placeholder="Your answer" maxlength="8000">${esc(p.answer || "")}</textarea>
         ${n > 1 ? `<div class="ans-f">${btn("pt-prev", "Previous point", "btn-quiet btn-small", i ? "" : "disabled")}<span><kbd>Alt</kbd> and an up or down arrow</span>${btn("pt-next", "Next point", "btn-quiet btn-small", i < n - 1 ? "" : "disabled")}</div>` : ""}</section>`;
   }
@@ -967,10 +998,16 @@ window.Work = (() => {
     editLetter(kindNow(), { edits: { [id]: b.text === null ? null : b.text } });
   }
   async function setBlocks(ids, value, said) {
-    const kind = kindNow(), old = Object.fromEntries(ids.map((id) => [id, L[kind].blocks.find((b) => b.id === id)?.text ?? null]));
+    const job = J.id, kind = kindNow(), old = Object.fromEntries(ids.map((id) => [id, L[kind].blocks.find((b) => b.id === id)?.text ?? null]));
     editLetter(kind, { edits: Object.fromEntries(ids.map((id) => [id, value(id)])) });
     await flush();
-    if (said) N.toast(said, { undo: async () => { if (!J || !L[kind]) return; editLetter(kind, { edits: old }); await flush(); N.toast("Undone.", { ms: 2500 }); } });
+    if (said) N.toast(said, { undo: () => putBack(job, kind, old) });
+  }
+  /** Undo for paragraphs, also when another notice is open by now. */
+  async function putBack(job, kind, edits) {
+    if (J?.id === job) { editLetter(kind, { edits }); await flush(); }
+    else { await saving; await N.call("save_letter", job, kind, { edits }); }
+    N.toast("Undone.", { ms: 2500 });
   }
   function pulse(key) { $$("#wkLetter .mf").filter((x) => x.dataset.m === key).forEach((x) => { x.classList.remove("is-hot"); void x.offsetWidth; x.classList.add("is-hot"); }); }
   /** A letter that asks for time says until when. */
@@ -1105,24 +1142,25 @@ window.Work = (() => {
         if (!el.value || oddDate(el)) return bad("Enter the full date.");
         const why = $("input[name=wkWhy]:checked", dlg).value;
         if (el.value === J.due) return bad("This is the date it has now.");
-        dlg.close();
-        await act(() => N.call("set_job_due", J.id, el.value, why), `Reply by ${N.fmtDate(el.value)} now, in the Calendar too.`);
+        err.hidden = true;
+        await act(async () => { const r = await N.call("set_job_due", J.id, el.value, why); dlg.close(); return r; }, `Reply by ${N.fmtDate(el.value)} now, in the Calendar too.`, { refused: (e) => bad(`Not saved. ${e.message}`) });
       } });
     $("#wkDueOn").focus();
   }
   /** A letter of its own, beside the step it was asked from. */
   const askTime = () => { leaf = "write"; return goStep(step, { sub: "time" }); };
   function hearingSheet() {
+    const say = (t) => { const err = $("#wkHearErr"); err.textContent = t; err.hidden = !t; };
+    const save = (on, time, said) => { say(""); return act(async () => { const r = await N.call("set_hearing", J.id, on, time); dlg.close(); return r; }, said, { refused: (e) => say(`Not saved. ${e.message}`) }); };
     const h = J.hearing, dlg = ask("wkHear", `<form novalidate><h2 id="wkHearHead">${h ? "Change the hearing" : "Add a hearing"}</h2><p>It goes in the Calendar too.</p>
       <div class="row2"><label class="field"><span>Date</span><input type="date" id="wkHearDay" value="${esc(h?.on || "")}"></label><label class="field"><span>Time <em>optional</em></span><input id="wkHearTime" value="${esc(h?.time || "")}" placeholder="e.g. 11:30 AM" maxlength="40" autocomplete="off"></label></div><p class="form-error" id="wkHearErr" role="alert" hidden></p>
       <div class="sheet-actions">${h ? `<button type="button" class="linkish wk-ask-time" data-act="off">Take it off</button>` : ""}<button type="button" class="btn btn-quiet" data-act="no">Cancel</button><button class="btn">Save</button></div></form>`, {
-      click: { off: () => { dlg.close(); act(() => N.call("set_hearing", J.id, "", ""), "The hearing is off the Calendar."); } },
+      click: { off: () => save("", "", "The hearing is off the Calendar.") },
       submit: () => {
-        const el = $("#wkHearDay"), err = $("#wkHearErr"), time = $("#wkHearTime").value.trim();
+        const el = $("#wkHearDay"), time = $("#wkHearTime").value.trim();
         fixYear(el);
-        if (!el.value || oddDate(el)) { err.textContent = "Enter the full date."; err.hidden = false; return el.focus(); }
-        dlg.close();
-        act(() => N.call("set_hearing", J.id, el.value, time), `Hearing on ${N.fmtDate(el.value)}, in the Calendar too.`);
+        if (!el.value || oddDate(el)) { say("Enter the full date."); return el.focus(); }
+        return save(el.value, time, `Hearing on ${N.fmtDate(el.value)}, in the Calendar too.`);
       } });
     $("#wkHearDay").focus();
   }
@@ -1172,7 +1210,7 @@ window.Work = (() => {
     request: () => { leaf = "write"; return goStep("papers", { sub: "request" }); },
     time: askTime,
     hearing: hearingSheet,
-    "time-back": () => act(() => N.call("time_asked", J.id, ""), "No time was asked for."),
+    "time-back": () => act(() => N.call("time_asked", J.id, ""), "The note that you asked for more time is removed."),
     leaf: (b) => { setLeaf(b.dataset.k); if (b.dataset.k === "letter") lookAt(true); },
     fold: () => setFold(!foldOpen),
     pt: (b) => toPoint(b.dataset.v),
@@ -1231,12 +1269,16 @@ window.Work = (() => {
     "pap-want": (b) => act(() => N.call("set_paper", paperOf(b).id, { state: paperOf(b).file ? "in" : "want" }), ""),
     "pap-edit": (b) => { editing = paperOf(b).id; repaintStep(); $("#wkPapName").focus(); $("#wkPapName").select(); },
     "pap-cancel": () => closeEdit(),
-    "pap-del": (b) => { const p = paperOf(b); editing = null; act(() => N.call("delete_paper", p.id), p.file ? `${p.file} is moved to the Removed folder.` : `${p.name} is off the list.`); },
+    "pap-del": (b) => { const p = paperOf(b); return act(async () => { const r = await N.call("delete_paper", p.id); editing = null; return r; }, p.file ? `${p.file} is moved to the Removed folder.` : `${p.name} is off the list.`); },
     "x-add": (b) => { const f = figs(), id = newId(), p = b.dataset.p; edit({ figures: { ...f, explained: [...f.explained, { id, label: "", amount: null, ...(p && { point: p }) }] } }); repaintStep(); $(`[data-x="${id}"] [data-xp=label]`, root()).focus(); },
     "x-del": async (b) => {
       const id = b.closest("[data-x]").dataset.x, f = figs(), x = f.explained.find((e) => e.id === id), job = J.id;
       edit({ figures: { ...f, explained: f.explained.filter((e) => e.id !== id) } }); repaintStep(); ($(`[data-act=x-add][data-p="${x.point}"]`, root()) || $("[data-act=x-add]:not([data-p])", root())).focus(); flush();
-      if (x.label || x.amount) N.toast("Line removed.", { undo: async () => { if (J?.id !== job) return; const g = figs(); edit({ figures: { ...g, explained: [...g.explained, x] } }); await flush(); paintJob(); } });
+      if (x.label || x.amount) N.toast("Line removed.", { undo: async () => {
+        const back = (g) => ({ figures: { ...g, explained: [...g.explained, x] } });
+        if (J?.id !== job) { await saving; await N.call("save_job", job, back((await N.call("job", job)).job.figures)); return; }
+        edit(back(figs())); await flush(); paintJob();
+      } });
     },
     "lf-auto": async (b) => { editLetter(kindNow(), { fields: { [b.closest("[data-lk]").dataset.lk]: null } }); b.blur(); await flush(); },
     "b-auto": (b) => setBlocks([b.closest("[data-b]").dataset.b], () => null, "The app's own words are back."),
@@ -1346,14 +1388,16 @@ window.Work = (() => {
     if (("money" in d || d.g === "rate") && t.getAttribute("aria-invalid") === "true") flag(t, ODD(t));
     if ("text" in d) {
       const b = L[kindNow()]?.blocks.find((x) => x.id === t.closest("[data-b]")?.dataset.b), kind = kindNow();
-      if (b && b.text === "") { const id = b.id; flush().then(() => N.toast("Paragraph left out.", { undo: async () => { if (!J || !L[kind]) return; editLetter(kind, { edits: { [id]: null } }); await flush(); } })); }
+      if (b && b.text === "") { const job = J.id, old = { [b.id]: textWas || null }; flush().then(() => N.toast("Paragraph left out.", { undo: () => putBack(job, kind, old) })); }
       else if (has()) flush();
       if (blockAt) setTimeout(() => repaint("work-letter", () => mode === "job" && paintLetter()));
     } else if (has()) flush();
   }
+  let textWas = null;   // the user's own words in the paragraph, before they changed them
   function onFocusIn(e) {
     const t = e.target, k = t.closest?.("[data-k].field")?.dataset.k;
     if (mode === "form") light(k, true);
+    else if ("text" in (t.dataset || {})) textWas = L[kindNow()]?.blocks.find((x) => x.id === t.closest("[data-b]").dataset.b)?.text;
     else if (t.dataset?.lf) pulse(t.dataset.lf);
     else if (t.dataset?.pt === "answer") { lookAt(true); pulse(`answer:${t.closest("[data-p]").dataset.p}`); }
   }
@@ -1361,6 +1405,12 @@ window.Work = (() => {
     e.preventDefault();
     const f = e.target;
     if (f.id === "wkForm") return setUp();
+    if (busy) return;
+    busy = true;
+    const free = N.hold($("button:not([type=button])", f) || $("#wkFoot .btn:not(.btn-quiet)"));  // the date and number of a reply are saved by the button at the foot
+    try { await sendForm(f); } finally { busy = false; free(); }
+  }
+  async function sendForm(f) {
     if (f.dataset.form === "ack") return markReplied();
     if (f.dataset.form === "review") { const to = $("#wkRevTo"), who = to.value.trim(); return who ? review("ask", { to: who, note: $("#wkRevNote").value.trim() }, `Given to ${who} to read.`) : revErr("Say who should read it.", to); }
     if (f.id === "wkPaper") {
@@ -1368,10 +1418,9 @@ window.Work = (() => {
       if (!name) return $("#wkPaperName").focus();
       if (await act(() => N.call("add_paper", J.id, { name, source }), "")) { const el = $("#wkPaperName"); if (el) { el.value = ""; el.focus(); $("#wkPaperFrom").value = source; } }
     } else if (f.dataset.form === "paper") {
-      const id = editing, name = $("#wkPapName").value.trim(), source = $("select", f).value;
+      const id = Number(f.closest("[data-paper]").dataset.paper), name = $("#wkPapName").value.trim(), source = $("select", f).value;
       if (!name) return $("#wkPapName").focus();
-      editing = null;
-      if (await act(() => N.call("set_paper", id, { name, source }), "")) $(`[data-paper="${id}"] .t`, root())?.focus();
+      if (await act(async () => { const r = await N.call("set_paper", id, { name, source }); editing = null; return r; }, "")) $(`[data-paper="${id}"] .t`, root())?.focus();
     }
   }
   function onKeyDown(e) {

@@ -170,7 +170,8 @@ class WorkApi:
                            "needsDated": k["event"] in events and not events[k["event"]].get("date_is")} for k in jobs.kinds()],
                 "handlers": sorted(names.values(), key=str.casefold), "steps": [{"key": k, "name": n} for k, n in jobs.STEPS]}
 
-    def _read_notice(self, name: str, raw: bytes) -> dict:
+    def _read_notice(self, name: str, raw: bytes, peek: bool = False) -> dict:
+        """peek: only looked at among the papers of a notice. Those never push out a PDF that a form is waiting for."""
         from . import noticeread
         st = self._data()
         try:
@@ -185,9 +186,9 @@ class WorkApi:
             log.exception("reading a notice")
             read = {"text": "", "pages": 0, "scanned": True, "locked": False, "found": {}, "spans": [], "because": {}}
         got = read.get("found") or {}
-        token = self._keep(self._notices, {"name": name, "raw": raw, "gstin": got.get("gstin") or "", "pan": got.get("pan") or ""})
-        while len(self._notices) > KEEP_NOTICES:
-            self._notices.popitem(last=False)
+        token = self._keep(self._notices, {"name": name, "raw": raw, "gstin": got.get("gstin") or "", "pan": got.get("pan") or "", "peek": peek})
+        for old in [t for t, n in self._notices.items() if n["peek"] == peek][:-KEEP_NOTICES]:
+            del self._notices[old]
         return {"token": token, "name": name, "read": read,
                 "guess": {"clientId": got.get("clientId"), "type": self._type_of(got), "replyBy": got.get("reply_by") or "", "amounts": got.get("amounts") or {},
                           "points": got.get("points") or [], "hearing": got.get("hearing"), "amountChoices": got.get("amountChoices") or [],
@@ -338,16 +339,6 @@ class WorkApi:
         return squash(papers.scrub(f"Personal hearing{' at ' + h['time'] if h['time'] else ''}: {d['title']}"))[:200]
 
     @staticmethod
-    def _hearing_gone(st: Store, j: dict) -> list[tuple]:
-        """The rows that take a hearing off the calendar."""
-        key = (j["data"].get("hearing") or {}).get("key") or ""
-        rid = key.partition(":")[2]
-        if not rid.isdigit() or not st.rows("client_manual", id=int(rid)):
-            return []
-        return [("client_manual", {"id": int(rid)}, None),
-                *(("filings_state", {"client_id": j["client_id"], "filing_key": key}, None) for _ in st.rows("filings_state", client_id=j["client_id"], filing_key=key))]
-
-    @staticmethod
     def _date_rows(changes: list, eng: Engine, c: dict, kind: dict, d: dict, due: str, f: dict | None):
         """Adds the rows that put the reply date in the calendar, or tie the job to the filing `f` that is there. Returns
         what gives the filing's key once they are written."""
@@ -446,7 +437,10 @@ class WorkApi:
                 ctx, state = self._ctx(st, desk, j, data), self._letter_row(st, id, "reply")[1]
                 on = date.today().isoformat()
                 data["checks"] = {"read": True, "on": on, "of": self._as_of(ctx, "reply", state, on)}
-            undo = self._write(st, [jobs.data_row(j, data, **more), *self._calendar_follows(eng, j, data)])
+            changes = [jobs.data_row(j, data, **more), *self._calendar_follows(eng, j, data)]
+            if data["title"] != j["data"].get("title") and (hearing := desk.shape(j)["hearing"]):
+                changes.append(("client_manual", {"id": int(hearing["key"].partition(":")[2])}, {"name": self._hearing_name(data, hearing)}))
+            undo = self._write(st, changes)
             return {"job": self._full(st, id), "undo": undo}
         finally:
             st.close()
@@ -494,11 +488,8 @@ class WorkApi:
                 raise Problem("This notice is no longer open. Open it again to change its reply date.")
             if new == f["due"]:
                 raise Problem("That is the reply date already.")
-            data = {k: v for k, v in j["data"].items() if k not in ("moreTime", "timeAsked")}
-            if new > f["due"]:
-                data["moreTime"] = {"was": f["due"], "to": new, "reason": why}
             row = eng.changes(cid, f["key"], {"due": new})
-            undo = self._write(st, [row, jobs.data_row(j, data), *jobs.follow(st, eng, [row], why=why)])
+            undo = self._write(st, [row, *jobs.follow(st, eng, [row], why=why)])
             return {"job": self._full(st, id), "undo": undo}
         finally:
             st.close()
@@ -550,7 +541,7 @@ class WorkApi:
             cid, head = j["client_id"], j["filing_key"].partition("|")[0]
             filed, folder = jobs.state_of(j, jobs.filing_of(eng, j)) == "replied", papers.root(self._out()) / (j["data"].get("folder") or "")
             table, rid = {"event": "client_events", "manual": "client_manual"}.get(head.partition(":")[0]), head.partition(":")[2]
-            changes = [*jobs.gone(st, id), *self._hearing_gone(st, j)]
+            changes = jobs.gone(st, id)
             if table and rid.isdigit():
                 changes += [("filings_state", {"client_id": cid, "filing_key": s["filing_key"]}, None) for s in st.rows("filings_state", client_id=cid)
                             if s["filing_key"] == head or s["filing_key"].startswith(head + "|")]
@@ -569,7 +560,7 @@ class WorkApi:
             cid, now = j["client_id"], desk.shape(j)["hearing"]
             data = {k: v for k, v in j["data"].items() if k != "hearing"}
             if not new:
-                changes = [*self._hearing_gone(st, j), jobs.data_row(j, data), jobs.log_row(cid, id, "Hearing taken off.")]
+                changes = [*jobs.hearing_gone(st, j), jobs.data_row(j, data), jobs.log_row(cid, id, "Hearing taken off.")]
             elif now:
                 rid = int(now["key"].partition(":")[2])
                 changes = [("client_manual", {"id": rid}, {"name": self._hearing_name(data, new), "due": new["on"]}),
@@ -841,7 +832,7 @@ class WorkApi:
             refs = {jobs.same_ref(j["data"].get("ref")) for j in jobs.load(st)} - {""}
         finally:
             st.close()
-        got = self._read_notice(re.split(r"[\\/]", str(name or "Notice.pdf"))[-1][:200], raw)
+        got = self._read_notice(re.split(r"[\\/]", str(name or "Notice.pdf"))[-1][:200], raw, peek=True)
         g = got["guess"]
         if not g["kind"] or not g["ref"] or not g["replyBy"] or jobs.same_ref(g["ref"]) in refs:   # an older letter, or a notice that is in Work already
             self._notices.pop(got["token"], None)

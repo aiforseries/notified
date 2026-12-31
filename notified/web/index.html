@@ -74,7 +74,7 @@
       <span id="updateText"></span>
       <span class="banner-actions">
         <button class="linkish" id="updateNotes">What's new</button>
-        <button class="btn btn-small" id="updateGet">Download</button>
+        <button class="btn btn-quiet btn-small" id="updateGet">Download</button>
       </span>
     </div>
 
@@ -98,7 +98,7 @@
           <p class="head-sub" id="regSub"></p>
         </div>
         <div class="head-tools">
-          <button class="btn btn-quiet" id="openDates" title="Entries with a due date, and dates found in titles">Due dates<span class="pill is-bad" id="navDeadlines"></span></button>
+          <button class="btn btn-quiet" id="openDates" title="Entries with a due date, and dates found in titles">Dates from updates<span class="pill is-bad" id="navDeadlines"></span></button>
           <button class="btn btn-quiet" id="openTracker" title="Open the Excel tracker">Excel tracker</button>
           <button class="btn btn-quiet" id="openFolder" title="Open the output folder">Folder</button>
         </div>
@@ -107,7 +107,7 @@
       <div class="filters">
         <div class="search">
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
-          <input id="q" type="search" aria-label="Search the register" placeholder="Search titles, reference numbers and PDF text" autocomplete="off">
+          <input id="q" type="search" aria-label="Search the register" placeholder="Search titles and numbers" title="Finds words in titles, reference numbers and the text of the PDFs" autocomplete="off">
         </div>
         <select id="fReg" aria-label="Regulator"><option value="">All regulators</option></select>
         <select id="fTopic" aria-label="Topic"><option value="">All topics</option></select>
@@ -144,7 +144,7 @@
     </section>
 
     <!-- Due dates of register entries: opened from the register -->
-    <section class="view" id="view-deadlines" tabindex="-1" aria-label="Deadlines">
+    <section class="view" id="view-deadlines" tabindex="-1" aria-label="Dates from updates">
       <button class="linkish back" id="dlBack">Back to the register</button>
       <header class="head">
         <div>
@@ -153,8 +153,8 @@
         </div>
       </header>
       <div class="list-wrap">
-        <div class="list" id="dlList" tabindex="0" role="list" aria-label="Deadlines"></div>
-        <div class="empty" id="dlEmpty" hidden><h3>No deadlines yet</h3><p>Open an entry in the register and give it a due date. Dates found in titles are suggested here.</p></div>
+        <div class="list" id="dlList" tabindex="0" role="list" aria-label="Dates from updates"></div>
+        <div class="empty" id="dlEmpty" hidden><h3>No dates yet</h3><p>Open an entry in the register and give it a due date. Dates found in titles are suggested here.</p></div>
       </div>
     </section>
 
@@ -246,7 +246,7 @@
         </div>
         <div class="desk" id="cdDesk" tabindex="0" role="region" aria-label="What the client will get"><div class="page" id="cdPage" aria-live="polite"></div></div>
       </div>
-      <div class="empty is-inline" id="cdEmpty" hidden></div>
+      <div class="cl-empty" id="cdEmpty" hidden></div>
       <div class="digest" id="digestAll">
         <form class="card digest-form" id="digestForm" novalidate>
           <div class="field">
@@ -333,7 +333,7 @@
         <section class="set-group" aria-labelledby="sgWatch">
           <h2 id="sgWatch">Watchlist</h2>
           <div class="watch">
-            <p>Client names, sections, forms or standards you follow, such as CARO, related party or GSTR-9C. Entries that mention one in the title, reference or saved PDF are marked, and lead your notifications.</p>
+            <p>Client names, sections, forms or standards you follow, such as CARO, related party or <span class="nb">GSTR-9C</span>. Entries that mention one in the title, reference or saved PDF are marked, and lead your notifications.</p>
             <div class="watch-head" id="watchHead" hidden>
               <span class="hint" id="watchCount" role="status"></span>
               <div class="search search-small">

@@ -340,7 +340,14 @@ def test_due_date_moves_in_one_place():
     ok(api.undo(r["undo"]))
     assert ok(api.job(j["id"]))["job"]["due"] == D(-2)
     ok(api.set_filing(cid, j["filingKey"], {"due": D(8)}))         # and from the 1.0 panel
-    assert ok(api.job(j["id"]))["job"]["due"] == D(8)
+    moved = ok(api.job(j["id"]))["job"]
+    assert moved["due"] == D(8) and moved["dueWas"] == D(-2) and "Was " in moved["dueNote"]
+    ok(api.time_asked(j["id"], D(20)))
+    ok(api.set_filing(cid, j["filingKey"], {"due": D(12)}))        # the time that was asked for is given, in the calendar
+    moved = ok(api.job(j["id"]))["job"]
+    assert moved["timeAsked"] is None and moved["dueWas"] == D(8)
+    ok(api.set_filing(cid, j["filingKey"], {"due": D(8)}))
+    assert ok(api.job(j["id"]))["job"]["dueNote"] == ""
     ok(api.edit_event(j["eventId"], D(6), {"ref": "NEW"}))
     assert (lambda x: (x["due"], x["ref"], x["dueNote"]))(ok(api.job(j["id"]))["job"]) == (D(6), "NEW", "")
     ok(api.job_state(j["id"], "replied"))
@@ -1091,7 +1098,7 @@ def test_whose_turn_it_is():
     drop(api, i, p["id"])
     assert get()["asks"] is None and step(get(), "papers")["open"] == 0
     assert step(ok(api.save_job(i, {"points": [{"ask": "a", "answer": "x"}, {"ask": "b"}], "step": "reply"}))["job"], "reply")["open"]
-    assert get()["turn"]["text"] == "Answer 1 of 2 points."
+    assert get()["turn"]["text"] == "Answer 1 point."
 
 
 def test_the_step_follows_the_work():
@@ -1181,6 +1188,21 @@ def test_a_hearing_is_in_the_calendar():
     ok(api.undo(gone["undo"]))
     assert len(dates()) == 1 and a
     bad(api.set_hearing(i, "soon"), "hearing")
+    named = ok(api.save_job(i, {"title": "Scrutiny for 2025-26"}))
+    assert dates()[0]["name"].endswith(": Scrutiny for 2025-26")          # and it carries the name of its notice
+    ok(api.undo(named["undo"]))
+    assert not dates()[0]["name"].endswith("Scrutiny for 2025-26")
+
+
+def test_a_hearing_goes_with_the_date_of_its_notice():
+    for kind in ("scrutiny", "other"):
+        api, cid = an_api()
+        j = a_job(api, cid, kind, hearing={"on": D(9), "time": "11:30 AM"})["job"]
+        was = everything(api)
+        gone = ok(api.delete_event(j["eventId"]) if j["eventId"] else api.delete_manual(cid, j["filingKey"]))
+        assert rows(api, "jobs") == rows(api, "client_manual") == rows(api, "filings_state") == []
+        ok(api.undo(gone["undo"]))
+        assert everything(api) == was
 
 
 def test_a_second_reader():
@@ -1248,6 +1270,11 @@ def test_a_notice_dropped_on_the_papers():
         assert ok(api.start_job({**r["guess"], "token": r["token"]}))["job"]["ref"] == "ZD9"
         assert not ok(api.paper_peek(i, "n.pdf", b64(b"%PDF-1.4 x")))["other"]   # that one is in Work already
         assert not ok(api.paper_peek(i, "a.xlsx", b64(b"PK")))["other"] and len(ok(api.job(i))["job"]["papers"]) == 2
+        waiting = ok(api.notice_drop("own.pdf", b64(b"%PDF-1.4 own")))["token"]
+        reading(kind="scrutiny", clientId=cid, ref="ZD10", reply_by=D(9))
+        for n in range(6):   # looking at papers never costs a form its PDF
+            assert ok(api.paper_peek(i, f"{n}.pdf", b64(b"%PDF-1.4 x")))["other"]
+        assert waiting in api._notices and len(api._notices) == 5
     finally:
         noticeread.read, noticeread.like_a_notice = READ, real
 

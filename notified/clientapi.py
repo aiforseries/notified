@@ -69,7 +69,7 @@ def _call(writes: bool = False):
                 return {"ok": False, "error": f"The file could not be read or written: {e.strerror or e}."}
             except Exception as e:  # noqa: BLE001
                 log.exception(fn.__name__)
-                return {"ok": False, "error": f"Something went wrong ({type(e).__name__}). Nothing was changed."}
+                return {"ok": False, "error": "That didn't work. Try again. If it happens again, close Notified and open it again."}
         call.__signature__ = inspect.signature(fn)  # pywebview reads the parameters without following __wrapped__
         return call
     return wrap
@@ -372,9 +372,11 @@ class ClientApi:
         if not clients:
             raise Problem("Tick at least one client.")
         what = " ".join(x for x in (r["doc_type"] or "update", r["ref_no"], f"dated {fl.nice(r['date'])}" if r["date"] else "") if x)
-        return {"texts": [{"clientId": c["id"], "name": c["name"], "text": papers.scrub("\n\n".join([
-            f"Dear {c.get('contact') or 'Sir or Madam'},", f"{r['regulator']} has published this {what}:\n{r['title']}", f"It may concern {c['name']}. Please write to us if you would like to go through it together.",
-            *([f"You can read it here: {r['url']}"] if r["url"] else []), "Regards," + (f"\n{firm['name']}" if firm["name"] else "")]))} for c in clients]}
+        link = [f"You can read it here: {r['url']}"] if r["url"] else []   # as it is: a number in it may look like a PAN
+        return {"texts": [{"clientId": c["id"], "name": c["name"], "text": "\n\n".join([
+            *map(papers.scrub, (f"Dear {c.get('contact') or 'Sir or Madam'},", f"{r['regulator']} has published this {what}:\n{r['title']}",
+                                f"It may concern {c['name']}. Please write to us if you would like to go through it together.")),
+            *link, papers.scrub("Regards," + (f"\n{firm['name']}" if firm["name"] else ""))])} for c in clients]}
 
     @_call(writes=True)
     def set_told(self, client_ids: list[int], what: str, told: bool = True):
@@ -758,7 +760,9 @@ class ClientApi:
             st.close()
         days = min(max(int(days), 1), 120)
         gone = [f for f in eng.overdue({client_id})[0]]
-        soon = [f for f in eng.window(eng.today, eng.today + timedelta(days=days), {client_id}, include_done=False) if not f["maybe"]]
+        ahead = eng.window(eng.today, eng.today + timedelta(days=days), {client_id}, include_done=False)
+        soon = [f for f in ahead if not f["maybe"]]
+        asks = {k for f in ahead for k in f["maybe"]}   # what is due may not all be here while these are open
 
         def line(f: dict) -> str:
             name = f["name"] if not f["form"] or f["form"].casefold() in f["name"].casefold() else f"{f['name']} ({f['form']})"
@@ -773,9 +777,9 @@ class ClientApi:
             by = f", due on {fl.nice(date.fromisoformat(o['due']))}" if o["due"] else ""
             parts.append(f"For the reply to the notice {o['title']}{by}, we still need:\n" + "\n".join(f"- {n}" for n in want[o["id"]]))
         if len(parts) == 1:
-            parts.append(f"Nothing is due for {c['name']} in the next {days} days.")
+            parts.append(f"We have no confirmed due dates for {c['name']} in the next {days} days." if asks else f"Nothing is due for {c['name']} in the next {days} days.")
         parts.append("Regards," + (f"\n{firm['name']}" if firm["name"] else ""))
-        return {"text": papers.scrub("\n\n".join(parts)), "late": len(gone), "soon": len(soon), "awaited": sum(map(len, want.values()))}
+        return {"text": papers.scrub("\n\n".join(parts)), "late": len(gone), "soon": len(soon), "asks": len(asks), "awaited": sum(map(len, want.values()))}
 
     # ---------- filings ----------
     def _engine(self, client_id: int | None = None) -> Engine:

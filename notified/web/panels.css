@@ -25,9 +25,6 @@
 .sources .src.is-partial .src-err { color: var(--amber); }
 .sources .src-note { grid-column: 2 / 5; margin: 2px 0 1px; font-size: 12.5px; color: var(--ink-2); }
 .sources .src.is-failing .linkish { color: var(--accent); text-decoration-color: currentColor; }
-.src-empty { padding: 72px 20px; text-align: center; color: var(--ink-2); }
-.src-empty h3 { margin: 0 0 8px; font: 400 24px/1.2 var(--serif); color: var(--ink); }
-.src-empty p { margin: 0 auto; max-width: 46ch; }
 
 /* ---------- digest: the form on a sheet, and beside it the contents page it will produce ---------- */
 .digest { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, 340px); gap: 20px; align-items: start; align-content: start; margin-inline: -30px; padding: 0 20px 28px 30px; scrollbar-gutter: stable; }
@@ -53,7 +50,7 @@ p.form-status:empty { display: none; }
 .cd-side { min-height: 0; overflow: hidden auto; padding: 0 6px 28px; scrollbar-gutter: stable; -webkit-mask: linear-gradient(#000 calc(100% - 26px), transparent); mask: linear-gradient(#000 calc(100% - 26px), transparent); }  /* more of the form below fades at the edge */
 .cd-side .card { padding-bottom: 14px; }
 .cd-side .hint { margin: 0; }
-#cdLeft { margin: 12px 4px 0; }
+#cdLeft { margin: 12px 0 0; }
 .cd select { width: 100%; max-width: none; font-size: 14px; }
 .cd .field { margin-bottom: 14px; min-width: 0; }
 .cd .row2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
@@ -91,7 +88,7 @@ p.form-status:empty { display: none; }
 .cd-picked { display: flex; align-items: baseline; gap: 14px; margin-top: 3px; font-size: var(--t2); }
 .cd-picked b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cd-picked .linkish { font-size: inherit; }
-#cdStatus { margin: 12px 4px 0; }
+#cdStatus { margin: 12px 0 0; }
 .cd-done:not(:empty) { margin-top: 14px; padding: 12px var(--pad); border: 1px solid var(--on-edge); border-radius: var(--r-md); background: var(--accent-wash); }
 .cd-done b { color: var(--accent); font-weight: 650; }
 .cd-done p { margin: 2px 0 0; font-size: var(--t2); overflow-wrap: anywhere; }
@@ -188,9 +185,10 @@ p.form-status:empty { display: none; }
   .form.settings > * { grid-column: 2; }
   .form.settings > .set-nav { display: flex; flex-direction: column; gap: 2px; grid-column: 1; grid-row: 1 / span 7; align-self: start; position: sticky; top: 0; }
 }
-.set-nav button { padding: 7px 12px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; font-size: var(--t2); color: var(--ink-2); }
+.set-nav button { position: relative; padding: 7px 12px; border: 0; border-radius: var(--r-sm); background: none; text-align: left; font-size: var(--t2); color: var(--ink-2); }
 .set-nav button:hover { background: var(--btn-hover); color: var(--ink); }
-.set-nav button[aria-current] { background: var(--accent-wash); color: var(--accent); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.set-nav button[aria-current] { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--rule-strong), var(--lay); }
+.set-nav button[aria-current]::before { content: ""; position: absolute; left: -1px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 3px 3px 0; background: var(--accent); }
 
 .digest-notes { margin: 2px 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
 .digest-notes b { display: block; font-weight: 600; }

@@ -53,7 +53,7 @@
   --shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .3);
   --lay: 0 1px 2px rgba(0, 0, 0, .3), 0 6px 16px -8px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .035);
   --chev: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23A9ABB5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.500 5.500 3.500 3.500 3.500-3.500'/%3E%3C/svg%3E");
-  --fibre: none;
+  --fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .8 -.28'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.07'/%3E%3C/svg%3E");
   color-scheme: dark;
 }
 
@@ -127,6 +127,7 @@
 }
 [data-palette="paper"] { --tb: var(--nav-on); --tl: var(--nav-on-ink); }
 [data-palette][data-theme="dark"] {
+  --band: color-mix(in srgb, var(--ink) 5%, var(--sheet));    /* in the dark what is on top is lighter */
   --btn-hover: color-mix(in srgb, var(--ink) 12%, var(--sheet));
   --pill: color-mix(in srgb, var(--ink) 10%, var(--sheet));
   --nav-on: color-mix(in srgb, var(--field-ink) 17%, var(--field-2)); --nav-on-ink: var(--field-ink);
@@ -220,7 +221,7 @@ button { cursor: pointer; }
 .fetch-meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 7px; font-size: 12px; color: var(--field-dim); }
 .fetch-meta + .fetch-meta { margin-top: 2px; }
 .side .linkish { color: var(--field-ink); flex: none; }
-.linkish { border: 0; background: none; padding: 0; color: var(--accent); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+.linkish { border: 0; background: none; padding: 0; text-align: left; color: var(--accent); font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
 
 /* ---------- main ---------- */
 .main { background: var(--fibre); min-width: 0; min-height: 0; display: flex; flex-direction: column; container: main / inline-size; }
@@ -250,8 +251,8 @@ h1 { margin: 0; font: 400 var(--t6)/1.1 var(--serif); letter-spacing: -.015em; t
 
 .banner {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  margin: 12px 30px 0; padding: 8px 12px; border-radius: var(--r-md);
-  background: var(--accent-wash); color: var(--accent); font-size: 13px; font-weight: 600;
+  min-height: 46px; padding: 8px 30px; border-bottom: 1px solid var(--rule-strong);
+  background: var(--sheet); color: var(--ink); font-size: 13px; font-weight: 600;
 }
 .banner-actions { display: flex; gap: 12px; align-items: center; }
 
@@ -392,8 +393,14 @@ mark { background: var(--violet-wash); color: var(--ink); border-radius: 2px; pa
 .empty p { margin: 0; max-width: 46ch; }
 .empty .btn { margin-top: 2px; }
 .empty-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* a search that finds nothing: the same words and the same way back everywhere */
+.no-match { padding: 64px 20px; text-align: center; color: var(--ink-2); }
+.card.no-match { padding: 46px 24px 50px; }
+.no-match h3 { margin: 0 0 8px; font: 400 24px/1.2 var(--serif); color: var(--ink); }
+.no-match p { margin: 0 auto; max-width: 46ch; }
+.no-match .btn { margin-top: 16px; }
 .empty.is-inline { position: static; flex: 1; padding-bottom: 12vh; }
-.foot-note { display: flex; justify-content: space-between; gap: 16px; padding: 9px 2px 11px; font-size: 12px; color: var(--ink-2); }
+.foot-note { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0 11px; font-size: 12px; color: var(--ink-2); }
 .foot-note > .linkish { flex: none; }
 
 /* deadlines: the due date takes the place of the regulator */
@@ -626,6 +633,11 @@ mark { background: var(--violet-wash); color: var(--ink); border-radius: 2px; pa
 /* the file tab: at the edge of the sheet, and it comes out a little under the pointer */
 .row > i { position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c, var(--ink-3)); }
 .row:hover > i { width: 6px; }
+/* a filing has none at rest: the regulators' browns and reds would look like warnings. Late ones are red, unless the whole sheet is */
+.row:not(.is-update) > i { width: 3px; background: transparent; }
+.row:not(.is-update):has(.a .is-bad) > i { background: var(--danger); }
+.sec-h.is-late ~ .row:not(.is-update) > i { background: transparent; }
+.row:not(.is-update):is(:hover, .is-cur) > i { background: var(--accent); }
 .row .a { font-weight: 600; font-size: 13px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .row small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-2); }
 .row small.is-bad { color: var(--danger); font-weight: 600; }
@@ -643,7 +655,7 @@ button.cl:hover { color: var(--ink); text-decoration: underline; text-underline-
 .facts { margin: 0; font-size: 13px; }
 .facts dt { margin-top: 11px; font-size: 12px; color: var(--ink-2); }
 .facts dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
-.note { margin: 12px 4px; color: var(--ink-2); max-width: 62ch; }
+.note { margin: 12px 0; color: var(--ink-2); max-width: 62ch; }
 .note .linkish { font-size: inherit; }
 
 /* a sheet over the page */
@@ -719,6 +731,7 @@ body:has(#toast:not([hidden])) :is(.list, .scroll) { scroll-padding-bottom: 76px
 .act-bar > b { color: var(--accent); font-variant-numeric: tabular-nums; }
 .act-bar > .end { margin-left: auto; }
 .head .linkish, .sec-h .linkish, .foot-note .linkish, .group-head .linkish { min-height: 28px; }
+.nb { white-space: nowrap; }    /* GSTR-3B and FY 2025-26 stay whole: N.whole() */
 .one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ico { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -735,7 +748,7 @@ body:has(#toast:not([hidden])) :is(.list, .scroll) { scroll-padding-bottom: 76px
 .keys dl { margin: 0; }
 .keys dd > :last-child { flex: none; }
 .keys dt { margin-top: 16px; padding-bottom: 5px; font-size: 12.5px; color: var(--ink-2); border-bottom: 1px solid var(--rule-strong); }
-.keys dd { display: flex; justify-content: space-between; align-items: center; margin: 0; padding: 5px 0; font-size: 13px; border-bottom: 1px solid var(--rule); }
+.keys dd { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 0; padding: 5px 0; font-size: 13px; border-bottom: 1px solid var(--rule); }
 kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: center; font: 600 12px/1.5 var(--sans); border: 1px solid var(--rule-strong); border-radius: 4px; background: var(--paper); }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -811,4 +824,20 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; text-align: cent
   .bulk-form { justify-content: flex-start; }
   .bulk-row { flex-wrap: wrap; }
   .tabs button { padding-inline: 7px; }
+}
+
+/* ---------- Windows high contrast: washes, shadows and tints are gone, so what is chosen gets a line ---------- */
+@media (forced-colors: active) {
+  :is([aria-checked="true"], [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"]), .entry.is-selected, .row.is-cur, .ev.sel),
+  :is(.chip-r, .seg-r) input:checked + span, .folder-how label:has(:checked), .look[aria-checked="true"] .pv { outline: 2px solid Highlight !important; outline-offset: -2px !important; }
+  .look[aria-checked="true"] { outline: 0 !important; }
+  :focus-visible:not(h1, h2, section), :is(.chip-r, .seg-r) input:focus-visible + span, :is(input, textarea, select):not([type=checkbox], [type=radio]):focus { outline: 3px solid Highlight !important; outline-offset: 1px !important; }
+  .cash:focus-within { outline: 2px solid Highlight; }
+  dialog, .toast { border: 1px solid CanvasText !important; }
+  .switch { border: 1px solid ButtonText; }
+  .switch::after { top: 1px; left: 1px; background: ButtonText; }
+  .switch:checked { background: Highlight; forced-color-adjust: none; }
+  .switch:checked::after { background: HighlightText; }
+  :where(input[type=checkbox]:not(.switch):indeterminate)::after { background: ButtonText; }
+  .pv { forced-color-adjust: none; }
 }

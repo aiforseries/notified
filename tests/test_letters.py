@@ -120,7 +120,7 @@ PAY, LEFT = {"parts": {"pay": True}}, {"parts": {"say_left": True}}
 def test_never_admits_by_itself():
     m = L.build("reply", ctx(), {})   # a payment date is there, but only the interest was worked out with it
     assert not block(m, "pay") and "accept" not in L.as_text(m) and next(p for p in m["parts"] if p["key"] == "pay")["on"] is False
-    assert said(L.build("reply", ctx(), PAY), "pay") == "We accept ₹1,20,000. It is being paid on 15 January 2027, with interest of ₹5,148."
+    assert said(L.build("reply", ctx(), PAY), "pay") == "We accept ₹1,20,000. It will be paid on 15 January 2027, with interest of ₹5,148."
     m = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": ""}}), {})
     assert not block(m, "pay") and "accept" not in L.as_text(m) and "admit" not in L.as_text(m).lower()
     on = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": ""}}), PAY)
@@ -195,6 +195,8 @@ def test_request():
     assert "1. Sales register" in t and t.endswith("Regards,\nAsha Rao\nRao & Menon, Chartered Accountants\n"), t
     assert field(L.build("request", ctx(job={"due": "2027-01-04"}), {}), "by")["value"] == "2027-01-01"
     assert field(L.build("request", ctx(job={"due": "2026-12-01"}), {}), "by")["value"] == "2026-12-31"   # never a day gone by
+    assert "The reply is due" not in L.as_text(L.build("request", ctx(job={"due": "2026-12-01"}), {})) and "The reply was due on 1 December 2026" in L.as_text(L.build("request", ctx(job={"due": "2026-12-01"}), {}))
+    assert "The reply was due on 1 December 2026" in L.as_text(L.build("time", ctx(job={"due": "2026-12-01"}), {})) and "was due" not in L.as_text(L.build("time", ctx(), {}))
     none = L.build("request", ctx(papers=[]), {})
     assert "papers" in none["missing"]
     try:

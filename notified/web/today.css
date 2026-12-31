@@ -40,7 +40,7 @@
 #view-today .is-update { cursor: pointer; }
 .row.is-update.is-selected { background: var(--select); }
 .row .flag-check { color: var(--amber); font-weight: 600; }
-.is-guide { margin: -8px 4px 20px; font-size: 12px; }
+.is-guide { margin: -8px 0 20px; font-size: 12px; }
 #view-today .tray.is-slim { margin: -8px 0 20px; }
 
 /* a filing: its name and what to know about it, how far it is, then its clients on one line */
@@ -68,7 +68,7 @@
 .sec-h .stamp { font-size: 11px; }
 #view-today aside .linkish { font-size: 13px; text-align: left; }
 
-.practice { display: flex; justify-content: space-between; align-items: center; gap: 20px; max-width: 860px; padding: 0 0 18px 4px; }
+.practice { display: flex; justify-content: space-between; align-items: center; gap: 20px; max-width: 860px; padding: 0 0 18px; }
 .practice p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
 
 /* first run: three steps, in the order they are done */
@@ -79,7 +79,7 @@
 .steps h2 { margin: 0; font: 400 21px/1.25 var(--serif); }
 .steps p { margin: 3px 0 0; color: var(--ink-2); max-width: 56ch; }
 .steps .r { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.skip { margin: 20px 0 0 4px; font-size: 13px; }
+.skip { margin: 20px 0 0; font-size: 13px; }
 
 /* the "Mark filed" sheet */
 #filed.is-many { width: min(600px, calc(100vw - 48px)); }
@@ -124,3 +124,4 @@
 #filed .sheet-actions { align-items: center; }
 .filed-count:not(:empty) { font-weight: 600; color: var(--ink); }
 @container main (max-width: 720px) { .hero-r { flex-direction: column-reverse; align-items: flex-end; gap: 8px; } }
+#view-today .row.is-done > .r { min-height: 28px; } /* the stamp takes the place of the button, and nothing under it moves */

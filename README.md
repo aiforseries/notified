@@ -2,7 +2,7 @@
 
 Free, open-source Windows app that pulls the latest Indian regulatory updates relevant to chartered accountants into one place: an in-app results browser, an Excel tracker, PDFs, full-text search and a client-ready digest. It also keeps your client list and works out what each client has to file, and by when, and takes a tax notice from the PDF to the reply.
 
-No account, no API keys, no subscription. Download `Notified.exe` from [Releases](https://github.com/aiforseries/notified/releases/latest), double-click, pick a period, click **Fetch updates**.
+No account, no API keys, no subscription. Download `Notified.exe` from [Releases](https://github.com/aiforseries/notified/releases/latest) and double-click it. The file is new and not signed, so Windows may show a blue warning: choose **More info**, then **Run anyway**. The SHA-256 of the file is beside it, to compare. Then add a client, or press **Fetch updates** to see what the regulators have published.
 
 ## What it covers (73 sources)
 
@@ -35,7 +35,7 @@ mca.gov.in and incometaxindia.gov.in block automated access, so they are reached
 - **Backup** – everything in one file, papers included if you want, and back again.
 - **Register** – every update as a dated register entry: regulator, type, reference number and title, newest first. Search titles, reference numbers *and the text inside downloaded PDFs*; filter by regulator, topic or owner. Tabs show what is Open, Action, Noted, Not relevant or on your Watchlist, with counts. Open an entry to read it beside the list, open it on the regulator's site or open the PDF, and stamp it with a status, owner, due date and notes. "Copy summary" gives text ready to paste in an email or WhatsApp.
 - **Fast triage** – `1`-`4` stamp the selected entry and move on, `x` selects for bulk stamping, assigning or due dates. `/` search, `↑ ↓` move, `Enter` open, `o` open on site, `Esc` close, `?` lists every shortcut.
-- **Deadlines** – entries with a due date, grouped Overdue / This week / Later, plus dates suggested from titles ("extended to 31st January 2027") that you accept with one click. Suggestions are deliberately cautious; a title without a clear deadline gets none, so they are not a complete list.
+- **Dates from updates** – a button in the register: entries with a due date, grouped Overdue / This week / Later, plus dates suggested from titles ("extended to 31st January 2027") that you accept with one click. Suggestions are deliberately cautious; a title without a clear deadline gets none, so they are not a complete list.
 - **Watchlist** – your own terms (a client's industry, a section, a form number), matched as whole words in titles, reference numbers and indexed PDF text. Matches lead the notification after a background check.
 - **Excel tracker** – `Latest fetch` (what you just fetched), `All updates` (history), `Events & notices` (webinars, courses, student and admin notices, kept out of the way) and `Sources` (what was checked, with links). Titles link to the official page; Status is a dropdown coloured like the app's stamps. Status / Owner / Due / Notes are kept across refreshes, whether you edit them in Excel or in the app; if both changed, the newer edit wins. Before v0.6 first rewrites your tracker it keeps a copy (`... (before v0.6).xlsx`); a tracker that can't be read is kept under a new name, never overwritten.
 - **Sources** – for each source, when it was last read successfully, the date of its latest item, and the error with a link to the site when it needs checking by hand.

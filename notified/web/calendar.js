@@ -92,8 +92,14 @@ window.Calendar = (() => {
   }
   const closed = (e) => !e.update && e.filings.every(F.isClosed);
   const nameOf = (e) => (e.update ? e.update.title : e.filings[0].name);
-  /** A day has room for a word or two, so the form is used where it is short and says what it is; the name is in the title. */
-  const shortOf = (e) => { if (e.update) return e.update.title; const { form, name } = e.filings[0], head = (form || "").split(/ \/ |,| and | \(/)[0]; return head && head.length < 19 && !/^(Regulation|Integrated|Reconciliation|ECR|Online|Challan)/.test(head) ? head.replace("TDS/TCS", "TDS") : name; };
+  /** A day has room for a word or two, so the form is used where it is short and says what it is; the name is in the title.
+      Where the form depends on the notice or the year, no form is named. */
+  const shortOf = (e) => {
+    if (e.update) return e.update.title;
+    const { form, name } = e.filings[0], head = (form || "").split(/ \/ |,| and | \(/)[0];
+    if (/ or /.test((form || "").slice(head.length))) return name.replace(/^Reply to the (.+) notice$/, "$1 reply").replace(/^./, (x) => x.toUpperCase());
+    return head && head.length < 19 && !/^(Regulation|Integrated|Reconciliation|ECR|Online|Challan)/.test(head) ? head.replace("TDS/TCS", "TDS") : name;
+  };
   const groupOf = (list, s) => list.find((e) => (s.id ? e.id === s.id : e.date === s.date && e.filings?.some((f) => f.key === s.key && (s.clientId == null || String(f.clientId) === String(s.clientId)))));
 
   /* ---------------- the page ---------------- */
@@ -117,8 +123,8 @@ window.Calendar = (() => {
     } else F.refresh(data.filings.concat(overdue));
   }
   const headHtml = (said, wait = false) => `<header class="head"><div><h1 tabindex="-1" data-home>Calendar</h1><p class="head-sub">${Whose.name && clientId == null ? `<b>${esc(Whose.name)}'s work.</b> ${Whose.allBtn()} ` : ""}${said}Dates are a guide; confirm on the official site.</p></div>
-        <div class="head-tools">${clients.length || wait ? `<button class="btn btn-quiet" data-act="manual">Add a date</button><button class="btn" data-act="event">Record an event</button>` : `<button class="btn btn-quiet" data-act="add">Add client</button>`}</div></header>`;
-  const barHtml = () => `<div class="filters cal-bar">${view === "month" ? `<div class="cal-nav"><button class="icon-btn" data-act="prev" aria-label="Previous month" title="Previous month (Page Up)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button><h2 aria-live="polite">${MONTHS_LONG[month.getMonth()]} ${month.getFullYear()}</h2><button class="icon-btn" data-act="next" aria-label="Next month" title="Next month (Page Down)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>${iso(month) === iso(monthStart(N.today)) ? "" : `<button class="linkish" data-act="today">Today</button>`}</div>` : `<h2 class="cal-h">What is due</h2>`}
+        <div class="head-tools">${clients.length || wait ? `<button class="btn btn-quiet" data-act="manual">Add a date</button><button class="btn" data-act="event">Record an event</button>` : ""}</div></header>`;
+  const barHtml = () => `<div class="filters cal-bar">${view === "month" ? `<div class="cal-nav"><button class="icon-btn" data-act="prev" aria-label="Previous month" title="Previous month (Page Up)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button><h2 aria-live="polite"><span class="cal-long">${MONTHS_LONG[month.getMonth()]}</span><span class="cal-brief">${MONTHS[month.getMonth()]}</span> ${month.getFullYear()}</h2><button class="icon-btn" data-act="next" aria-label="Next month" title="Next month (Page Down)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>${iso(month) === iso(monthStart(N.today)) ? "" : `<button class="linkish" data-act="today">Today</button>`}</div>` : `<h2 class="cal-h">What is due</h2>`}
         ${Whose.html("whoseCal")}<select id="calClient" aria-label="Client"><option value="">All clients</option>${clients.filter((c) => Whose.is(c.owner) || c.id === clientId).map((c) => `<option value="${esc(c.id)}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
         <select id="calArea" aria-label="Area"><option value="">All areas</option>${S.boot.areas.map((a) => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
         <div class="seg" role="radiogroup" aria-label="Show as"><button role="radio" data-act="view" data-v="month" aria-checked="${view === "month"}">Month</button><button role="radio" data-act="view" data-v="list" aria-checked="${view === "list"}">List</button></div></div>`;
@@ -198,20 +204,20 @@ window.Calendar = (() => {
       <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, plural(g.filings.length, "client")].filter(Boolean).join(", "))}</p>
       <p class="fp-meta">Answer for each client to see whether this applies.</p>${g.filings.length > 2 && F.question(f.maybe[0]) ? `<div class="fp-main"><button class="btn btn-quiet" data-act="ask-many" data-k="${esc(f.maybe[0])}">Answer for all clients at once</button></div>` : ""}${[...by].map(([k, xs]) => { const q = F.question(k);
         return `<section><h3>${esc(q?.text || options(xs[0], k))}</h3>${q?.help ? `<p>${esc(q.help)}</p>` : ""}<ul class="cal-who">${xs.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${
-          q ? `<span class="fp-acts cal-yn" role="group" aria-label="${esc(x.clientName)}">${F.answerButtons(k)}</span>` : `<button class="linkish" data-act="one">Check</button>`}</li>`).join("")}</ul></section>`; }).join("")}</div>`;
+          q ? `<span class="fp-acts cal-yn" role="group" aria-label="${esc(x.clientName)}">${F.answerButtons(k)}</span>` : `<button class="linkish" data-act="one"${F.tells("Check", x)}>Check</button>`}</li>`).join("")}</ul></section>`; }).join("")}</div>`;
   }
   const options = (f, k) => f.questions?.[f.maybe.indexOf(k)] || "Check if this applies";
   /** After an answer: the next client that still has to be answered, in the place of the one that left the list. */
   async function answer(b, f) {
     const at = $$(".cal-yn").indexOf(b.closest(".cal-yn"));
-    $$("button", b.parentElement).forEach((x) => (x.disabled = true));
+    const free = N.hold(...$$("button", b.parentElement));
     try {
       await F.setFact(f.clientId, b.dataset.k, b.dataset.v, false);
       N.changed();
       await loading;
       const left = $$(".cal-yn");
       (left.length ? $("button", left[Math.min(at, left.length - 1)]) : (F.isOpen() && $("#filingPane [data-home]")) || $("#calSide [data-home]") || $("[data-home]", root()))?.focus({ preventScroll: true });
-    } catch (e) { $$("button", b.parentElement).forEach((x) => (x.disabled = false)); fail("Not saved.", e); }
+    } catch (e) { free(); fail("Not saved.", e); }
   }
   const stillOf = (e) => { const n = e.filings.length, open = e.filings.filter((f) => !F.isClosed(f)).length; return !open ? `Done for all ${n} clients` : open < n ? `${open} of ${n} clients still open` : `${n} clients`; };
   function dayHtml(list) {
@@ -221,7 +227,7 @@ window.Calendar = (() => {
   }
   function updateHtml(g) {
     const r = g.update;
-    return `<div class="fp" data-keep="panel" data-uid="${esc(r.uid)}">${dateHead(g.date, false)}<h2 tabindex="-1" data-home>${esc(r.title)}</h2>
+    return `<div class="fp" data-keep="panel" data-uid="${esc(r.uid)}">${dateHead(g.date, false)}<h2 tabindex="-1" data-home>${N.whole(r.title)}</h2>
       <p class="fp-meta">${esc([r.regulator, r.type, r.ref].filter(Boolean).join(", "))}</p>
       ${g.tip ? `<div class="fp-box"><h3>This date was read from the title</h3><p>Check the document before you rely on it.</p><div class="fp-acts"><button class="btn btn-small" data-act="tip-use">Set due date</button><button class="btn btn-quiet btn-small" data-act="tip-no">Not a deadline</button></div></div><button class="btn btn-quiet" data-act="update">Read the update</button>`
       : `<div class="fp-main"><button class="btn" data-act="up-done">Mark done</button><button class="btn btn-quiet" data-act="update">Read the update</button></div>`}
@@ -262,12 +268,12 @@ window.Calendar = (() => {
       <div class="r"><span class="pill${on ? " is-on" : ask ? " is-warn" : ""}">${on ? `${on} of ${g.length} ticked` : `${g.length} ${done ? (f.task ? "done" : "closed") : ask ? "to check" : `open${doneOf(f) ? `, ${doneOf(f)} done` : ""}`}`}</span></div></div>${shut ? "" : g.map((x) => { const id = F.idOf(x);
         return `<div class="row fl-row has-tick cal-c${F.current() && F.idOf(F.current()) === id ? " is-cur" : ""}" data-f="${esc(id)}" style="--c:${F.color(x)}">${done || ask ? "<span></span>" : `<input type="checkbox" data-act="tick"${picks.has(id) ? " checked" : ""} aria-label="Select ${esc(x.name)}, ${esc(x.clientName)}">`}<i></i><span></span>
       <button class="cl" data-act="open">${N.monogram({ id: x.clientId, name: x.clientName })}<span class="one-line">${esc(x.clientName)}</span>${x.ack ? `<small>${esc(x.ack)}</small>` : ""}</button>
-      <div class="r">${done ? F.stampOf(x) : ask ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : x.jobId ? Work.goBtn(x.jobId) : `<button class="btn btn-quiet btn-small" data-act="file">${F.verb(x)}</button>`}</div></div>`; }).join("")}`;
+      <div class="r">${done ? F.stampOf(x) : ask ? `<button class="btn btn-quiet btn-small" data-act="open"${F.tells("Check", x)}>Check</button>` : x.jobId ? Work.goBtn(x.jobId, F.tells("Continue", x)) : `<button class="btn btn-quiet btn-small" data-act="file"${F.tells(F.verb(x), x)}>${F.verb(x)}</button>`}</div></div>`; }).join("")}`;
   }
   function updateRow(r, tip) {
     const date = tip ? r.suggestedDue : r.due, n = daysUntil(date);
     return `<div class="row fl-row is-update has-tick" data-uid="${esc(r.uid)}" data-f="u-${esc(r.uid)}" style="--c:var(--violet)"><span></span><i></i><div class="a">${esc(N.fmtDate(date, "short"))}<small class="${n < 0 ? "is-bad" : ""}">${esc(N.relDay(n))}</small></div>
-      <div><button class="t" data-act="update">${esc(r.title)}</button><div class="s"><span>${esc(r.regulator)}, from an update</span>${r.owner ? `<span>${esc(r.owner)}</span>` : ""}</div></div>
+      <div><button class="t" data-act="update">${N.whole(r.title)}</button><div class="s"><span>${esc(r.regulator)}, from an update</span>${r.owner ? `<span>${esc(r.owner)}</span>` : ""}</div></div>
       <div class="r">${tip ? `<button class="btn btn-quiet btn-small" data-act="tip-use">Set due date</button><button class="linkish" data-act="tip-no">Not a deadline</button>` : `<button class="btn btn-quiet btn-small" data-act="up-done">Mark done</button>`}</div></div>`;
   }
   const everyOpen = () => { const seen = new Map(); [...(data.overdue || []), ...data.filings.filter((f) => F.days(f) >= 0)].forEach((f) => { if (!F.isClosed(f) && !F.asks(f)) seen.set(F.idOf(f), f); }); return [...seen.values()]; };
@@ -295,9 +301,10 @@ window.Calendar = (() => {
     dlg.onsubmit = async (e) => {
       e.preventDefault();
       const go = $("button.btn:not(.btn-quiet)", dlg), err = $(".form-error", dlg);
-      err.hidden = true; go.disabled = true;
+      err.hidden = true;
+      const free = N.hold(go);
       try { await onSubmit(); } catch (x) { err.textContent = x.message; err.hidden = false; }
-      go.disabled = false;
+      free();
     };
     dlg.showModal();
   }
@@ -337,7 +344,7 @@ window.Calendar = (() => {
     offers = found;
     if (N.view === "calendar" && data) paint();
   }
-  const offerHtml = (o) => `<div class="cal-offer" data-uid="${esc(o.uid)}"><div><b>An update may move a date</b><p>${esc(o.title)}</p><p>It mentions ${esc(N.fmtDate(o.newDate))}. ${plural(o.filings.length, "open filing")} may be affected.</p></div>
+  const offerHtml = (o) => `<div class="cal-offer" data-uid="${esc(o.uid)}"><div><b>An update may move a date</b><p>${N.whole(o.title)}</p><p>It mentions ${esc(N.fmtDate(o.newDate))}. ${plural(o.filings.length, "open filing")} may be affected.</p></div>
     <div class="cl-acts"><button class="btn btn-small" data-act="offer">Review</button><button class="btn btn-quiet btn-small" data-act="offer-no">Ignore</button></div></div>`;
   /** The sheet is app.js's, the same one the reading pane opens: nothing moves until filings are ticked there. */
   async function extension(uid) {

@@ -319,9 +319,9 @@ def _figures(ctx: dict, L: _Letter, keys: set[str]):
         if L.part("pay", "Accept what is left and say when it is paid", False):
             L.fields["pay_on"]["missing"] = not L.has("pay_on")
             on = _day(L.fields["pay_on"]["value"])
-            verb = "was paid" if on and on < today else "is being paid"
+            day = "is being paid today, on" if on == today else "was paid on" if on and on < today else "will be paid on"
             interest = ", with interest of {interest}" if "interest" in keys and f.get("use_interest", True) else ""
-            L.add("pay", "p", "We accept {left}. It " + verb + " on {pay_on}" + interest + ".", "pay")
+            L.add("pay", "p", "We accept {left}. It " + day + " {pay_on}" + interest + ".", "pay")
 
 
 def _request(ctx: dict, L: _Letter) -> dict:
@@ -355,7 +355,9 @@ def _request(ctx: dict, L: _Letter) -> dict:
     if not want:
         L.add("papers", "p", [{"f": "papers", "t": "Papers needed from the client", "missing": True}])
     if L.has("due"):
-        L.add("due", "p", "The reply is due on {due}, and we need time to go through the papers before that.")
+        gone = _day(L.fields["due"]["value"])
+        L.add("due", "p", "The reply was due on {due}, so please send the papers as early as you can." if gone and gone < today
+              else "The reply is due on {due}, and we need time to go through the papers before that.")
     if L.part("how", "Say how to send them", True):
         L.add("how", "p", "Scans or Excel files by email are fine. If a paper does not exist or does not apply, please tell us.", "how")
     L.field("signatory", "Signed by", auto=job.get("handler") or client.get("owner"))
@@ -379,7 +381,8 @@ def _more_time(ctx: dict, L: _Letter) -> dict:
     if ids:
         L.add("ids", "p", "\n".join(f"{L.fields[k]['label']}: {{{k}}}" for k in ids))
     L.add("salute", "p", "Respected Sir or Madam,")
-    L.add("opening", "p", "We refer to the notice mentioned above. The reply is due on {due}.")
+    gone = _day(L.fields["due"]["value"])
+    L.add("opening", "p", f"We refer to the notice mentioned above. The reply {'was' if gone and gone < today else 'is'} due on {{due}}.")
     want = _awaited(ctx)
     L.add("why", "p", ("We are still collecting some of the records needed for a complete reply." if want else "We need more time to prepare a complete reply.")
           + " We request time until {more_time} to submit it.")

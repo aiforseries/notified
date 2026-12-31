@@ -98,10 +98,10 @@ window.Today = (() => {
   const markLabel = (g, n) => `Mark ${n ? `${num(n)} ` : ""}${g.filings[0].task ? "done" : "filed"}`;
   /** The one thing to press for a filing, the same in its row and in the head. */
   function doBtn(g, gold = false) {
-    const f = g.filings[0], open = g.filings.filter((x) => !isFiled(x)), cls = gold ? "btn btn-gold" : "btn btn-quiet btn-small", say = gold ? ` data-g="${esc(g.id)}" title="${esc(f.name)}"` : "";
-    if (unsure(f)) return `<button class="${cls}" data-act="open"${say}>${gold ? "Answer questions" : "Check"}</button>`;
-    if (open.length === 1 && g.filings.length === 1 && f.jobId) return gold ? `<button class="${cls}" data-work="open" data-id="${esc(f.jobId)}" title="${esc(f.name)}">Continue</button>` : Work.goBtn(f.jobId);
-    return `<button class="${cls}" data-act="file"${say}>${Filings.verb(f)}</button>`;
+    const f = g.filings[0], open = g.filings.filter((x) => !isFiled(x)), cls = gold ? "btn btn-gold" : "btn btn-quiet btn-small", say = (label) => (gold ? ` data-g="${esc(g.id)}" title="${esc(f.name)}"` : Filings.tells(label, f, g.filings.length === 1));
+    if (unsure(f)) return `<button class="${cls}" data-act="open"${say("Check")}>${gold ? "Answer questions" : "Check"}</button>`;
+    if (open.length === 1 && g.filings.length === 1 && f.jobId) return gold ? `<button class="${cls}" data-work="open" data-id="${esc(f.jobId)}" title="${esc(f.name)}">Continue</button>` : Work.goBtn(f.jobId, say("Continue"));
+    return `<button class="${cls}" data-act="file"${say(Filings.verb(f))}>${Filings.verb(f)}</button>`;
   }
   /** The open notice whose reply date a filing is. */
   const noticeOf = (f) => (f.jobId && !isFiled(f) && list(home.work).find((j) => j.id === f.jobId)) || null;
@@ -134,7 +134,7 @@ window.Today = (() => {
     const marks = stampsFor({ ...u, new: false, late: false });
     return `<div class="row is-update" data-uid="${esc(u.uid)}" id="t_${esc(u.uid)}" style="--c:${c}"><i></i>
       <div class="a">${esc(u.regulator)}<small>${esc(u.type || "Update")}</small></div>
-      <div><button class="t" data-act="update">${esc(u.title)}</button>
+      <div><button class="t" data-act="update">${N.whole(u.title)}</button>
         ${!cl.length ? "" : wide.has(u.uid) ? `<div class="s">${who.map(whoBtn).join("")}<button class="linkish" data-act="less" aria-expanded="true">Show fewer</button></div>` : whoLine(who)}</div>
       <div class="r">${marks}</div></div>`;
   }
@@ -545,7 +545,8 @@ window.Today = (() => {
         const fail = (t) => { err.textContent = t; err.hidden = false; };
         const wrong = !on || oddDate($("#filedOn")) ? `Enter the date it was ${word}.` : on > S.boot.today ? "That date is in the future." : "";
         if (!N.invalid(dlg, wrong ? [[$("#filedOn"), wrong]] : [])) return;
-        saving = true; go.disabled = true;
+        saving = true;
+        const free = N.hold(go);
         const acks = list.map((f) => $(`#filedList [data-ack="${filings.indexOf(f)}"]`)?.value.trim() || "");
         try {
           const res = await N.call("set_filings", list.map((f) => ({ clientId: f.clientId, key: f.key })), { state: "filed", filedOn: on });
@@ -566,7 +567,7 @@ window.Today = (() => {
           }), keep: true });
           N.changed();
         } catch (x) { fail(`Not saved. ${x.message}`); }
-        saving = false; go.disabled = false;
+        saving = false; free();
       };
       const form = $("#filedForm"), closed = () => {
         form.removeEventListener("submit", submit); dlg.removeEventListener("change", sync); dlg.removeEventListener("input", onType); dlg.removeEventListener("keydown", onKeys); dlg.removeEventListener("click", onRange); dlg.removeEventListener("click", onSeg); dlg.removeEventListener("keydown", onArrows); dlg.removeEventListener("close", closed);
