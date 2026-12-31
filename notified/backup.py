@@ -85,9 +85,9 @@ def _pack(z: zipfile.ZipFile, name: str, p: Path) -> dict:
     return {"sha256": h.hexdigest(), "size": size}
 
 
-def make(out_dir: Path, settings: Settings, target: Path, papers: bool = True) -> dict:
-    """Write the backup to `target` (complete or not at all). papers: with the files under Papers. Returns {path, size,
-    clients, updates, stamps, papers: how many files}."""
+def make(out_dir: Path, settings: Settings, target: Path, papers: bool | set[str] = True) -> dict:
+    """Write the backup to `target` (complete or not at all). papers: with the files under Papers, or only these.
+    Returns {path, size, clients, updates, stamps, papers: how many files}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     target.parent.mkdir(parents=True, exist_ok=True)
     part = target.with_name(target.name + ".part")
@@ -108,20 +108,29 @@ def make(out_dir: Path, settings: Settings, target: Path, papers: bool = True) -
         counts = _counts(t / DB)
         manifest = {"app": "Notified", "format": FORMAT, "version": __version__, "made": datetime.now().isoformat(timespec="seconds"),
                     **counts, "files": {n: {"sha256": _sha(p), "size": p.stat().st_size, "mtime_ns": p.stat().st_mtime_ns} for n, p in files.items()}}
-        found = pp.walk(out_dir) if papers else []
-        manifest["papers"] = len(found)
         try:
             with zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED) as z:
                 for n, p in files.items():
                     z.write(p, n)
-                for rel, p in found:
-                    if p.resolve() != part.resolve():   # the backup may be saved under Papers itself
-                        manifest["files"][PAPERS + rel] = _pack(z, PAPERS + rel, p)
+                seen: dict[str, str] = {}
+                for _ in range(2 if papers else 0):   # again at the end, for what was moved or saved anew while this ran
+                    for rel, p in pp.walk(out_dir):
+                        # the backup may be saved under Papers itself
+                        if PAPERS + rel in manifest["files"] or papers is not True and rel not in papers or p.resolve() == part.resolve():
+                            continue
+                        if pp.same(rel) in seen:
+                            raise Problem(f"Two papers have the same name but for capital letters: {p.name}. Rename one of them and make the backup again.")
+                        try:
+                            manifest["files"][PAPERS + rel] = _pack(z, PAPERS + rel, p)
+                        except FileNotFoundError:   # removed, or being saved
+                            continue
+                        seen[pp.same(rel)] = rel
+                manifest["papers"] = len(seen)
                 z.writestr(MANIFEST, json.dumps(manifest, indent=2))
             os.replace(part, target)
         finally:
             part.unlink(missing_ok=True)
-    return {"path": str(target), "size": target.stat().st_size, **counts, "papers": len(found)}
+    return {"path": str(target), "size": target.stat().st_size, **counts, "papers": manifest["papers"]}
 
 
 def unpack(path: Path, into: Path) -> dict:
@@ -135,7 +144,7 @@ def unpack(path: Path, into: Path) -> dict:
             if MANIFEST not in names or DB not in names:
                 raise Problem(NOT_OURS)
             kept = [n for n in names if n.startswith(PAPERS)]
-            if set(names) - ALLOWED - set(kept) or len(names) != len(set(names)) or len({n.casefold() for n in kept}) != len(kept) or not all(
+            if set(names) - ALLOWED - set(kept) or len(names) != len(set(names)) or len({pp.same(n) for n in kept}) != len(kept) or not all(
                     pp.good(n[len(PAPERS):]) for n in kept):
                 raise Problem("That backup has files in it that don't belong there, so it was not used.")
             if sum(i.file_size for i in infos if not i.orig_filename.startswith(PAPERS)) > MAX_BYTES or len(kept) > MAX_FILES or (
@@ -200,14 +209,17 @@ def look(path: Path) -> dict:
                 "papers": sum(n.startswith(PAPERS) for n in m["files"]), "papersSize": sum(f["size"] for n, f in m["files"].items() if n.startswith(PAPERS))}
 
 
-def _keep_current(out_dir: Path, settings: Settings) -> Path | None:
-    """A backup of what is there now; if the history is too damaged for that, plain copies of the files."""
+def _keep_current(out_dir: Path, settings: Settings, replaced: set[str]) -> Path | None:
+    """A backup of what is there now, with the papers that will be replaced (the others stay where they are); if the
+    history is too damaged for that, plain copies of the files."""
     if not any((out_dir / n).exists() for n in (DB, *IN_FOLDER)):
         return None
-    now = datetime.now()
-    target = out_dir / "Before restore" / default_name(now).replace(".zip", f"{now:%S}.zip")
+    now, n = datetime.now(), 1
+    name = default_name(now).replace(".zip", f"{now:%S}")
+    while (target := out_dir / "Before restore" / f"{name}{f' {n}' if n > 1 else ''}.zip").exists():   # it may be the one being restored
+        n += 1
     try:
-        make(out_dir, settings, target, papers=False)   # they stay where they are
+        make(out_dir, settings, target, papers=replaced)
         return target
     except (sqlite3.DatabaseError, Problem) as e:
         log.warning("backup before restore: %s", e)
@@ -257,6 +269,7 @@ def copy_to(out_dir: Path, new_dir: Path):
         raise Problem("That folder already has Notified data in it. Nothing was copied.")
     new_dir.mkdir(parents=True, exist_ok=True)
     found = pp.walk(out_dir)
+    pp.fits(new_dir, (rel for rel, _ in found))
     _room(new_dir, sum(p.stat().st_size for _, p in found))
     placed: tuple = ([], [])
     done: list[Path] = []
@@ -327,8 +340,12 @@ def restore(path: Path, out_dir: Path, settings: Settings) -> dict:
         new.mkdir()
         old.mkdir()
         m = unpack(path, new)
-        _room(out_dir, sum(f["size"] for n, f in m["files"].items() if n.startswith(PAPERS)))
-        kept = _keep_current(out_dir, settings)
+        want = {n[len(PAPERS):]: f for n, f in m["files"].items() if n.startswith(PAPERS)}
+        pp.fits(out_dir, want)
+        have = {rel: p for rel in want if (p := pp.locate(out_dir, rel)).is_file()}
+        replaced = {rel for rel, p in have.items() if p.stat().st_size != want[rel]["size"] or pp.known(p) != want[rel]["sha256"]}
+        _room(out_dir, sum(f["size"] for rel, f in want.items() if rel not in have or rel in replaced) + sum(have[rel].stat().st_size for rel in replaced))
+        kept = _keep_current(out_dir, settings, replaced)
         swapped: list[str] = []
         placed: tuple = ([], [])
         try:

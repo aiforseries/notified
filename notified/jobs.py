@@ -206,8 +206,20 @@ def same_ref(ref: str) -> str:
 
 # ---------------------------------------------------------------- the rows
 
+def data_of(row: dict) -> dict:
+    """What a row of jobs or job_letters holds. One that is damaged counts as empty, so that the rest still opens."""
+    try:
+        got = json.loads(row["data"] or "{}")
+        if isinstance(got, dict):
+            return got
+    except ValueError:
+        pass
+    log.error("row %s of the notices is damaged", row["id"])
+    return {}
+
+
 def load(st: Store, **where) -> list[dict]:
-    return [{**r, "data": json.loads(r["data"] or "{}")} for r in st.rows("jobs", **where)]
+    return [{**r, "data": data_of(r)} for r in st.rows("jobs", **where)]
 
 
 def by_filing(st: Store) -> dict[tuple[int, str], int]:
@@ -304,8 +316,13 @@ def follow_event(st: Store, eng: Engine, old: dict, new: dict) -> list[tuple]:
             data.pop("moreTime", None)
         keys = [f["key"] for f in eng.event_filings(eng.clients[cid], {**new, "id": rid}, preview=True)]
         f = filing_of(eng, j)
-        if keys and j["filing_key"] not in keys and (not f or f["state"] == OPEN):
+        if keys and j["filing_key"] not in keys and (not f or f["state"] != FILED):   # a filed one stays on record as it was
             more["filing_key"] = keys[0]
+            state = eng.states[cid].get(j["filing_key"])
+            if state:   # closed, or with a reply date of its own: so is the one that takes its place
+                own = {"due_override": "", "moved_by": ""} if new["date"] != old["date"] else {}
+                out += [("filings_state", {"client_id": cid, "filing_key": keys[0]}, {**{k: v for k, v in state.items() if k not in ("client_id", "filing_key", "updated")}, "snap": "", "steps": "", **own}),
+                        ("filings_state", {"client_id": cid, "filing_key": j["filing_key"]}, None)]
         if data != j["data"] or more:
             out.append(data_row(j, data, **more))
     return out
@@ -357,6 +374,7 @@ class Desk:
         if more and more.get("to") == due:
             note = f"Was {nice(date.fromisoformat(more['was']))}.{_stop(more.get('reason'))}"
         event = re.match(r"event:(\d+)\|", j["filing_key"])
+        d = d if d.get("title") else {**d, "title": kind["short"]}   # a damaged one can still be opened and deleted
         out = {"id": j["id"], "clientId": j["client_id"], "clientName": self.eng.clients[j["client_id"]]["name"], "kind": j["kind"], "kindName": kind["name"],
                "area": kind["area"], **{k: d.get(k) or "" for k in ("title", "ref", "dated", "period", "to", "asked", "handler")}, "due": due, "dueNote": note,
                "state": state, "step": step, "steps": [{"key": k, "name": n, "done": state != "open" or names.index(k) < names.index(step)} for k, n in steps],

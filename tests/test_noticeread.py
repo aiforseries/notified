@@ -21,13 +21,13 @@ TODAY = date(2026, 12, 30)
 REAL = Path(nr.__file__).with_name("notices.json")
 
 
-def k(id_, area, forms=(), sections=(), words=(), figures="none"):
-    return {"id": id_, "area": area, "forms": list(forms), "sections": list(sections), "words": list(words), "figures": figures}
+def k(id_, area, forms=(), sections=(), words=(), figures="none", interest=False):
+    return {"id": id_, "area": area, "forms": list(forms), "sections": list(sections), "words": list(words), "figures": figures, "interest": interest}
 
 
 KINDS = [
     k("asmt10", "GST", ["ASMT-10"], [], ["discrepancies in the return after scrutiny"], "compare"),
-    k("drc01", "GST", ["DRC-01"], [], ["summary of show cause notice"], "demand"),
+    k("drc01", "GST", ["DRC-01"], [], ["summary of show cause notice"], "demand", True),
     k("drc01a", "GST", ["DRC-01A"], [], [], "demand"),
     k("drc01b", "GST", ["DRC-01B"], [], ["difference in liability reported"], "compare"),
     k("drc01c", "GST", ["DRC-01C"], [], [], "compare"),
@@ -183,7 +183,7 @@ def test_drc01():
     assert f["gstin"] == MEERA and f["clientId"] == 1, f   # neither the office's own GSTIN nor the supplier's, who is a client too
     assert f["ref"] == "ZD2712260456789" and f["dated"] == "2026-12-20" and f["reply_by"] == "2027-01-20", f
     assert f["period"] == "April 2023 to March 2024", f["period"]
-    assert f["amounts"] == {"shown": None, "paid": None, "claimed": 256000}, f["amounts"]
+    assert f["amounts"] == {"shown": None, "paid": None, "claimed": 200000}, f["amounts"]   # the tax: interest is worked out on it
     assert f["to"].startswith("Deputy Commissioner of State Tax"), f["to"]
     g = read(drc01(due=""))   # the date of an earlier letter and of the hearing are no reply dates
     assert g["found"]["reply_by"] == "" and g["days"] is None, g["found"]["reply_by"]
@@ -293,6 +293,105 @@ def test_clients():
     assert g["found"]["clientId"] is None and g["because"]["client"] == "" and g["found"]["pan"] == "ABCPR1111K"
 
 
+def gst(form: str, body: str, *, head="", to=f"GSTIN: {MEERA}\nName: Meera Textiles LLP", table=None, widths=None, after="") -> dict:
+    p = Page().text(form, "C").text(f"{head}Reference No.: ZD271226060606X          Date: 20/12/2026\nTo\n{to}").text(body)
+    if table:
+        p.table(table, widths)
+    return read(p.text(after or "You are directed to explain by 20/01/2027.").raw(), kinds=REAL_KINDS)
+
+
+REAL_KINDS = json.loads(REAL.read_text(encoding="utf-8"))["kinds"]
+SCRUTINY = "FORM GST ASMT-10\n[See rule 99(1)]\nNotice for intimating discrepancies in the return after scrutiny"
+
+
+def test_whose_notice_it_is():
+    """A client that the notice only speaks of is not the one it was sent to."""
+    office = "OFFICE OF THE SUPERINTENDENT OF CENTRAL TAX, RANGE II, SURAT\nF.No. GEXCOM/AE/445/2026        Date: 18.12.2026\nTo,\n"
+    ask = "You are requested to submit copies of the invoices on or before 05.01.2027."
+
+    def who(text):
+        g = read(Page().text(text).raw())
+        return g["found"]["clientId"], g["found"]["gstin"], g["found"]["name"], g["because"]["client"]
+    zenith = "M/s Zenith Electricals,\nSurat\nSubject: GST - Letter calling for information - reg.\n"
+    assert who(f"{office}{zenith}M/s Sample Supplies Pvt Ltd (GSTIN {SUPPLIER}) have shown outward supplies to you. {ask}") == (None, "", "Zenith Electricals", "")
+    assert who(f"{office}{zenith}It is learnt that you had dealings with M/s Orchid Tools & Dies Ltd. {ask}") == (None, "", "Zenith Electricals", "")
+    # both are clients: the one it is written to
+    for wrap in (" ", "\n"):
+        assert who(f"{office}M/s Meera Textiles LLP,\nPlot 18, Bhiwandi\nInquiry in connection with{wrap}M/s Sample Supplies Pvt Ltd (GSTIN {SUPPLIER}). You are to appear on 05/01/2027.") == (1, "", "", "Name matches")
+    # written to one client, but with the number of another: nobody
+    assert who(f"{office}M/s Meera Textiles LLP\nGSTIN: {SUPPLIER}\nSubject: GST return\nSir,\n{ask}")[0] is None
+    # the PAN of the party the information is about
+    g = read(income("133(6)", "In connection with proceedings in the case of M/s Orchid Tools & Dies Ltd, PAN: AABCO1212A for A.Y. 2024-25, you are requested to furnish your ledger on or before 06/01/2027."))
+    assert (g["found"]["clientId"], g["found"]["pan"]) == (2, "AABCK4321D"), g["found"]
+    g = read(income("133(6)", "In connection with the proceedings in the case of M/s Orchid Tools & Dies Ltd you are requested to furnish your ledger.", name="ZENITH ELECTRICALS", pan="AAEFZ4455Q"))
+    assert (g["found"]["clientId"], g["found"]["pan"]) == (None, "AAEFZ4455Q"), g["found"]
+
+
+def test_orders_and_other_sections():
+    """The kind chooses the letter and the time limit, so an order must not pass for a notice."""
+    def kind(section, body, title="Notice"):
+        return read(income(section, body, title=title), kinds=REAL_KINDS)["found"]["kind"]
+    assert kind("270A", "Penalty of Rs. 2,40,000 is levied. An appeal lies within 30 days.", "Order") == ""
+    assert kind("143(3)", "Your return was selected for scrutiny and notice under section 143(2) was issued on 20/06/2026.", "Assessment Order") == ""
+    assert kind("156", "A sum of Rs. 5,67,890 is payable. Penalty proceedings u/s 270A initiated separately.", "Notice of demand") == ""
+    assert kind("144B", "Why the variation should not be made. Penalty proceedings u/s 270A shall also be initiated.", "Show Cause Notice") == ""
+    assert kind("201(1)", "TDS was not deducted on rent. Penalty proceedings u/s 271C may follow.", "Show cause notice") == ""
+    assert kind("142(1)", "Submit by 08/01/2027.", "Subject: Scrutiny proceedings - Notice under section 143(2) dated 01/08/2026 - Notice") == "it_142_1"
+    assert kind("270A", "Show cause why an order imposing a penalty should not be made.", "Notice for penalty") == "it_penalty"
+    for form in ("FORM GST DRC-07\nSummary of the order", "Form GST REG-19\nOrder for Cancellation of Registration", "FORM GST ASMT-13\nAssessment order under section 62"):
+        assert gst(form, "Order under section 73. Show cause notice: DRC-01 dated 20/09/2026 and Show Cause Notice for Cancellation of Registration.")["found"]["kind"] == "", form
+    p = Page().text("OFFICE OF THE ASSISTANT COMMISSIONER (ST)", "C").text(f"GSTIN: {MEERA}/2023-24      Dated: 21.12.2026\nTvl. Meera Textiles LLP\nSub: TNGST Act 2017 - Show cause notice under section 73(1) - issued - regarding\n"
+        "Ref: 1) Notice in Form ASMT 10 dated 11.08.2026\n     2) DRC 01A dated 14.10.2026\nOn scrutiny, excess ITC of Rs.3,20,000/- was noticed. File your objections within 30 days from the date of receipt of this notice.")
+    g = read(p.raw(), kinds=REAL_KINDS)
+    assert (g["found"]["kind"], g["found"]["clientId"], g["days"]) == ("gst_drc_01", 1, 30), g["found"]
+    p = Page().text("PROFESSION TAX OFFICE", "C").text("Notice No: PT/2026/8812  Date: 01/12/2026\nTo Orchid Tools & Dies Ltd\nShort payment of profession tax of Rs. 12,500. Reply within ten days with GST and TDS records.")
+    assert read(p.raw(), kinds=REAL_KINDS)["found"]["kind"] == ""
+
+
+def test_the_right_amount():
+    amounts = lambda *a, **k: tuple(gst(*a, **k)["found"]["amounts"].values())  # noqa: E731
+    w = [30, 50, 35, 30, 30]
+    # the value of the supplies is not added to the tax
+    rows = [["Tax period", "Particulars", "Taxable value", "CGST", "SGST"], ["2022-23", "As per GSTR-1", "50,00,000", "4,50,000", "4,50,000"],
+            ["2022-23", "As per GSTR-3B", "40,00,000", "3,60,000", "3,60,000"], ["2022-23", "Difference", "10,00,000", "90,000", "90,000"]]
+    assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=w) == (900000, 720000, 180000)
+    rows = [["Particulars", "Taxable turnover (Rs.)"], ["As per GSTR-1", "50,00,000"], ["As per GSTR-3B", "40,00,000"], ["Difference in taxable turnover", "10,00,000"]]
+    assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[90, 50]) == (None, None, None)
+    # one item of several is not the whole
+    rows = [["Sl", "Discrepancy", "Tax involved (Rs.)"], ["1", "Difference between GSTR-1 and GSTR-3B", "1,10,000"], ["2", "ITC on supplies from cancelled dealers", "3,25,000"]]
+    assert amounts(SCRUTINY, "The following is noticed:", table=rows, widths=[12, 110, 40]) == (None, None, None)
+    assert amounts(SCRUTINY, "1. Short payment of tax as per GSTR-3B against GSTR-1: 1,10,000\n2. Reverse charge tax on freight not paid: 42,000") == (None, None, None)
+    assert amounts(SCRUTINY, "The turnover in GSTR-9 is in excess of that in GSTR-3B by a taxable value of 25,00,000\nand the tax on it is Rs. 4,50,000.")[2] != 2500000
+    # tax, interest and penalty, side by side and one under the other: interest is worked out on the tax
+    rows = [["Tax", "2,00,000"], ["Interest", "1,08,000"], ["Penalty", "20,000"], ["Total", "3,28,000"]]
+    assert amounts("FORM GST DRC-01", "Details of the demand:", table=rows, widths=[60, 40]) == (None, None, 200000)
+    # a list of defaults: what stands under it
+    p = Page().text("TDS CPC\nIncome Tax Department").text("TAN: CHEK01234B   PAN: AABCK4321D\nSubject: Intimation u/s 200A for Form No. 24Q, Quarter Q1, Financial Year 2026-27")
+    p.table([["Sr. No.", "Type of Default", "Default Amount (Rs.)"], ["1", "Short Payment", "12,000.00"], ["2", "Short Deduction", "8,500.00"], ["", "Total", "20,500.00"]], [20, 90, 50])
+    assert read(p.raw(), kinds=REAL_KINDS)["found"]["amounts"]["claimed"] == 20500
+
+
+def test_dates_that_are_not_the_reply_date():
+    def reply(body):
+        g = gst("FORM GST DRC-01", body, after="-")
+        return g["found"]["reply_by"], g["days"]
+    assert reply("Please deposit the amount and submit the challan on or before 02/01/2027 to get the lower penalty. Your defence reply may be filed within 30 days.") == ("", 30)
+    assert reply("On receipt of your reply the officer shall pass the order within thirty days from the date of reply.") == ("", None)
+    assert reply("Please submit your reply within 30 days of receipt of this notice, on or before 19/01/2027.") == ("2027-01-19", None)
+    g = gst("FORM GST DRC-01", "Please submit your reply on or before 28/12/2026.\nYour reply has to be submitted within 30 days of this notice.", after="-")
+    assert g["found"]["reply_by"] == "" and g["days"] == 30 and "28 December 2026" in g["because"]["reply_by"] and "30 days" in g["because"]["reply_by"], g["because"]
+    # a reminder: its own number and date, or none
+    p = lambda own: Page().text("OFFICE OF THE SUPERINTENDENT OF CENTRAL TAX", "C").text(f"To\nM/s Meera Textiles LLP, GSTIN: {MEERA}\nSubject: Reminder - Notice No. GST/R4/112 dated: 10/09/2026\n{own}Sir,\nKindly submit the reply by 04/01/2027.").raw()  # noqa: E731
+    f = read(p("F.No. GST/R4/REM/77/2026   Dated: 20/12/2026\n"))["found"]
+    assert (f["ref"], f["dated"]) == ("GST/R4/REM/77/2026", "2026-12-20"), f
+    f = read(p(""))["found"]
+    assert (f["ref"], f["dated"], f["reply_by"]) == ("", "", "2027-01-04"), f
+    # an old demand's year is not that of the refund
+    p = Page().text("PAN: AABCK4321D\nSubject: Intimation u/s 245 of the Income Tax Act, 1961\nYour refund for A.Y. 2026-27 is proposed to be adjusted against the demand below.")
+    p.table([["A.Y.", "Section", "Demand"], ["2017-18", "1431a", "28,340"], ["2019-20", "1431a", "12,000"]], [30, 30, 40])
+    assert read(p.text("You are requested to submit your response within 21 days.").raw(), kinds=REAL_KINDS)["found"]["period"] == ""
+
+
 def test_plain_letter():
     """A GST office's own letter, without a form number: "short payment" doesn't make it a TDS notice."""
     p = Page().text("OFFICE OF THE ASSISTANT COMMISSIONER OF CENTRAL TAX\nDIVISION-III, SAMPLE COMMISSIONERATE", "C")
@@ -360,10 +459,7 @@ def test_long_order():
 
 def test_real_kinds():
     """The kinds that ship with the app tell the samples apart."""
-    if not REAL.exists():
-        print("    notices.json is not there: skipped")
-        return
-    kinds = json.loads(REAL.read_text(encoding="utf-8"))["kinds"]
+    kinds = REAL_KINDS
     by_form = lambda f: next(x["id"] for x in kinds if f in x["forms"])  # noqa: E731
     by_section = lambda s: next(x["id"] for x in kinds if s in x["sections"])  # noqa: E731
     assert read(asmt10(), kinds=kinds)["found"]["kind"] == by_form("ASMT-10")

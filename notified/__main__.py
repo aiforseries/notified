@@ -7,12 +7,20 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from .papers import scrub
 from .paths import config_dir
 
 
+class _Clean(logging.Formatter):
+    """The text of an error can hold a file's name, and portals put the GSTIN or PAN of a client in it."""
+    def format(self, record):
+        return scrub(super().format(record))
+
+
 def _setup_logging():
-    logging.basicConfig(filename=config_dir() / "notified.log", level=logging.INFO,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    to = logging.FileHandler(config_dir() / "notified.log", errors="backslashreplace")
+    to.setFormatter(_Clean("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[to])
 
 
 def _console():

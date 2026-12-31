@@ -94,13 +94,12 @@ def test_reply_model():
     json.dumps(m)
     ids = [b["id"] for b in m["blocks"]]
     assert ids == ["date", "to", "subject", "ids", "salute", "opening", "ask:a", "answer:a", "ask:b", "answer:b", "figures", "difference", "explained",
-                   "part:x", "left", "pay", "hear", "closing", "sign", "enclosed", "enc:2", "enc:5"], ids
+                   "part:x", "left", "hear", "closing", "sign", "enclosed", "enc:2", "enc:5"], ids
     assert said(m, "subject") == "Subject: Reply to notice ZD271226012345X dated 28 December 2026 for September 2026"
     assert said(m, "ids") == f"GSTIN: {GSTIN}"
     assert said(m, "ask:a") == "1. Why does the tax in GSTR-1 differ from GSTR-3B? (₹1,84,000)"
     assert said(m, "difference") == "The notice points out a difference of ₹1,84,000, between ₹9,96,400 and ₹8,12,400."
     assert said(m, "part:x") == "October credit notes: ₹64,000" and said(m, "left") == "This leaves ₹1,20,000."
-    assert said(m, "pay") == "We accept ₹1,20,000. It is being paid on 15 January 2027, with interest of ₹5,148."
     assert said(m, "answer:b") == "[Answer to point 2]"
     assert "[]" not in L.as_text(m)   # no closing text of its own
     assert m["missing"] == ["answer:b", "signatory", "position"], m["missing"]
@@ -113,12 +112,18 @@ def test_reply_model():
     assert {f["type"] for f in m["fields"]} <= {"text", "date", "money", "long"}
 
 
+PAY = {"parts": {"pay": True}}
+
+
 def test_never_admits_by_itself():
+    m = L.build("reply", ctx(), {})   # a payment date is there, but only the interest was worked out with it
+    assert not block(m, "pay") and "accept" not in L.as_text(m) and next(p for p in m["parts"] if p["key"] == "pay")["on"] is False
+    assert said(L.build("reply", ctx(), PAY), "pay") == "We accept ₹1,20,000. It is being paid on 15 January 2027, with interest of ₹5,148."
     m = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": ""}}), {})
     assert not block(m, "pay") and "accept" not in L.as_text(m) and "admit" not in L.as_text(m).lower()
-    on = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": ""}}), {"parts": {"pay": True}})
+    on = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": ""}}), PAY)
     assert "pay_on" in on["missing"] and "[Payment date]" in said(on, "pay") and field(on, "pay_on")["missing"]
-    past = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": "2026-12-20", "use_interest": False}}), {})
+    past = L.build("reply", ctx(job={"figures": {"shown": 996400, "paid": 812400, "pay_on": "2026-12-20", "use_interest": False}}), PAY)
     assert said(past, "pay") == "We accept ₹1,20,000. It was paid on 20 December 2026."
 
 
@@ -131,6 +136,11 @@ def test_demand_none_and_all_explained():
     assert not block(m, "figures")
     m = L.build("reply", ctx(sums={"difference": 64000, "left": 0, "interest": None}), {})
     assert said(m, "left") == "Nothing is left after this." and not block(m, "pay")
+    m = L.build("reply", ctx(sums={"difference": 50000, "left": -14000, "interest": None}), PAY)   # more explained than was asked
+    assert block(m, "explained") and not block(m, "left") and not block(m, "pay")
+    for diff in (0, -312400):   # nothing to pay, or the two amounts are swapped: no odd sentence for the officer
+        m = L.build("reply", ctx(sums={"difference": diff, "left": diff, "interest": None}), {})
+        assert not block(m, "figures") and not block(m, "difference")
 
 
 def test_identity():
@@ -156,8 +166,8 @@ def test_fields_and_parts():
 
 
 def test_edits():
-    base = L._plain(block(L.build("reply", ctx(), {}), "pay")["auto"])
-    state = {"edits": {"pay": {"text": "We have paid it under protest.", "base": base}, "closing": {"text": " ", "base": "x"}, "nothing": {"text": "a", "base": "b"}}}
+    base = L._plain(block(L.build("reply", ctx(), PAY), "pay")["auto"])
+    state = {**PAY, "edits": {"pay": {"text": "We have paid it under protest.", "base": base}, "closing": {"text": " ", "base": "x"}, "nothing": {"text": "a", "base": "b"}}}
     m = L.build("reply", ctx(), state)
     assert said(m, "pay") == "We have paid it under protest." and not block(m, "pay")["stale"]
     assert block(m, "closing")["removed"] and not block(m, "closing")["stale"] and "take this reply" not in L.as_text(m)

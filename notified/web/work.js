@@ -27,7 +27,24 @@ window.Work = (() => {
   }
   const plainNum = (n) => (blank(n) ? "" : n.toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }));
   /** Reads a money field; marks it when it is no amount. */
-  function readMoney(el) { const n = money(el.value), bad = Number.isNaN(n); el.setAttribute("aria-invalid", String(bad)); return bad ? undefined : n; }
+  function readMoney(el) { const n = money(el.value), bad = Number.isNaN(n); el.setAttribute("aria-invalid", String(bad)); if (!bad && mode === "job") flag(el, ""); return bad ? undefined : n; }
+  /** Says at a field of the job what is wrong with it, or takes that away again. */
+  function flag(el, text) {
+    const box = el.closest(".led-r")?.firstElementChild || el.closest(".field"), was = el.getAttribute("aria-describedby");
+    el.setAttribute("aria-invalid", String(!!text));
+    if (was) { $(`#${was}`)?.remove(); el.removeAttribute("aria-describedby"); }
+    if (!text || !box) return;
+    const id = `wkW${newId()}`;
+    box.insertAdjacentHTML("beforeend", `<small class="wk-wrong" id="${id}">${esc(text)}</small>`);
+    el.setAttribute("aria-describedby", id);
+  }
+  /** An amount that can't be read is in no figure and in no letter: nobody goes on past it unawares. */
+  function oddMoney() {
+    const el = $("[data-money][aria-invalid=true], [data-g=rate][aria-invalid=true]", root());
+    if (el) { flag(el, ODD(el)); el.focus(); }
+    return !!el;
+  }
+  const ODD = (el) => ("money" in el.dataset ? "Enter this amount in figures." : "Enter the rate in figures, up to 100.");
   const cash = (attrs, v, label) => `<span class="cash"><i aria-hidden="true">₹</i><input ${attrs} data-money inputmode="decimal" autocomplete="off" value="${esc(plainNum(v))}" aria-label="${esc(label)}"></span>`;
 
   /* ---------------- small parts ---------------- */
@@ -83,7 +100,9 @@ window.Work = (() => {
   /** Repaints and puts the focus back; in a list, on the line it was on. */
   function place(paint) {
     const at = document.activeElement, li = root().contains(at) && at.closest("[data-paper]")?.dataset.paper, act = at?.dataset?.act;
+    const typed = ["wkPaperName", "wkPaperFrom"].map((id) => $(`#${id}`)).filter(Boolean), of = typed[0]?.form.dataset.of;
     F.keepPlace(root(), paint);
+    for (const el of typed) { const now = $(`#${el.id}`); if (now && now !== el && now.form.dataset.of === of) now.value = el.value; }  // not added yet
     if (li && !at.isConnected) { const now = $(`[data-paper="${li}"]`, root()); (now && ($(`[data-act="${act}"]`, now) || $("button", now)))?.focus({ preventScroll: true }); }
   }
 
@@ -295,12 +314,13 @@ window.Work = (() => {
 
   async function openJob(id, { step: at, sub: s = "", job = null } = {}) {
     const me = ++no, same = J?.id === id;
-    if (!same) leaveJob();
+    if (same) await flush(); else leaveJob();
     try { job ||= (await N.call("job", id)).job; }
     catch (e) { if (me === no) { fail("The notice couldn't be opened.", e); mode = "list"; J = null; await load(); } return; }
     if (me !== no) return;
     J = job; mode = "job"; sub = s; editing = null; details = false; allLog = false;
     if (!same) { L = {}; done = {}; }
+    if (pend.id === id) onto(J, pend.job);  // what could not be saved yet
     const left = lost.get(id);
     if (left) { lost.delete(id); pend.id = id; Object.assign(pend.job, left.job); onto(J, left.job); for (const [k, v] of Object.entries(left.letter)) mergeInto(pend.letter[k] ||= {}, v); soon(); }
     step = J.steps.some((x) => x.key === at) ? at : J.state === "open" ? J.step : "send";
@@ -308,15 +328,18 @@ window.Work = (() => {
     await needs();
     if (me !== no) return;
     paintJob(); home();
+    if (has()) soon();
   }
   /** The letter a step shows. */
   async function needs() {
     const kind = step === "reply" ? "reply" : sub === "request" ? "request" : "";
     if (!kind) return;
-    try { L[kind] = (await N.call("letter", J.id, kind)).letter; } catch (e) { fail("The letter couldn't be made.", e); L[kind] = null; }
+    const id = J.id;
+    try { const { letter } = await N.call("letter", id, kind); if (J?.id !== id) return; L[kind] = over(letter, kind); } catch (e) { fail("The letter couldn't be made.", e); L[kind] = null; }
     if (kind === "request" && firmLogo === null) firmLogo = await N.call("firm").then((r) => (r.firm || r).logo || "").catch(() => "");
   }
   async function goStep(k, { sub: s = "", focus = true } = {}) {
+    if (oddMoney()) return;
     await flush();
     if (!J) return;
     step = k; sub = s; editing = null; details = false;
@@ -324,6 +347,7 @@ window.Work = (() => {
     await needs();
     if (J?.id !== id || mode !== "job") return;
     paintJob();
+    if (has()) soon();
     $(".wk-body", root()).scrollTop = 0;
     if (focus) $("[data-step-h]", root())?.focus({ preventScroll: true });
   }
@@ -339,28 +363,58 @@ window.Work = (() => {
   const onto = (job, { checks, ...rest }) => Object.assign(job, rest, checks && { checks: job.checks.map((c) => (c.person ? { ...c, ok: checks.read } : c)) });
   function edit(change) { pend.id = J.id; Object.assign(pend.job, change); onto(J, change); soon(); }
   function editLetter(kind, what) { pend.id = J.id; mergeInto(pend.letter[kind] ||= {}, what); soon(); }
+  /** The letter with what is typed and not saved yet laid over it. */
+  function over(m, kind) {
+    const p = pend.id === J?.id && pend.letter[kind];
+    if (!m || !p) return m;
+    for (const b of m.blocks) if (b.id in (p.edits || {})) { b.text = p.edits[b.id]; b.removed = b.text !== null && !b.text.trim(); }
+    for (const f of m.fields) if (f.key in (p.fields || {})) f.value = p.fields[f.key] ?? f.auto;
+    for (const x of m.parts) if (x.key in (p.parts || {})) x.on = p.parts[x.key];
+    return m;
+  }
+  /** Saves what was typed. If it is refused, each thing goes by itself: one wrong detail doesn't hold up the rest. */
+  async function send(id, job, letter) {
+    const left = { job: {}, letter: {} }, here = () => J?.id === id;
+    let got = null, error = null;
+    const parts = [["", Object.entries(job).map(([k, v]) => ({ [k]: v }))], ...Object.entries(letter).map(([kind, what]) => [kind, Object.entries(what).flatMap(([part, all]) => Object.entries(all).map(([k, v]) => ({ [part]: { [k]: v } })))])];
+    for (const [kind, all] of parts) {
+      const lay = kind ? mergeInto : Object.assign;
+      const put = async (what) => { const r = await (kind ? N.call("save_letter", id, kind, what) : N.call("save_job", id, what)); got = r.job || got; if (kind && here()) L[kind] = over(r.letter, kind); };
+      const one = async (what) => {
+        try { await put(what); } catch (e) {
+          error = e; lay(kind ? (left.letter[kind] ||= {}) : left.job, what);
+          const [k, v] = Object.entries(what)[0], el = !kind && here() && $(`[data-j="${k}"]`, root());
+          if (el && el.value === v) flag(el, e.message);  // unless it has been put right meanwhile
+        }
+      };
+      if (all.length === 1) await one(all[0]);
+      else if (all.length) { try { await put(all.reduce((a, b) => lay(a, b), {})); } catch { for (const what of all) await one(what); } }
+    }
+    return { got, left, error };
+  }
   function flush() {
     clearTimeout(timer);
+    const by = $("#wkHandler");  // its name is saved on leaving the field, and the page may be left from within it
+    if (by && by === document.activeElement && mode === "job" && J && by.value.trim() !== (J.handler || "")) { pend.id = J.id; pend.job.handler = J.handler = by.value.trim(); }
     if (!has()) return saving;
     const { id, job, letter } = pend, wrote = Object.keys(job);
     pend.job = {}; pend.letter = {};
     return (saving = saving.then(async () => {
-      try {
-        let got = null;
-        if (wrote.length) { got = (await N.call("save_job", id, job)).job; }
-        for (const [kind, what] of Object.entries(letter)) { const r = await N.call("save_letter", id, kind, what); got = r.job || got; if (J?.id === id) L[kind] = r.letter; }
-        if (J?.id !== id) return;
-        if (wrote.some((k) => k !== "notes") && step === "reply" && !letter.reply) L.reply = (await N.call("letter", id, "reply")).letter;
-        if (J?.id !== id) return;
-        take(got);
-        if (!has()) say("Saved");
-      } catch (e) {
-        if (J?.id === id) {  // still here: it goes along with the next save
-          pend.id = id; pend.job = { ...job, ...pend.job };
-          for (const [k, v] of Object.entries(letter)) pend.letter[k] = mergeInto(mergeInto({}, v), pend.letter[k] || {});
-          say(`Not saved. ${e.message}`, true);
-        } else { lost.set(id, { job, letter }); N.toast(`Not saved. ${e.message.replace(/[^.!?]$/, "$&.")} Open the notice again: what you typed is still there.`, { bad: true, ms: 15000 }); }
+      const { got, left, error } = await send(id, job, letter);
+      if (J?.id !== id) {
+        if (error) { lost.set(id, left); N.toast(`Not saved. ${error.message.replace(/[^.!?]$/, "$&.")} Open the notice again: what you typed is still there.`, { bad: true, ms: 15000 }); }
+        return;
       }
+      if (error) {  // still here: it goes along with the next save
+        const more = has();  // typed meanwhile: that is not kept waiting
+        pend.id = id; pend.job = { ...left.job, ...pend.job };
+        for (const [k, v] of Object.entries(left.letter)) pend.letter[k] = mergeInto(mergeInto({}, v), pend.letter[k] || {});
+        clearTimeout(timer); timer = setTimeout(flush, more ? 600 : 10000);
+      }
+      if (got && wrote.some((k) => k !== "notes") && step === "reply" && !letter.reply) await N.call("letter", id, "reply").then((r) => J?.id === id && (L.reply = over(r.letter, "reply")), () => null);
+      if (J?.id !== id) return;
+      take(got);
+      if (error) say(`Not saved. ${error.message}`, true); else if (!has()) say("Saved");
     }));
   }
   /** A newer copy of the job: what is being typed stays, the rest of the page follows. */
@@ -471,15 +525,15 @@ window.Work = (() => {
     return `${head("Collect the papers", need.length ? `${got} of ${need.length} received. Drop a file on a line to add it.` : "Nothing is on the list yet.", ask ? btn("request", `Ask the client for ${ask}`) : "")}
       ${need.length ? `<div class="wk-bar" aria-hidden="true"><i style="width:${Math.round((got / need.length) * 100)}%"></i></div>` : ""}
       <ul class="pap">${list.map(paperRow).join("")}</ul>
-      <form class="pap-add" id="wkPaper"><input id="wkPaperName" aria-label="Another paper" placeholder="Another paper you need" maxlength="160" autocomplete="off"><select id="wkPaperFrom" aria-label="Who has it?"><option value="client">From the client</option><option value="office">In our office</option></select><button class="btn btn-quiet">Add</button><span>or ${link("files", "add files you have")}</span></form>`;
+      <form class="pap-add" id="wkPaper" data-of="${J.id}"><input id="wkPaperName" aria-label="Another paper" placeholder="Another paper you need" maxlength="160" autocomplete="off"><select id="wkPaperFrom" aria-label="Who has it?"><option value="client">From the client</option><option value="office">In our office</option></select><button class="btn btn-quiet">Add</button><span>or ${link("files", "add files you have")}</span></form>`;
   }
   function paperRow(p) {
     const from = p.source === "client" ? "From the client" : "In our office";
     if (editing === p.id) return `<li class="ck is-edit" data-paper="${p.id}">${mark(p.state === "in" ? "ok" : "")}<form data-form="paper"><input id="wkPapName" aria-label="Name of the paper" value="${esc(p.name)}" maxlength="160"><select aria-label="Who has it?"><option value="client" ${p.source === "client" ? "selected" : ""}>From the client</option><option value="office" ${p.source !== "client" ? "selected" : ""}>In our office</option></select><button class="btn btn-small">Save</button>${link("pap-cancel", "Cancel")}${link("pap-del", p.file ? "Remove the file" : "Delete the line", `data-id="${p.id}"`)}</form></li>`;
-    const file = p.file ? `${link("open-paper", p.file, `data-id="${p.id}"`)} <span>${esc([size(p.size), p.added && N.fmtDate(p.added, "short")].filter(Boolean).join(", "))}</span>${bad(p)}` : `<span>${p.state === "na" ? "Not needed" : p.state === "in" ? "Received, no file" : from}</span>`;
+    const file = p.file ? `${link("open-paper", p.file, `data-id="${p.id}"`)} <span>${esc([size(p.size), p.added && N.fmtDate(p.added, "short")].filter(Boolean).join(", "))}</span>${bad(p)}` : `<span>${p.state === "na" ? "Not needed" : p.state === "in" ? "Received, no file" : from}</span>${p.state === "in" ? ` ${link("pap-want", "Not received yet")}` : ""}`;
     return `<li class="ck${p.state === "na" ? " is-off" : ""}" data-paper="${p.id}">${mark(p.state === "in" ? (p.status === "missing" ? "no" : "ok") : p.state === "na" ? "" : "wait")}
       <div><button type="button" class="t" data-act="pap-edit" data-id="${p.id}" title="Change">${esc(p.name)}</button><div class="s">${file}</div></div>
-      <div class="r">${p.state === "in" ? `<label class="wk-check"><input type="checkbox" data-act="enclose" ${p.enclose ? "checked" : ""}><span>Send with the reply</span></label>` : p.state === "na" ? btn("pap-want", "Needed after all") : `${link("pap-na", "Not needed")}${btn("pap-file", "Add file")}`}</div></li>`;
+      <div class="r">${p.state === "in" ? `<label class="wk-check"><input type="checkbox" data-act="enclose" ${p.enclose ? "checked" : ""}><span>Send with the reply</span></label>${p.file ? "" : btn("pap-file", "Add file")}` : p.state === "na" ? btn("pap-want", "Needed after all") : `${link("pap-na", "Not needed")}${link("pap-in", "Received")}${btn("pap-file", "Add file")}`}</div></li>`;
   }
   async function addFiles(files, paperId = null) {
     const name = files.map((f) => f.name)[0];
@@ -507,7 +561,7 @@ window.Work = (() => {
         ${demand ? "" : `<div class="led-r is-tot"><div>Difference</div><div data-sum="difference"></div></div>`}
         ${f.explained.map((x) => `<div class="led-r" data-x="${esc(x.id)}"><div><input data-xp="label" value="${esc(x.label)}" aria-label="What explains it" placeholder="What explains it? e.g. credit notes of October" maxlength="200" autocomplete="off"></div><div>${cash(`data-xp="amount"`, x.amount, "Amount explained")}<button type="button" class="icon-btn" data-act="x-del" aria-label="Remove this line" title="Remove">${ICON.x}</button></div></div>`).join("")}
         <div class="led-r is-add"><div>${link("x-add", f.explained.length ? "Add another explanation" : "Add what explains it")}</div><div></div></div>
-        <div class="led-r is-tot"><div>Left to pay</div><div data-sum="left"></div></div></div>
+        <div class="led-r is-tot"><div>Left to pay</div><div data-sum="left"></div></div></div><p class="wk-odd" id="wkOdd" role="status"></p>
       ${!k.interest && !f.use_interest ? "" : `<section class="sec wk-gap"><div class="sec-h"><h2>Interest on what is left</h2><label class="wk-check"><input type="checkbox" class="switch switch-sm" data-g="use_interest" ${f.use_interest ? "checked" : ""}><span>Work it out</span></label></div>
         ${f.use_interest ? `<div class="est"><div><label class="field"><span>Was due on</span><input type="date" data-g="due_on" value="${esc(f.due_on || "")}"></label><label class="field"><span>Paid, or will be paid, on</span><input type="date" data-g="pay_on" value="${esc(f.pay_on || "")}"></label>
           <label class="field"><span>Rate, % a year <em>blank uses the rate in the law</em></span><input data-g="rate" inputmode="decimal" value="${esc(f.rate ?? "")}" placeholder="${esc(J.sums?.builtInRate ?? "")}" autocomplete="off"></label></div><div class="est-r" id="wkEst" aria-live="polite"></div></div>`
@@ -516,6 +570,8 @@ window.Work = (() => {
   function paintSums() {
     const s = J.sums || {}, i = s.interest, box = $("#wkEst");
     $$("[data-sum]", root()).forEach((el) => { const v = s[el.dataset.sum]; el.textContent = blank(v) ? "–" : inr(v); });
+    const odd = $("#wkOdd");
+    if (odd) odd.textContent = s.difference < 0 ? "More was paid than the notice shows. Check the two amounts. The letter leaves the figures out." : s.left < 0 ? "What explains it comes to more than the difference. Check the amounts." : "";
     if (!box) return;
     const f = J.figures || {}, need = blank(s.left) ? "the figures above" : !f.due_on ? "the date it was due" : blank(f.rate) && blank(s.builtInRate) ? "the rate" : "";
     box.innerHTML = i ? `<div class="est-t"><span>${esc(N.fmtDate(i.from, "short"))}</span><i></i><b>${plural(i.days, "day")}</b><i></i><span>${esc(N.fmtDate(i.to, "short"))}</span></div>
@@ -562,7 +618,7 @@ window.Work = (() => {
       else if (!off) el.closest(".field").insertAdjacentHTML("beforeend", `<small class="wk-hint is-blank">Not the figure from the working. ${link("lf-auto", "Use that one")}</small>`);
     }
     paintFiles(m);
-    if (page.contains(document.activeElement) && document.activeElement.isContentEditable) { blockAt = kind; return; }  // repainted once they leave it
+    if (page.contains(document.activeElement) && document.activeElement.isContentEditable) { blockAt = kind; return around(page, m); }  // repainted once they leave it
     blockAt = null;
     paintPage(m);
   }
@@ -572,18 +628,28 @@ window.Work = (() => {
   }
   const segs = (list) => (list || []).map((s) => (s.f ? `<span class="mf${s.missing ? " is-miss" : ""}" data-m="${esc(s.f)}">${s.missing ? `[${esc(String(s.t).replace(/^\[|\]$/g, ""))}]` : esc(s.t)}</span>` : esc(s.t))).join("");
   const autoText = (b) => (b.auto || []).map((s) => (s.missing ? `[${String(s.t).replace(/^\[|\]$/g, "")}]` : s.t)).join("");
-  function paintPage(m) {
-    const h = m.head || {}, gone = m.blocks.filter((b) => b.removed), page = $("#wkLetter"), seen = m.blocks.filter((b) => !b.removed);
+  /** Repaints all of the letter but the paragraph someone is in. */
+  function around(page, m) {
+    const at = document.activeElement.closest("[data-b]"), now = document.createElement("div");
+    paintPage(m, now);
+    const same = at && [...now.children].find((x) => x.dataset.b === at.dataset.b);
+    if (!same) return;
+    const all = [...now.children], i = all.indexOf(same);
+    for (const x of [...page.children]) if (x !== at) x.remove();
+    at.before(...all.slice(0, i)); at.after(...all.slice(i + 1));
+  }
+  function paintPage(m, into = $("#wkLetter")) {
+    const h = m.head || {}, gone = m.blocks.filter((b) => b.removed), page = into, seen = m.blocks.filter((b) => !b.removed);
     const block = (b) => {
       const own = b.text !== null && b.text !== undefined, name = { h: "Heading", li: "List item", sign: "Sign-off", right: "Date" }[b.type] || "Paragraph";
       return `<div class="lb is-${esc(b.type)}${own ? " is-own" : ""}${b.stale ? " is-stale" : ""}" data-b="${esc(b.id)}"><div class="lb-t" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="${name}" spellcheck="false" data-text>${own ? esc(b.text) : segs(b.auto)}</div>${
         b.stale ? `<div class="lb-s"><span>The figures or details changed after you edited this.</span>${link("b-auto", "Use the new text")}${link("b-keep", "Keep mine")}</div>` : own ? `<button type="button" class="lb-u" data-act="b-auto" title="Put the app's own words back">Undo my changes</button>` : ""}</div>`;
     };
-    const logo = h.logo && /^data:image\//.test(firmLogo || "") ? firmLogo : "", top = page.closest(".dr-p").scrollTop;
+    const logo = h.logo && /^data:image\//.test(firmLogo || "") ? firmLogo : "", box = page.closest(".dr-p"), top = box?.scrollTop;
     /* the name and address on top are fields too: a click on them goes to the left like any other */
     const top_ = (key, v) => (!v ? "" : m.fields.some((f) => f.key === key) ? `<span class="mf${/^\[/.test(v) ? " is-miss" : ""}" data-m="${key}">${esc(v)}</span>` : esc(v));
     page.innerHTML = `<header class="lh">${logo ? `<img src="${esc(logo)}" alt="">` : ""}<div><b>${top_(m.fields.some((f) => f.key === "firm") ? "firm" : "name", h.name)}</b><p>${top_("address", h.address)}</p>${h.address || !h.name ? "" : `<button type="button" class="linkish" data-act="address">Add ${kindNow() === "request" ? (/^\[/.test(h.name) ? "your firm's name and" : "your firm's") : "the client's"} address</button>`}</div></header>${seen.map(block).join("")}${gone.length ? `<p class="lb-g">${plural(gone.length, "paragraph")} left out. ${link("b-back", "Put back")}</p>` : ""}`;
-    page.closest(".dr-p").scrollTop = top;
+    if (box) box.scrollTop = top;
   }
   const textOf = (el) => el.innerText.replace(/\u00a0/g, " ").replace(/\n+$/, "");
   function blockTyped(el) {
@@ -631,18 +697,19 @@ window.Work = (() => {
         <li class="ck is-top">${n(3, false)}<div><span class="t">Note the acknowledgement</span>${ackForm(false)}</div></li></ul>
       <p class="wk-under">Was more time granted? ${link("due", "Set the new date")}</p>`;
   }
-  const ackForm = (late) => `<form class="ack" data-form="ack"><label class="field"><span>Filed on</span><input type="date" id="wkSent" max="${N.today}" value="${esc(J.sentOn || N.today)}"></label><label class="field"><span>Acknowledgement number <em>optional</em></span><input id="wkAck" value="${esc(J.ack || ack)}" placeholder="From the portal" maxlength="80" autocomplete="off" spellcheck="false"></label>${late ? `<button class="btn btn-quiet">Save</button>` : ""}<p class="form-error" id="wkAckErr" role="alert" hidden></p></form>`;
-  let ack = "";
+  const ackForm = (late) => `<form class="ack" data-form="ack"><label class="field"><span>Filed on</span><input type="date" id="wkSent" max="${N.today}" value="${esc(sentNow().on ?? (J.sentOn || N.today))}"></label><label class="field"><span>Acknowledgement number <em>optional</em></span><input id="wkAck" value="${esc(sentNow().ack ?? (J.ack || ""))}" placeholder="From the portal" maxlength="80" autocomplete="off" spellcheck="false"></label>${late ? `<button class="btn btn-quiet">Save</button>` : ""}<p class="form-error" id="wkAckErr" role="alert" hidden></p></form>`;
+  let sent = {};   // {id, on, ack}: typed there and not saved yet, for that notice only
+  const sentNow = () => (sent.id === J.id ? sent : (sent = { id: J.id }));
   async function markReplied() {
     const on = $("#wkSent"), err = $("#wkAckErr"), bad = (t) => { err.textContent = t; err.hidden = false; on.focus(); };
     fixYear(on);
     if (!on.value || oddDate(on)) return bad("Enter the date it was filed.");
     if (on.value > N.today) return bad("That date is in the future.");
-    const first = J.state === "open", sent = { ack: $("#wkAck").value.trim(), sentOn: on.value };
+    const first = J.state === "open", what = { ack: $("#wkAck").value.trim(), sentOn: on.value };
     fresh = first;
-    const res = await act(() => N.call("job_state", J.id, "replied", sent), first ? `Reply recorded for ${J.clientName}.` : "Saved.");
+    const res = await act(async () => { const x = await N.call("job_state", J.id, "replied", what); sent = {}; return x; }, first ? `Reply recorded for ${J.clientName}.` : "Saved.");
     fresh = false;
-    if (res) { ack = ""; if (first) { $(".wk-body", root()).scrollTop = 0; $("[data-step-h]", root())?.focus({ preventScroll: true }); } }
+    if (res) { if (first) { $(".wk-body", root()).scrollTop = 0; $("[data-step-h]", root())?.focus({ preventScroll: true }); } }
   }
   async function remove() {
     const { id, title } = J;
@@ -710,7 +777,12 @@ window.Work = (() => {
     "back-papers": () => goStep("papers"),
     request: () => goStep("papers", { sub: "request" }),
     again: () => goStep(step, { sub }),
-    details: () => { details = !details; if (!details) flush(); repaintStep(); (details ? $("[data-j=title]", root()) : $("[data-act=details]", root()))?.focus(); },
+    details: async () => {
+      if (details) await flush();
+      const odd = details && $(".wk-edit [aria-invalid=true]", root());
+      if (odd) return odd.focus();
+      details = !details; repaintStep(); (details ? $("[data-j=title]", root()) : $("[data-act=details]", root()))?.focus();
+    },
     due: dueSheet,
     source: () => N.api.open_url(J.kindInfo.source),
     "est-source": () => N.api.open_url(J.sums.interest.source),
@@ -723,13 +795,17 @@ window.Work = (() => {
       const id = b.closest("[data-p]").dataset.p, old = J.points, i = old.findIndex((p) => p.id === id);
       edit({ points: old.filter((p) => p.id !== id) }); repaintStep(); grow();
       ($$("[data-act=pt-del]", root())[Math.min(i, old.length - 2)] || $("[data-act=pt-add]", root())).focus();
-      if (old[i].ask || old[i].answer) { const job = J.id; N.toast("Point removed.", { undo: async () => { if (J?.id !== job) { await N.call("save_job", job, { points: old }); return; } edit({ points: old }); await flush(); paintJob(); } }); }
+      if (old[i].ask || old[i].answer) {
+        const job = J.id, back = (now) => now.toSpliced(Math.min(i, now.length), 0, old[i]);  // the others may have changed since
+        N.toast("Point removed.", { undo: async () => { if (J?.id !== job) { await saving; await N.call("save_job", job, { points: back((await N.call("job", job)).job.points) }); return; } edit({ points: back(J.points) }); await flush(); paintJob(); } });
+      }
     },
     "to-read": () => goStep("read"),
     "notice-file": () => act(async () => { const r = await N.call("paper_pick", J.id, "notice"); return r.cancelled ? {} : r; }, (r) => (r.job ? "The notice is with its papers." : "")),
     files: () => act(async () => { const r = await N.call("paper_pick", J.id, null); return r.cancelled ? {} : r; }, ""),
     "pap-file": async (b) => { const p = paperOf(b), r = await act(async () => { const x = await N.call("paper_pick", J.id, p.id); return x.cancelled ? {} : x; }, ""); if (r?.job) N.toast(`${p.name} is in.`, { undo: r.undo }); },
     "pap-na": (b) => { const p = paperOf(b); act(() => N.call("set_paper", p.id, { state: "na" }), `${p.name} is not needed.`); },
+    "pap-in": (b) => { const p = paperOf(b); act(() => N.call("set_paper", p.id, { state: "in" }), `${p.name} is received.`); },
     "pap-want": (b) => act(() => N.call("set_paper", paperOf(b).id, { state: paperOf(b).file ? "in" : "want" }), ""),
     "pap-edit": (b) => { editing = paperOf(b).id; repaintStep(); $("#wkPapName").focus(); $("#wkPapName").select(); },
     "pap-cancel": () => closeEdit(),
@@ -787,12 +863,17 @@ window.Work = (() => {
     }
     if (mode !== "job" || !J) return;
     if (t.id === "wkNotes") edit({ notes: t.value });
-    else if (t.id === "wkAck") ack = t.value;
-    else if (d.j) { if (t.type !== "date" || !oddDate(t)) edit({ [d.j]: t.value }); }
+    else if (t.id === "wkAck") sentNow().ack = t.value;
+    else if (t.id === "wkSent") sentNow().on = t.value;
+    else if (d.j) {
+      const wrong = d.j === "title" && !t.value.trim() ? "Give the notice a title." : d.j === "dated" && !oddDate(t) && t.value > N.today ? "That date is in the future." : "";
+      if (wrong || t.getAttribute("aria-invalid") === "true") flag(t, wrong);
+      if (!wrong && (t.type !== "date" || !oddDate(t))) edit({ [d.j]: t.value });
+    }
     else if (d.pt) { const id = t.closest("[data-p]").dataset.p; edit({ points: J.points.map((p) => (p.id === id ? { ...p, [d.pt]: t.value } : p)) }); grow(t); }
     else if (d.g && t.type !== "checkbox") {
       let v = t.value;
-      if ("money" in d) v = readMoney(t); else if (t.type === "date") { if (oddDate(t)) return; } else if (d.g === "rate") { v = v.trim() ? Number(v.replace("%", "")) : null; const wrong = Number.isNaN(v) || v < 0 || v > 100; t.setAttribute("aria-invalid", String(wrong)); if (wrong) return; }
+      if ("money" in d) v = readMoney(t); else if (t.type === "date") { if (oddDate(t)) return; } else if (d.g === "rate") { v = v.trim() ? Number(v.replace("%", "")) : null; const wrong = Number.isNaN(v) || v < 0 || v > 100; if (wrong) { t.setAttribute("aria-invalid", "true"); return; } flag(t, ""); }
       if (v !== undefined) edit({ figures: { ...figs(), [d.g]: v } });
     }
     else if (d.xp) { const id = t.closest("[data-x]").dataset.x, v = d.xp === "amount" ? readMoney(t) : t.value, f = figs(); if (v !== undefined) edit({ figures: { ...f, explained: f.explained.map((x) => (x.id === id ? { ...x, [d.xp]: v } : x)) } }); }
@@ -826,6 +907,7 @@ window.Work = (() => {
     if ("money" in d && t.getAttribute("aria-invalid") !== "true") t.value = plainNum(money(t.value));
     if (mode === "form") return light(null);
     if (mode !== "job" || !J) return;
+    if (("money" in d || d.g === "rate") && t.getAttribute("aria-invalid") === "true") flag(t, ODD(t));
     if ("text" in d) {
       const b = L[kindNow()]?.blocks.find((x) => x.id === t.closest("[data-b]")?.dataset.b), kind = kindNow();
       if (b && b.text === "") { const id = b.id; flush().then(() => N.toast("Paragraph left out.", { undo: async () => { if (!J || !L[kind]) return; editLetter(kind, { edits: { [id]: null } }); await flush(); } })); }
@@ -857,6 +939,7 @@ window.Work = (() => {
   }
   function onKeyDown(e) {
     if (e.key === "Enter" && e.target.dataset?.pt === "ask" && !e.isComposing) { e.preventDefault(); ACTS["pt-add"](); return; }
+    if (e.key === "Enter" && ["wkNewName", "wkNewType"].includes(e.target.id) && !e.isComposing) { e.preventDefault(); ACTS["save-client"]($("[data-act=save-client]", root())); return; }
     if (e.key !== "Escape" || $("dialog[open]") || drawerOpen()) return;
     const t = e.target;
     if (t.isContentEditable) { t.blur(); $("[data-step-h]", root())?.focus({ preventScroll: true }); }

@@ -9,6 +9,10 @@
 .wk-check input:not(.switch) { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .field > .wk-hint { font-size: 12px; color: var(--ink-2); }
 .wk-hint.is-blank { color: var(--amber); }
+#view-work .wk-wrong { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; color: var(--danger); }
+.wk-odd { margin: 8px 0 0; font-size: 13px; color: var(--amber); }
+.wk-odd:empty { display: none; }
+#view-work :is(.wk-body, .rd) ::placeholder { color: var(--ink-2); opacity: 1; }
 #view-work .wk-hint .linkish { font-size: inherit; }
 .field [aria-invalid="true"], .cash:has([aria-invalid="true"]) { border-color: var(--danger) !important; }
 #view-work .field select { width: 100%; max-width: none; padding: 7px 8px; font-size: 14px; }

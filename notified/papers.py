@@ -24,7 +24,9 @@ MAX_NAME = 110
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f\x7f]')
 _HIDDEN = re.compile("[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]")   # can make "exe.pdf" out of "fdp.exe"
 _RESERVED = re.compile(r"(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])\s*(?:\..*)?", re.I)
-_PRIVATE = re.compile(r"(?<![A-Za-z0-9])(?:\d{2}[A-Z]{4}[A-Z0-9]\d{4}[A-Z][0-9A-Z]{3}|[A-Z]{5}\d{4}[A-Z])(?![A-Za-z0-9])", re.I)
+# a GSTIN has a shape of its own; a PAN with something right beside it only counts between the words it is found with
+_PRIVATE = re.compile(r"\d{2}[A-Z]{4}[A-Z0-9]\d{4}[A-Z][0-9A-Z]{3}|(?:(?<![A-Z0-9])|(?<=PAN)|(?<=GSTIN))[A-Z]{5}\d{4}[A-Z](?=[AF]Y|20\d\d|(?![A-Z0-9]))", re.I)
+_TOO_LONG = "The path of the app's folder is too long to keep papers in it. Choose a shorter one under Settings."
 PROGRAMS = set("ade adp app appref-ms bat chm cmd com cpl diagcab dll exe gadget hta inf iso img jar js jse lnk mht mhtml msc msi msix msp mst "
                "pif ps1 ps1xml psc1 psm1 py pyw reg scf scr settingcontent-ms sct shb sys url vb vbe vbs vhd vhdx ws wsc wsf wsh xll".split())
 _seen: dict[tuple, str] = {}   # (path, size, time) -> fingerprint, so that a job of large files opens quickly
@@ -85,6 +87,17 @@ def locate(out: Path, rel: str) -> Path:
     return p
 
 
+def same(rel: str) -> str:
+    """What two paths have in common when Windows takes them for one: capitals don't count, but "ß" is not "ss"."""
+    return "".join(c.upper() if len(c.upper()) == 1 else c for c in rel)
+
+
+def fits(out: Path, rels):
+    """Problem when one of these stored paths would be longer in this folder than Windows can open."""
+    if max((_size(str(root(out).absolute() / rel)) for rel in rels), default=0) > 259:
+        raise Problem(_TOO_LONG)
+
+
 def there(p: Path) -> bool:
     return os.path.lexists(p)
 
@@ -95,7 +108,7 @@ def folder_for(out: Path, client: str, title: str, mine: str, used: set[str]) ->
     used = {u.casefold() for u in used} | {REMOVED.casefold()}
     room = MAX_PATH - _ROOM - _size(str(root(out).absolute())) - 2
     if room < 60:
-        raise Problem("The path of the app's folder is too long to keep papers in it. Choose a shorter one under Settings.")
+        raise Problem(_TOO_LONG)
 
     def first_free(parent: str, name: str) -> str:
         n = 1
@@ -113,7 +126,7 @@ def _free(out: Path, folder: str, stem: str, ext: str) -> str:
     """The path in a folder for a new file. A name that was removed from there is not used again, so that it can come back."""
     limit = min(MAX_NAME, MAX_PATH - _ROOM - _size(str((root(out) / folder).absolute())) - 1) - len(ext)
     if limit < 8:
-        raise Problem("The path of the app's folder is too long to keep papers in it. Choose a shorter one under Settings.")
+        raise Problem(_TOO_LONG)
     stem, n = safe(stem, limit), 1
     while True:
         more = f" ({n})" if n > 1 else ""
@@ -137,6 +150,21 @@ def sha(p: Path) -> str:
         while chunk := f.read(1 << 20):
             h.update(chunk)
     return h.hexdigest()
+
+
+def known(p: Path) -> str:
+    """sha(), but only once for a file that has not changed since."""
+    s = p.stat()
+    key = (str(p), s.st_size, s.st_mtime_ns)
+    with _seen_lock:
+        got = _seen.get(key)
+    if not got:
+        got = sha(p)
+        with _seen_lock:
+            if len(_seen) > 5000:
+                _seen.clear()
+            _seen[key] = got
+    return got
 
 
 def add(out: Path, folder: str, stem: str, ext: str, source: bytes | Path) -> dict:
@@ -248,19 +276,10 @@ def status(out: Path, row: dict) -> str:
         return "missing"
     if s.st_size != row["size"]:
         return "changed"
-    key = (str(p), s.st_size, s.st_mtime_ns)
-    with _seen_lock:
-        got = _seen.get(key)
-    if not got:
-        try:
-            got = sha(p)
-        except OSError:   # another program holds it: it is there, and as long as it was
-            return "ok"
-        with _seen_lock:
-            if len(_seen) > 5000:
-                _seen.clear()
-            _seen[key] = got
-    return "ok" if got == row["sha"] else "changed"
+    try:
+        return "ok" if known(p) == row["sha"] else "changed"
+    except OSError:   # another program holds it: it is there, and as long as it was
+        return "ok"
 
 
 def walk(out: Path) -> list[tuple[str, Path]]:
@@ -302,7 +321,7 @@ def place(out: Path, items) -> tuple[list[Path], list[tuple[Path, Path]]]:
             p = locate(out, rel)
             p.parent.mkdir(parents=True, exist_ok=True)
             part, h = p.with_name(f"~{hashlib.sha1(p.name.encode()).hexdigest()[:12]}.part"), hashlib.sha256()
-            if want and p.is_file() and sha(p) == want:
+            if want and p.is_file() and known(p) == want:
                 continue
             try:
                 with opener() as src, open(part, "wb") as dst:

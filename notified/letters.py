@@ -279,7 +279,7 @@ def _money_fields(ctx: dict, L: _Letter) -> set[str]:
     values = {"shown": ("Amount shown", f.get("shown") if both else None), "paid": ("Amount paid", f.get("paid") if both else None),
               "difference": ("Difference" if both else "Amount in the notice", s.get("difference")), "left": ("Amount left", s.get("left")),
               "interest": ("Interest, estimated", (s.get("interest") or {}).get("amount"))}
-    if _number(values["difference"][1]) is None:
+    if (_number(values["difference"][1]) or 0) <= 0:   # nothing to pay, or the amounts are the wrong way round
         return set()
     got = set()
     for k, (label, v) in values.items():
@@ -302,10 +302,11 @@ def _figures(ctx: dict, L: _Letter, keys: set[str]):
             L.add(f"part:{x.get('id', n)}", "li", [{"t": f"{_clean(x.get('label')) or 'Explained'}: {money(x['amount'])}"}], "figures")
         if "left" in keys:
             left = _number(L.fields["left"]["value"])
-            L.add("left", "p", "This leaves {left}." if left is None or left > 0 else "Nothing is left after this.", "figures")
-    # paying is accepting, so the letter only says so once the user has given a date for it
+            if left is None or left >= 0:   # below zero more is explained than was asked: the page says so
+                L.add("left", "p", "Nothing is left after this." if left == 0 else "This leaves {left}.", "figures")
+    # paying is accepting, so only the user can say so: a payment date may have been entered just to see the interest
     if "left" in keys and (_number(L.fields["left"]["value"]) or 0) > 0:
-        if L.part("pay", "Say what is being paid", L.has("pay_on")):
+        if L.part("pay", "Accept what is left and say when it is paid", False):
             L.fields["pay_on"]["missing"] = not L.has("pay_on")
             on = _day(L.fields["pay_on"]["value"])
             verb = "was paid" if on and on < today else "is being paid"

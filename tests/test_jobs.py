@@ -15,6 +15,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import zipfile
 from datetime import date, timedelta
 from pathlib import Path
@@ -206,6 +207,21 @@ def test_dates_counted_from_the_notice():
     assert j["filingKey"].endswith("|it_adjustment") and j["due"] == D(27) and j["ref"] == "CPC/2"
     same = a_job(api, cid, "defective", "X1", 10)["job"]
     assert not [s for s in rows(api, "filings_state") if s["filing_key"] == same["filingKey"]]        # nothing to record: it is the counted date
+
+
+def test_a_closed_notice_follows_its_corrected_event():
+    api, cid = an_api()
+    f = ok(api.add_event(cid, "it_return_notice", D(-5), {"defective": False, "ref": "CPC/1"}))["filings"][0]
+    j = ok(api.start_job({"clientId": cid, "kind": "defective", "filingKey": f["key"], "replyBy": D(20), "ref": "CPC/1"}))["job"]
+    ok(api.job_state(j["id"], "closed"))
+    was = everything(api)
+    undo = ok(api.edit_event(j["eventId"], D(-5), {"defective": True, "ref": "CPC/1"}))["undo"]
+    now = ok(api.job(j["id"]))["job"]
+    assert now["filingKey"] not in ("", f["key"]) and (now["state"], now["due"]) == ("closed", D(20)) and now["eventId"] == j["eventId"], now
+    ok(api.undo(undo))
+    assert everything(api) == was
+    ok(api.edit_event(j["eventId"], D(-5), {"defective": True, "ref": "CPC/1"}))
+    assert ok(api.job_state(j["id"], "open"))["job"]["due"] == D(20)
 
 
 def test_other_notice_is_a_date():
@@ -630,6 +646,16 @@ def test_letters_and_checks():
 
 # ---------------------------------------------------------------- the rest of the app
 
+def test_a_paragraph_is_never_cut_short():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    ok(api.save_letter(j["id"], "reply", {"edits": {"closing": "x" * 40000}}))
+    bad(api.save_letter(j["id"], "reply", {"edits": {"closing": "x" * 40001}}), "too long")
+    bad(api.save_letter(j["id"], "reply", {"edits": {"closing": {"text": "x" * 40001, "base": ""}}}), "too long")
+    bad(api.save_letter(j["id"], "reply", {"fields": {"signatory": "x" * 20001}}), "too long")
+    assert next(b for b in ok(api.letter(j["id"], "reply"))["letter"]["blocks"] if b["id"] == "closing")["text"] == "x" * 40000
+
+
 def test_palette_and_options():
     api, cid = an_api()
     j = a_job(api, cid)["job"]
@@ -678,6 +704,30 @@ def test_many_calls_at_once():
     [t.join() for t in ts]
     assert sum(not r["ok"] for r in out) == 2 and len(files(api)) == 8 and len(rows(api, "jobs")) == 2 and api._saves == 0
     assert all(p["status"] == "ok" for p in ok(api.job(i))["job"]["papers"] if p["file"])
+
+
+def test_removing_a_paper_waits_until_it_is_read():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    paper = drop(api, j["id"])["job"]["papers"][-1]
+    reading_it, real, papers._seen, held = threading.Event(), papers.sha, {}, []
+
+    def slow(p):
+        held.append(p)
+        reading_it.set()
+        time.sleep(0.3)
+        held.pop()
+        return real(p)
+    rename = os.rename
+    papers.sha, os.rename = slow, lambda a, b, **k: (_ for _ in ()).throw(PermissionError(13, "in use", str(a))) if held else rename(a, b, **k)
+    try:
+        t = threading.Thread(target=api.job, args=(j["id"],))
+        t.start()
+        reading_it.wait(5)
+        ok(api.delete_paper(paper["id"]))
+        t.join()
+    finally:
+        papers.sha, os.rename = real, rename
 
 
 def test_closing_waits_for_a_paper():
@@ -730,7 +780,7 @@ def test_backup_with_papers():
     assert all(p["status"] == "ok" for p in ok(api.job(j["id"]))["job"]["papers"])
     assert sorted(now["files"].values()) == sorted([b"first", b"text " * 500, b"edited since", b"later"])       # nothing was lost
     with zipfile.ZipFile(got["kept"]) as f:
-        assert not any(n.startswith("Papers/") for n in f.namelist())
+        assert [f.read(n) for n in f.namelist() if n.startswith("Papers/")] == [b"edited since"]     # what was replaced, and no more
     n = files(api)
     restore(api, z)
     assert files(api) == n        # a second time adds nothing
@@ -745,6 +795,118 @@ def test_backup_with_papers():
     (folder / "Papers").mkdir(parents=True)
     ok(api.use_folder(str(folder), True))
     assert files(api) == n and ok(api.job(j["id"]))["job"]["papers"][0]["status"] == "ok"
+
+
+def test_back_to_before_the_restore():
+    """The way back brings the edited paper to its line again, not only to the folder."""
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    drop(api, j["id"], j["papers"][1]["id"], "working.xlsx", b"v1 blank working")
+    z, path = save_to(api), papers.root(api._out()) / rows(api, "job_papers")[1]["file"]
+    path.write_bytes(b"v2: three weeks of work")
+    got = restore(api, z)
+    assert path.read_bytes() == b"v1 blank working" and b"v2: three weeks of work" in files(api).values()
+    restore(api, got["kept"])
+    assert path.read_bytes() == b"v2: three weeks of work" and b"v1 blank working" in files(api).values()
+
+
+def test_names_that_only_python_takes_for_one():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    for name in ("Strasse.pdf", "Straße.pdf", "file.pdf", "ﬁle.pdf"):
+        drop(api, j["id"], None, name, name.encode())
+    was = files(api)
+    assert len(was) == 4
+    restore(api, save_to(api))
+    assert files(api) == was
+    twin = papers.root(api._out()) / j["title"]
+    twin.mkdir()
+    (twin / "a.txt").write_text("1")
+    (twin / "A.txt").write_text("2")
+    if len(list(twin.iterdir())) == 2:       # not on Windows
+        api._window = Dialogs(str(Path(tempfile.mkdtemp()) / "b.zip"))
+        bad(api.backup(True), "capital letters")
+
+
+def test_restore_needs_room_only_for_what_is_missing():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    drop(api, j["id"], raw=b"x" * 5000)
+    z, path = save_to(api), papers.root(api._out()) / rows(api, "job_papers")[-1]["file"]
+    real = shutil.disk_usage
+    shutil.disk_usage = lambda p: real(p)._replace(free=4000)
+    try:
+        assert restore(api, z)["papers"] == 1
+        path.unlink()
+        bad(api.restore(api._keep(api._restores, z)), "not enough room")
+    finally:
+        shutil.disk_usage = real
+
+
+def test_papers_that_move_while_a_backup_runs():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    undo = drop(api, j["id"], None, "b.pdf", b"moved away")["undo"]
+    drop(api, j["id"], None, "a.pdf", b"stays")
+    real = backup._pack
+
+    def pack(z, name, p):
+        if p.name == "a.pdf":
+            ok(api.undo(undo))
+        return real(z, name, p)
+    backup._pack = pack
+    try:
+        z = save_to(api)
+    finally:
+        backup._pack = real
+    with zipfile.ZipFile(z) as f:
+        got = sorted((n.split("/")[1], f.read(n)) for n in f.namelist() if n.startswith("Papers/"))
+    assert [raw for _, raw in got] == [b"stays", b"moved away"] and got[1][0] == "Removed", got
+    api._window = Dialogs((str(z),))
+    assert ok(api.restore_pick())["info"]["papers"] == 2
+
+
+def test_a_folder_with_a_path_too_long_for_the_papers():
+    api, cid = an_api()
+    j = a_job(api, cid)["job"]
+    drop(api, j["id"], None, "n" * 100 + ".pdf", b"one")
+    z, was = save_to(api), files(api)
+    far = Path(tempfile.mkdtemp())
+    far = far / ("e" * (180 - len(str(far))))
+    bad(api.use_folder(str(far), True), "too long")
+    assert files(api) == was and not (far / "Papers").exists()
+    ok(api.use_folder(str(far)))
+    bad(api.restore(api._keep(api._restores, z)), "too long")
+
+
+def test_a_damaged_row_costs_only_itself():
+    api, cid = an_api()
+    one, two = a_job(api, cid)["job"], a_job(api, cid, ref="OTHER/2")["job"]
+    ok(api.save_letter(one["id"], "reply", {"fields": {"signatory": "Meera Shah"}}))
+    db = sqlite3.connect(api._out() / "history.db")
+    db.execute("UPDATE jobs SET data=substr(data, 1, 40) WHERE id=?", (one["id"],))
+    db.execute("UPDATE job_letters SET data='[1' WHERE job_id=?", (one["id"],))
+    db.commit()
+    db.close()
+    assert len(ok(api.work())["jobs"]) == 2 and ok(api.home()) and ok(api.client(cid)) and ok(api.work_options()) and ok(api.palette("OTHER"))["hits"]
+    assert ok(api.job(two["id"]))["job"]["ref"] == "OTHER/2"
+    assert ok(api.job(one["id"]))["job"]["title"] == "GST scrutiny"
+    ok(api.delete_job(one["id"]))
+    assert [x["id"] for x in ok(api.work())["jobs"]] == [two["id"]]
+
+
+def test_numbers_of_clients_stay_out_of_names_and_the_log():
+    import logging
+    from notified import __main__ as start
+    for name in (f"{GSTIN}2025", f"PAN{PAN}", f"{PAN}AY2025", f"{PAN}2025", f"GSTIN{GSTIN}", f"GSTR3B_{GSTIN}_092025", f"x{GSTIN}x", f"{PAN.lower()}_x"):
+        assert PAN.lower() not in papers.safe(name).lower(), name
+    for name in ("Invoice1234A.pdf", "ITBA-AST-S-143(2)-2026-27-1070000001(1)", "SAMPLE1234FILE", "GSTR-1 for 2024-25"):
+        assert papers.safe(name) == name
+    try:
+        open(f"/no such folder/{GSTIN}_092025.pdf", "rb")
+    except OSError:
+        said = start._Clean("%(message)s").format(logging.LogRecord("n", 40, "", 0, "notice_pick", (), sys.exc_info()))
+    assert "FileNotFoundError" in said and "notice_pick" in said and PAN not in said
 
 
 def test_restore_of_a_1_0_backup():

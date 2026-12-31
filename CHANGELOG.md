@@ -26,7 +26,7 @@
 - The reply date is kept in one place, so Work, Today and the Calendar always agree
 - Your files are copied, never moved. Removing a paper puts it in a Removed folder, and deleting a notice leaves its papers
 - No paper goes with the reply until you tick it
-- The letter says an amount is accepted only when you enter a payment date or tick that part
+- The letter says an amount is accepted only when you tick that part. A payment date alone only works out the interest
 - If a figure changes after you edit a paragraph, the app asks which text to keep
 - PAN and GSTIN are covered on the client's page, and left out of file names and client digests
 - No AI, and nothing about a notice leaves your PC

@@ -188,7 +188,21 @@ def read(path_or_bytes, clients: list[dict], kinds: list[dict], today: date) -> 
 
 # words that make a GSTIN or a PAN somebody else's
 _OTHERS = re.compile(r"supplier|vendor|counter\s?part|customer|buyer|seller|consign|deductor|payee|transporter|e-?commerce|office of|department|commissionerate"
-                     r"|third part|received from|purchase[sd]?|sold to|invoice", re.I)
+                     r"|third part|received from|purchase[sd]?|sold to|invoice|copy to|^\W*cc\b", re.I)
+_MS = r"(?:M/s\.?|Messrs\.?|Tvl\.?)"
+# where the letter itself starts: until there, a name or a number is that of the person written to
+_SUBJECT = re.compile(r"^[ \t]*Sub(?:ject)?\b", re.I | re.M)
+_BODY = re.compile(r"^[ \t]*(?:\(?\d+[.)]?[ \t]+)?(?:(?:sir|dear|respected|madam|whereas|please|kindly|in connection|in exercise|with reference|on (?:verification|scrutiny|comparison|examination)"
+                   r"|you (?:are|have)|(?:this|it) (?:is|has))\b)", re.I | re.M)
+_PROSE = re.compile(r"^(?:[^\n]*?(?<!\w)[a-z]{2,}(?!\w)){6}", re.M)
+# lines that quote other papers: "Ref: 1. ASMT-10 dated ... 2. Your reply ..."
+_REFS = re.compile(r"^[ \t]*Ref(?:erences?)?[ \t]*[:.\-][^\n]*(?:\n[ \t]*\(?\d{1,2}[.)][^\n]*)*", re.I | re.M)
+# the paper is an order or a demand, not a notice to reply to: the remedy is an appeal, with a time limit of its own
+_ORDER = re.compile(r"^\W*(?:(?i:sub(?:ject)?)\W+)?(?:(?!Notice|NOTICE|Show|SHOW|Intimation|INTIMATION|Draft|DRAFT)[A-Z][\w/()\-]*[ \t]+|(?:of|the|and|for)[ \t]+){0,6}(?:Order|ORDER)\b(?![ \t]*(?i:no|number|date|ref))"
+                    r"|^\W*(?:(?i:sub(?:ject)?)\W+)?(?=[A-Z])(?i:notice[ \t]+of[ \t]+demand|demand[ \t]+notice)\b", re.M)
+_FORM = re.compile(r"^\W*form[\s\-]*(?:gst[\s\-]*)?([a-z]{3,4}[\s\-–]*\d{1,2}(?:[\s\-]?[a-c]\b)?)", re.I | re.M)
+_TITLE = re.compile(r"^[ \t(]*(?:sub(?:ject)?\b|(?:show[\s\-]+cause[ \t]+)?notice\b|intimation\b|communication\b|(?<=\()issued under\b)[^\n]*", re.I | re.M)
+_LATER = r"[^.\n]{0,60}\b(?:initiated|separately|may follow|will follow)\b"   # "Penalty proceedings u/s 270A are initiated separately"
 _ASKS = r"(?:repl(?:y|ies)|respon[ds]e?|explain|explanation|submi(?:t|ssions?)|furnish|compl(?:y|iance)|produce|show\s+cause|clarif\w+|represent\w*|attend|rectify|objections?)"
 _PAST = re.compile(r"\b(?:failed to|did not|had|(?:was|were) (?:\w+ )?(?:asked|required|requested|given|directed|issued|granted)|earlier|previous(?:ly)?|already|reminder|vide)\b", re.I)
 _OFFICER = (r"(?:(?:Principal|Chief|Additional|Addl\.?|Joint|Jt\.?|Deputy|Dy\.?|Assistant|Asstt?\.?)\s+)*"
@@ -212,6 +226,10 @@ class _Notice:
         self.spans: list[dict] = []
         self.dated: date | None = None
         self.area = ""
+        self.to = re.search(r"^[ \t]*To\b[\s,:.]*", text, re.M)
+        start = self.to.end() if self.to else 0
+        self.body = min((m.start() for rx in (_SUBJECT, _BODY, *([_PROSE] if self.to else [])) if (m := rx.search(text, start))), default=len(text))
+        self.refs = [m.span() for m in _REFS.finditer(text)]
 
     # ---------- helpers ----------
     def mark(self, field: str, start: int, end: int):
@@ -228,16 +246,22 @@ class _Notice:
     def before(self, at: int, n: int) -> str:
         return self.all[max(0, at - n):at]
 
-    def below(self, label: str, value: str) -> str:
-        """In a table with its headings on top: what stands under a heading, by the layout."""
+    def below(self, label: str, value: str) -> set[str]:
+        """In a table with its headings on top: what stands under a heading, row after row, by the layout."""
         lines, got = [x for x in self.rows.split("\n") if x.strip()], set()
-        for a, b in zip(lines, lines[1:]):
+        for i, a in enumerate(lines):
             for m in re.finditer(rf"(?i)(?:^|(?<=\s\s))\s*({label})[\s:.\-]*(?=\s\s|$)", a):
                 lo, hi = m.span(1)
-                for v in re.finditer(r"\S+(?: \S+)*", b):
-                    if v.start() < hi and v.end() > lo and re.fullmatch(value, v[0], re.I):
-                        got.add(v[0])
-        return got.pop() if len(got) == 1 else ""
+                for b in lines[i + 1:]:
+                    hit = [v[0] for v in re.finditer(r"\S+(?: \S+)*", b) if v.start() < hi and v.end() > lo and re.fullmatch(value, v[0], re.I)]
+                    if not hit:
+                        break
+                    got.update(hit)
+        return got
+
+    def quoted(self, at: int) -> bool:
+        """Whether this place is in the list of papers that the notice refers to."""
+        return any(a <= at < b for a, b in self.refs)
 
     def sentence(self, at: int, end: int, reach: int = 350) -> tuple[int, int]:
         """Where the sentence around a find starts and stops. "No. 5" and "Rs. 5" don't end one."""
@@ -260,10 +284,16 @@ class _Notice:
         top = re.compile(r"^[^\n]*$", re.M)
         best: list[tuple[int, int, int, str, tuple[int, int]]] = []   # rank, position, -length, id, span
         early = len(self.text[:1800])
+        named = next((m[1] for m in _FORM.finditer(self.text[:600])), "")
+        if named and not any(re.fullmatch(_form_rx(f), re.sub(r"\s+", " ", named), re.I) for k in kinds for f in k.get("forms") or []):
+            return   # DRC-07, REG-19, ASMT-13: the app has no reply for these
+        own = self._title(early)
         for k in kinds:
             for f in k.get("forms") or []:
                 rx = re.compile(_form_rx(f), re.I)
                 for m in rx.finditer(self.text):
+                    if self.quoted(m.start()):
+                        continue
                     line = next(top.finditer(self.text, self.text.rfind("\n", 0, m.start()) + 1))[0]
                     alone = len(re.sub(r"(?i)form|gst|notice|\W", "", line.replace(m[0], ""))) <= 12
                     said = re.search(r"(?i)\b(?:reply|response|furnish|file|submit\w*|using|refer\w*|earlier|issued|intimation|vide|in)\b[^.\n]{0,60}$", self.text[:m.start()])
@@ -276,25 +306,29 @@ class _Notice:
                 continue
             for s in k.get("sections") or []:
                 for m in _section_rx(s).finditer(self.text[:early]):
+                    if self.quoted(m.start()) or re.match(_LATER, self.text[m.end():], re.I) or own and not any(a <= m.start() < b for a, b in own):
+                        continue
                     lead = self.text[max(0, m.start() - 110):m.start()]
-                    if re.search(r"(?i)(?:\bissued|\bdated|\bearlier|\bpassed|\bcompleted|\bfiled|\bin response to|\breturn(?:ed)? (?:of income )?)[^.\n]{0,40}$", lead):
+                    if not own and re.search(r"(?i)(?:\bissued|\bdated|\bearlier|\bpassed|\bcompleted|\bfiled|\bin response to|\breturn(?:ed)? (?:of income )?)[^.\n]{0,40}$", lead):
                         continue
                     # "Notice under section 143(2)": the heading or the subject, not a mention on the way
-                    titled = re.search(r"(?i)(?:notice|order|intimation|summons|penalty|proceedings?|letter|communication|information|adjustment)\b[^.]{0,90}$", lead)
+                    titled = own or re.search(r"(?i)(?:notice|order|intimation|summons|penalty|proceedings?|letter|communication|information|adjustment)\b[^.]{0,90}$", lead)
                     if titled:
                         best.append((2, m.start(), -len(s), k["id"], m.span()))
                         break
-            for w in k.get("words") or []:
+            for w in k.get("words") or [] if not own else []:   # a heading that names a section says it better
                 parts = re.findall(r"\w+", w)
                 if not parts:
                     continue
-                m = re.search(r"(?<!\w)" + r"\W+".join(map(re.escape, parts)) + r"(?!\w)", self.text[:early], re.I)
+                m = re.search(r"(?<!\w)" + r"\W+".join(map(re.escape, parts)) + rf"(?!\w)(?!{_LATER})", self.text[:early], re.I)
                 if m:
                     best.append((3, 0, 0, k["id"], m.span()))
         if not best:
             return
         # two forms in one heading ("FORM GST DRC-01" over "[See rule 100(2)]"): the first is the title. The same for sections.
         rank = min(b[0] for b in best)
+        if rank and (_ORDER.search(self.text[:early]) or re.search(r"(?i)\b(?:profession(?:al)? tax|provident fund|state insurance)\b", self.text[:600])):
+            return
         same = sorted(b for b in best if b[0] == rank)
         if rank == 3 and len({b[3] for b in same}) > 1:   # words are weaker: the kind most of its words fit, if there is one
             votes = {i: sum(b[3] == i for b in same) for i in {b[3] for b in same}}
@@ -309,10 +343,22 @@ class _Notice:
         self.area = next((k.get("area") or "" for k in kinds if k["id"] == first[3]), "")
         self.mark("kind", *first[4])
 
+    def _title(self, early: int) -> list[tuple[int, int]]:
+        """Where the heading and the subject name the sections the notice is under. One with a date is an earlier notice's."""
+        got = []
+        for t in _TITLE.finditer(self.text[:early]):
+            end = t.end()
+            if len(t[0]) > self.wrap:   # it runs on in the next line
+                end = max(self.text.find("\n", end + 1), end)
+            for m in re.finditer(r"(?i)(?<!\w)(?:sections?|sec\.?|u/s\.?)\s*\d+\w*(?:\s*\(\w+\))*(?:\s*(?:r\.?\s?w\.?\s?s?\.?|read with|and|&|/|,)\s*(?:sections?\s*)?\d+\w*(?:\s*\(\w+\))*)*", self.text[t.start():end]):
+                got.append((bool(re.match(r"(?i)[^.\n\-–]{0,40}\bdated\b", self.text[t.start() + m.end():])), t.start() + m.start(), t.start() + m.end()))
+        fresh = [g[1:] for g in got if not g[0]]
+        return fresh or [g[1:] for g in got]
+
     # ---------- whose it is ----------
     def _own(self, rx: re.Pattern, label: str, valid=lambda s: True) -> tuple[str, list[str]]:
-        """The one number that is the taxpayer's own, or "", and every number that may be."""
-        to = re.search(r"^\s*To\b[\s,:.]*", self.text, re.M)
+        """The one number that the notice gives as that of the person it is for, or "", and every number in it."""
+        to = self.to
         seen: dict[str, int] = {}
         for m in rx.finditer(self.text):
             if not valid(m[0]):
@@ -320,27 +366,48 @@ class _Notice:
             line = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
             lead = self.before(m.start(), 70)
             labelled = re.search(rf"(?i){label}[^\n\w]*(?:\n\s*)?(?:(?:no|number|of the (?:taxpayer|assessee|registered person)|/\s?\w+(?:\s\w+)?|\(\w+\))[\W]*)*$", lead)
-            others = _OTHERS.search(line) or labelled and _OTHERS.search(re.sub(r"\s+", " ", lead[-45:]))
-            points = -5 if others else 3 if labelled else 0
-            if points > 0 and to and 0 <= m.start() - to.end() < 450:
-                points = 5   # in the address
+            # "GSTIN of the supplier" may be on the line before
+            others = _OTHERS.search(line) or labelled and not line.strip() and _OTHERS.search(re.sub(r"\s+", " ", lead[-45:]))
+            points = 0
+            if others or self._of_another(m.start()):
+                points = -5
+            elif m.start() < self.body:
+                points = 5 if labelled and to and 0 <= m.start() - to.end() < 450 else 3 if labelled else 1 if to and m.start() >= to.end() else 0
+            elif labelled and not re.search(r"\w.*?\S(?<!\s\s)$", re.sub(rf"(?i){label}.*$", "", line[-200:])):
+                points = 3   # a line of its own further down, not a mention on the way
             seen[m[0]] = max(seen.get(m[0], -9), points)
-        good = [k for k, v in seen.items() if v >= 0]
-        if len(good) == 1:
-            return good[0], good
-        top = [k for k in good if seen[k] == max(seen[x] for x in good)]
-        return (top[0] if len(top) == 1 and seen[top[0]] > 0 else ""), good
+        good = [k for k, v in seen.items() if v > 0]
+        top = [k for k in good if seen[k] == max(seen.values())]
+        return (top[0] if len(top) == 1 else ""), list(seen)
+
+    def _of_another(self, at: int) -> bool:
+        """"M/s Balaji Steels (GSTIN 33...)" on the way in a sentence: the number is that of whoever is named there."""
+        lead = self.before(at, 170)
+        m = None
+        for m in re.finditer(rf"(?<!\w){_MS}\s+(?=[A-Z])", lead):
+            pass
+        if not m or re.search(r"[.;]\s+(?=[A-Z])(?<!\bLtd\.\s)(?<!\bPvt\.\s)|\n[ \t]*(?=GSTIN|PAN\b|Sub)|\n\s*\n", lead[m.end():]):
+            return False
+        return at - len(lead) + m.start() >= self.body or self._second(at - len(lead) + m.start()) or bool(re.sub(r"^\s*To\b[\s,:.]*", "", lead[lead.rfind("\n", 0, m.start()) + 1:m.start()]).strip())
+
+    def _second(self, at: int) -> bool:
+        """Somebody was already named after "To", so the next "M/s" is another, also where a sentence wraps before it."""
+        return bool(self.to and re.search(rf"(?<!\w){_MS}\s+[A-Z]", self.text[self.to.end():at]))
 
     def client(self, out, clients, kinds):
         found = out["found"]
         gstin, gstins = self._own(GSTIN, r"GSTIN(?:\s*/\s*(?:UIN|ID|Temporary ID))*", gstin_ok)
         pan, pans = self._own(PAN, r"\bPAN\b")
         named = self._named(clients)
-        if not gstin and len(gstins) > 1:   # several, and nothing says whose: only with the name to go by
+        if not gstin:   # nothing says whose they are: only with the name to go by
             sure = [g for g in gstins if any(g in _gstins(c) for c in named)]
             gstin = sure[0] if len(sure) == 1 else ""
         if not pan and gstin:
             pan = gstin[2:12]
+        whose = [c for c in clients if gstin in _gstins(c) or pan in _pans(c)]
+        if whose and named and not any(c in named for c in whose):   # written to one client, with the number of another
+            gstin = pan = ""
+            named = []
         found["gstin"], found["pan"] = gstin, pan
         tans = {m[0] for m in re.finditer(r"(?<![0-9A-Za-z])[A-Z]{4}\d{5}[A-Z](?![0-9A-Za-z])", self.text)}
         found["tan"] = tans.pop() if len(tans) == 1 else ""
@@ -388,7 +455,7 @@ class _Notice:
         return name if 3 <= len(name) <= 120 and not re.search(rf"[:@]|\d{{3}}|(?i:\b(?:GSTIN|PAN|sir|madam|taxpayer|assessee|principal officer|{_OFFICER})\b)", name) else ""
 
     def _named(self, clients: list[dict]) -> list[dict]:
-        """The clients whose full name stands where the notice says whom it is for."""
+        """The clients whose full name stands where the notice says whom it is for, not in what it tells of others."""
         self._name_at: dict[int, tuple[int, int]] = {}
         got = []
         for c in clients:
@@ -404,7 +471,10 @@ class _Notice:
                 if _OTHERS.search(line) or re.match(r"[\s.,]*(?:&|and\b|\(?p\)|pvt|private|ltd|limited|llp|opc)", rest, re.I):
                     continue
                 lead = self.before(m.start(), 60)
-                if re.search(r"(?im)(?:^\s*To\b[\s,.:]*(?:The\s+)?(?:M/s\.?\s*)?|(?:name|assessee|taxpayer|deductor|person|M/s)[^\n]{0,30}\s*|GSTIN[^\n]*\n\s*|PAN[^\n]*\n\s*)$", lead):
+                first = re.fullmatch(rf"(?i)\s*(?:To\b[\s,.:]*)?(?:The\s+)?({_MS}\s*)?", line)
+                if first and m.start() < self.body and not self._second(m.start() - len(first[1] or "")) and (self.to and m.start() >= self.to.end() or first[1]) \
+                        or re.search(r"(?im)(?:^|\s{2,}|\d\.\s*)(?:(?:legal|trade)\s+)?(?:name|assessee|taxpayer|deductor)\b[^\n]{0,30}\s*$|^\W*(?:GSTIN|PAN)\b[^\n]*\n\s*$", lead) \
+                        and not re.search(r"(?i)\bsignature\b[^\n]*\s*(?:name\W*)?$", lead):
                     got.append(c)
                     self._name_at[c["id"]] = m.span()
                     break
@@ -416,7 +486,7 @@ class _Notice:
         gap = r"[ \t]*(?:\([^)\n]{0,20}\)[ \t]*)?[:\-.–]*[ \t]*(?:\n[ \t]*)?[:\-]?[ \t]*"
         labels = {"din": r"\bDIN\b(?:[ \t]*(?:&|and|/)[ \t]*(?:Notice|Letter|Order|Document)[ \t]*(?:No|Number))?(?:[ \t]*(?:No|Number))?",
                   "ref": r"\b(?:(?:Notice|SCN|Show Cause Notice|Letter|Communication|Intimation)[ \t]*(?:Reference[ \t]*|Ref\.?[ \t]*)?(?:No|Number|ID)"
-                         r"|(?:Reference|Ref)\.?[ \t]*(?:No|Number|ID)|Ref|F\.?[ \t]*No|File[ \t]*No|C\.?[ \t]*No|Document[ \t]*(?:No|Number|Identification Number))\b"}
+                         r"|(?:Reference|Ref)\.?[ \t]*(?:No|Number|ID)|Ref|F\.?[ \t]*No|File[ \t]*No|C\.?[ \t]*No|Document[ \t]*(?:No|Number|Identification Number)|(?<=\n)No(?=\.?[ \t]*:))\b"}
         got: dict[str, tuple[str, int, int]] = {}
         for key, label in labels.items():
             hits = []
@@ -425,6 +495,8 @@ class _Notice:
                 lead = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
                 if v.endswith(")") and v.count(")") > v.count("("):
                     v = v[:-1]
+                if v.count("(") > v.count(")") and re.match(r"\s*\)", self.text[m.end():]):   # cut off by the edge of its cell
+                    v += ")"
                 digits = sum(ch.isdigit() for ch in v)
                 if digits < 2 or to_day(v) or GSTIN.fullmatch(v) or PAN.fullmatch(v) or re.fullmatch(r"\d{4}-\d{2,4}", v):
                     continue
@@ -432,11 +504,15 @@ class _Notice:
                     continue
                 if re.search(r"(?i)\bphone|mobile|\btel", lead):
                     continue
-                hits.append((v, m.start(1), m.end(1)))
+                line = lead + self.text[m.start():].split("\n")[0]
+                if re.search(r"(?i)\breminder\b", line) or self.quoted(m.start()) and lead.strip():
+                    continue   # what this one reminds of, or refers to
+                hits.append((bool(_SUBJECT.match(lead)), v, m.start(1), m.end(1)))
             if hits:
-                got[key] = hits[0]   # the notice's own is in its heading; the ones further down are of other papers
+                got[key] = min(hits, key=lambda h: h[0])[1:]   # the notice's own is in its heading; the ones further down are of other papers
         for key, label in labels.items():   # headings on top, values under them
-            if key not in got and (v := self.below(label, r"(?=(?:\D*\d){4})[A-Z0-9][A-Z0-9/()\-_.]{5,70}")) and not (to_day(v) or GSTIN.fullmatch(v) or PAN.fullmatch(v)):
+            under = self.below(label, r"(?=(?:\D*\d){4})[A-Z0-9][A-Z0-9/()\-_.]{5,70}") if key not in got else ()
+            if len(under) == 1 and not (to_day(v := next(iter(under))) or GSTIN.fullmatch(v) or PAN.fullmatch(v)):
                 at = self.text.find(v)
                 got[key] = (v, at, at + len(v))
         if "din" in got:
@@ -470,7 +546,9 @@ class _Notice:
             else:
                 continue
             got.append((rank, m.start(), d, m.span(1)))
-        if not any(g[0] == 0 for g in got) and (v := self.below(r"(?:Notice\s+)?Dated?(?:\s+of\s+(?:notice|issue))?", DATE)):
+        under = self.below(r"(?:Notice\s+)?Dated?(?:\s+of\s+(?:notice|issue))?", DATE) if not any(g[0] == 0 for g in got) else ()
+        if len(under) == 1:
+            v = next(iter(under))
             at = self.text.find(v)
             got.append((0, at, to_day(v), (at, at + len(v))))
         if not got:
@@ -516,6 +594,9 @@ class _Notice:
             weak = not re.match(r"(?i)on|latest|not?\b", m[1])
             if weak and (re.match(r"(?i)till|up|until", m[1]) and not re.search(r"(?i)extended|time", lead) or isinstance(asks, list) and m.start() - lo - asks[-1].end() > 90):
                 continue
+            if isinstance(asks, list) and re.search(r"(?i)challan|proof|deposit|payment|DRC[\s-]*0?3\b", what := lead[asks[-1].start():]) \
+                    and not re.search(r"(?i)repl(?:y|ies)|respon|expla|objection|submissions|documents|show\s+cause", what):
+                continue   # by when to pay, say for a lower penalty
             if re.search(r"(?i)\bhearing\b", lead) and not re.search(r"(?i)\b(?:reply|explanation|response)\b", lead) \
                     or re.search(r"(?i)\bpay(?:ment)?\b[^,;]*$", lead) and not re.search(rf"(?i)\bpay(?:ment)?\b[^,;]*\b{_ASKS}\b[^,;]*$", lead):
                 continue
@@ -529,6 +610,13 @@ class _Notice:
             floor = self.dated or date(self.today.year - 2, self.today.month, 1)
             if d is None or d < floor or (d - floor).days > (366 if self.dated else 1100):
                 return
+            self._days(out)
+            n, out["because"]["reply_by"] = out["days"], ""
+            if self.dated and n and not n - 1 <= (d - self.dated).days <= n * 1.5 + 15:   # room for working days and the post
+                out["because"]["reply_by"] = f"The notice gives {d.day} {_FULL[d.month - 1]} {d.year} and also says within {n} days. Check which is for the reply."
+                return
+            self.spans = [s for s in self.spans if s["field"] != "reply_by"]
+            out["days"] = None
             out["found"]["reply_by"], out["because"]["reply_by"] = d.isoformat(), "Printed on the notice"
             if span[0] >= 0:
                 self.mark("reply_by", *span)
@@ -550,6 +638,9 @@ class _Notice:
             lo, hi = self.sentence(*m.span())
             s = self.all[lo:hi]
             lead = self.all[lo:m.start()]
+            if re.search(r"(?i)\bofficer\s+(?:shall|will|may|has\s+to)\b|\bpass\w*\s+(?:the|an|such)\s+(?:\w+\s+)?order\b|\border\s+(?:shall|will)\s+be\b", lead) \
+                    or re.match(r"(?i)\s*(?:of|from|after)\s+(?:the\s+)?(?:date\s+of\s+)?(?:receipt\s+of\s+)?(?:the\s+|your\s+|such\s+)?reply\b", self.all[m.start(3):]):
+                continue   # the officer's own time limit
             if not re.search(rf"(?i)\b{_ASKS}\b", s) or _PAST.search(lead) or re.search(r"(?i)\bappeal\b", lead) \
                     or re.search(r"(?i)\bpay(?:ment)?\b[^,;]*$", lead) and not re.search(rf"(?i)\bpay(?:ment)?\b[^,;]*\b{_ASKS}\b[^,;]*$", lead):
                 continue
@@ -589,13 +680,12 @@ class _Notice:
                         got.append((f"{prefix} {second}", m.start(1), m.start(1)))
                     end += more.end()
                 got.append((v, m.start(1), end))
-            top = self.below(rf"(?:{rx})", year)   # the heading of a table is about the notice itself
-            if top:
-                y = re.match(year, top)
-                at = max(self.text.find(top), 0)
-                got.insert(0, (f"{prefix} {y[1]}-{int(y[2]) % 100:02d}", at, at + len(top)))
-                return got[:1]
-            return got
+            under = []
+            for v in self.below(rf"(?:{rx})", year):
+                y, at = re.match(year, v), max(self.text.find(v), 0)
+                under.append((f"{prefix} {y[1]}-{int(y[2]) % 100:02d}", at, at + len(v)))
+            # in the heading it is the year of the notice itself; further down, one of those it speaks of
+            return under if len(under) == 1 and under[0][1] < self.body else got + under
 
         def one(got: list, top: int = 1500):
             """The only one, or the only one in the heading and the subject."""
@@ -683,30 +773,50 @@ class _Notice:
         if re.search(r"(?i)(?:₹|Rs\.?|INR|amounts?|figures)\s*\)?\s*in\s+(?:lakh|lac|crore|thousand|million)", self.all):
             return
         kind = next((k for k in kinds if k["id"] == out["found"]["kind"]), {})
-        rows = self.rows or self.all
-        taxes = max((len(re.findall(r"(?i)\b(?:IGST|CGST|SGST(?:/UTGST)?|UTGST|Cess|Integrated tax|Central tax|State tax|Tax|Interest|Penalty|Fee|Others?)\b", x)) for x in _heads(rows)), default=0)
-        totalled = any(re.search(r"(?i)\btotal\s*(?:\([^)]*\))?\s*$", x) and len(re.findall(r"(?i)\b(?:IGST|CGST|SGST|Cess|Tax|Interest|Penalty)\b", x)) >= 2 for x in _heads(rows))
+        rows, taxed = self.rows or self.all, bool(kind.get("interest"))   # taxed: interest comes on top, so only the tax counts
+        taxes = max((_taxes(re.split(r"\s{2,}", x)) for x in _heads(rows)), default=0)
+        totalled = any(re.search(r"(?i)\btotal\s*(?:\([^)]*\))?\s*$", x) and _taxes([x]) >= 2 for x in _heads(rows))
         got: dict[str, set[Decimal]] = {}
         raw: dict[Decimal, str] = {}
+        head: list[str] = []
+        table: list[tuple[str, bool]] = []   # what the rows of this table are, and whether one is an item of its own
+        others = False                       # the difference is one item of several
         for line in rows.split("\n"):
+            if not line.strip():
+                continue
             label, cells = _cells(line)
             if not cells:
+                names = re.split(r"\s{2,}", line.strip())
+                if len(names) > 1 and not re.search(r"\d{3}|:", line) and re.search(rf"(?i){_TAXES}|{_NOT_TAX}|amount|total|difference", line):
+                    head, table = names, []
+                elif len(names) == 1 and len(line.split()) > 6:
+                    head, table = [], []
                 continue
-            what = _row_kind(label)
+            what = "" if re.search(r"\d,\d{3}(?!\d)[^%]*[A-Za-z]{3}|(?i:\b(?:is|are|was|were|has|have|it)\b)", label) else _row_kind(label)   # a sentence that ends in an amount is no row
+            table.append((what, not what and bool(re.search(r"[^\W\d_]{4}", label)) and any(re.search(r"[,.]\d", c[1]) for c in cells)
+                          and not re.search(rf"(?i)^\W*\d*\W*(?:{_TAXES}|interest|penalty|late fee|total)\b|{_NOT_TAX}", label)))
+            others = others or any(k == "diff" for k, _ in table) and any(own for _, own in table)
             if not what:
                 continue
-            v = _row_sum([c[0] for c in cells], taxes, totalled)
+            v = _row_sum(cells, head, taxes, totalled, taxed)
+            if v == "value":
+                continue   # what was sold, not the tax on it
             if v is None:
                 got.setdefault(what, set()).update({Decimal(-1), Decimal(-2)})   # there, but not clear
                 continue
             got.setdefault(what, set()).add(v)
             if hit := next((c[1] for c in cells if c[0] == v), ""):
                 raw[v] = hit
+        if taxed and "part" in got:   # tax, interest and penalty one under the other
+            got["total"], got["payable"] = got.get("tax") or {Decimal(-1), Decimal(-2)}, set()
         one = {k: next(iter(v)) for k, v in got.items() if len(v) == 1}
         unsure = {k for k, v in got.items() if len(v) > 1}
         shown, paid = (one.get("3b"), one.get("2b")) if "2b" in got else (one.get("1"), one.get("3b"))
+        if others:   # one item of several is not what the notice comes to
+            unsure.add("diff")
+            one.pop("diff", None)
         diff = one.get("diff")
-        said = set()
+        said, lump = set(), set()
         for m in re.finditer(_SUM, self.all, re.I):
             lo, _ = self.sentence(m.start(), m.end(), 160)
             lead = self.all[max(lo, m.start() - 130):m.start()]
@@ -714,6 +824,8 @@ class _Notice:
                     and not re.search(r"(?i)\b(?:penalty|fee|threshold|exceed\w*|turnover|not\s+less|limit|per\s+day)\b[^.;]{0,40}$", lead):
                 v = _amount(m[1], m[2])
                 said.add(v)
+                if re.search(r"(?i)\b(?:interest|penalty)\b[^.;]{0,60}$", lead):
+                    lump.add(v)
                 raw.setdefault(v, m[0].strip())
         if shown is not None and paid is not None:
             if "diff" in unsure or diff is not None and shown - paid != diff or diff is None and said and shown - paid not in said:
@@ -722,8 +834,10 @@ class _Notice:
                 diff = shown - paid if shown - paid in said else None
         if shown is None or paid is None or kind.get("figures") == "demand":
             shown = paid = None
-        claimed = diff if diff is not None else one.get("total") if "diff" not in unsure else None
-        if claimed is None and "diff" not in unsure and "total" not in unsure and len(said) == 1:
+        total = one.get("payable", one.get("total"))
+        # "short payment" is one row of a list of defaults: a demand is what stands under them
+        claimed = total if total is not None and (diff is None or kind.get("figures") == "demand") else diff
+        if claimed is None and not unsure & {"diff", "total", "payable"} and len(said) == 1 and not (taxed and said & lump):
             claimed, = said
         for key, v in (("shown", shown), ("paid", paid), ("claimed", claimed)):
             if v is not None and v >= 0:
@@ -790,20 +904,52 @@ def _cells(line: str) -> tuple[str, list[tuple[Decimal, str]]]:
     return " ".join(parts), cells[::-1] if any(c[1] for c in cells) else []
 
 
+_TAXES = r"IGST|CGST|SGST(?:/UTGST)?|UTGST|Cess|Integrated tax|Central tax|State tax|Tax(?!\s*(?:rate|period|invoice|year))"
+_NOT_TAX = r"\b(?:taxable|value|turnover|rate|period|quantity|invoice)\b"
+_EXTRA = r"\b(?:interest|penalty|fees?|others?)\b"
+
+
+def _taxes(names: list[str]) -> int:
+    """How many of these headings are columns of money that can be added up."""
+    return sum(len(re.findall(rf"(?i)\b(?:{_TAXES})(?!\w)|{_EXTRA}", n)) for n in names if not re.search(rf"(?i){_NOT_TAX}", n))
+
+
 def _row_kind(label: str) -> str:
     s = label.lower()
+    if re.search(r"turnover|taxable|\bvalue\b", s):
+        return ""
+    if re.match(r"\W*(?:\d{1,2}\W+)?(?:interest|penalty)\b", s):
+        return "part"
+    if re.fullmatch(r"\W*(?:\d{1,2}\W+)?(?:total\s+)?tax\W*(?:rs)?\W*", s):
+        return "tax"
     if re.search(r"difference|discrepancy|short\s?(?:fall|payment|paid)|excess", s):
         return "diff"
     forms = {k for k, rx in (("1", r"gstr[\s\-–]*1(?![\d])"), ("3b", r"gstr[\s\-–]*3\s?b"), ("2b", r"gstr[\s\-–]*2\s?[ab]\b")) if re.search(rx, s)}
     if len(forms) == 1:
         return forms.pop()
-    if not forms and re.search(r"^\W*(?:grand\s+)?total\b(?!.*\b(?:turnover|income|value|supplies|paid)\b)|(?:total|net|aggregate)\s+(?:demand|payable|default|amount\s+payable|sum\s+payable)|demand\s+payable", s):
-        return "total"
-    return ""
+    if forms:
+        return ""
+    if re.search(r"(?:total|net|aggregate)\s+(?:demand|payable|default|amount\s+payable|sum\s+payable)|demand\s+payable", s):
+        return "payable"
+    return "total" if re.search(r"^\W*(?:\d{1,2}\W+)?(?:grand\s+)?total\b(?!.*\b(?:income|supplies|paid)\b)", s) else ""
 
 
-def _row_sum(v: list[Decimal], taxes: int, totalled: bool) -> Decimal | None:
-    """What a row comes to: its only figure, its total, or the sum of its tax columns. None when it could be either."""
+def _row_sum(cells: list[tuple[Decimal, str]], head: list[str], taxes: int, totalled: bool, taxed: bool) -> Decimal | str | None:
+    """What a row comes to: its only figure, its total, or the sum of its tax columns. None when it could be either, "value"
+    when it is not about tax. taxed: without the interest and the penalty."""
+    v = [c[0] for c in cells]
+    if len(head) >= len(v):
+        names = head[-len(v):]
+        kept = [(n, x) for n, x in zip(names, v) if not re.search(rf"(?i){_NOT_TAX}", n)]
+        if not kept:
+            return "value"
+        if taxed and any(re.search(rf"(?i){_EXTRA}", n) for n, _ in kept):
+            tax = [x for n, x in kept if re.match(rf"(?i)\W*(?:{_TAXES})(?!\w)", n) and not re.search(rf"(?i){_EXTRA}", n)]
+            return sum(tax) if tax else None
+        if len(kept) < len(v):
+            v, taxes = [x for _, x in kept], _taxes([n for n, _ in kept])
+    elif len(v) > 1 and re.search(rf"(?i){_NOT_TAX}" + (rf"|{_EXTRA}" if taxed else ""), " ".join(head)):
+        return None
     if len(v) == 1:
         return v[0]
     if len(v) > 2 and sum(v[:-1]) == v[-1]:

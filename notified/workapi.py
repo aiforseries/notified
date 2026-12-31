@@ -98,7 +98,7 @@ class WorkApi:
         """Who signed the client's last reply, and its TAN, so that they are typed once."""
         out = {}
         for r in st.rows("job_letters", client_id=j["client_id"], kind="reply"):   # the latest one counts
-            typed = json.loads(r["data"] or "{}").get("fields") or {}
+            typed = jobs.data_of(r).get("fields") or {}
             if r["job_id"] != j["id"]:
                 out.update({to: typed[k] for k, to in (("signatory", "contact"), ("position", "position"), ("tan", "tan")) if typed.get(k)})
         return out
@@ -106,7 +106,7 @@ class WorkApi:
     @staticmethod
     def _letter_row(st: Store, job_id: int, kind: str) -> tuple[int | None, dict]:
         row = next(iter(st.rows("job_letters", job_id=job_id, kind=kind)), None)
-        return (row["id"], json.loads(row["data"] or "{}")) if row else (None, {})
+        return (row["id"], jobs.data_of(row)) if row else (None, {})
 
     def _as_of(self, ctx: dict, kind: str, state: dict, day: str) -> str:
         """The fingerprint the letter would have had on that day: its date moving on by itself is no change."""
@@ -384,11 +384,12 @@ class WorkApi:
 
     @_call()
     def job(self, id: int):  # noqa: A002
-        st = self._data()
-        try:
-            return {"job": self._full(st, id)}
-        finally:
-            st.close()
+        with self._data_lock:   # it reads the files, and Windows doesn't move a file that is being read
+            st = self._data()
+            try:
+                return {"job": self._full(st, id)}
+            finally:
+                st.close()
 
     @_call(writes=True)
     def save_job(self, id: int, change: dict):  # noqa: A002
@@ -716,8 +717,11 @@ class WorkApi:
             desk, j, _ = self._desk(st, job_id)
             _, state = self._letter_row(st, job_id, kind)
             new = {**state, **{k: dict(state.get(k) or {}) for k in ("fields", "parts", "edits")}}
+            if any(len(str(v)) > most for part, most in (("fields", 20000), ("edits", 40000))
+                   for v in ((x.get("text") if isinstance(x, dict) else x) for x in (change.get(part) or {}).values())):
+                raise Problem("That text is too long for one paragraph. Shorten it, or finish the letter in Word.")   # never cut without a word
             for k, v in (change.get("fields") or {}).items():
-                new["fields"][str(k)[:60]] = None if v is None else str(v)[:20000]
+                new["fields"][str(k)[:60]] = None if v is None else str(v)
             for k, v in (change.get("parts") or {}).items():
                 new["parts"][str(k)[:60]] = None if v is None else bool(v)
             if change.get("edits"):
@@ -730,7 +734,7 @@ class WorkApi:
                         new["edits"].pop(k, None)
                     else:
                         base = v.get("base") if isinstance(v, dict) else None
-                        new["edits"][k] = {"text": str(text)[:40000], "base": base if isinstance(base, str) else auto[k]}
+                        new["edits"][k] = {"text": str(text), "base": base if isinstance(base, str) else auto[k]}
             for part in ("fields", "parts"):
                 new[part] = {k: v for k, v in new[part].items() if v is not None}
             undo = self._put_letter(st, j, kind, new)
