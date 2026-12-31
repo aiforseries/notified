@@ -1,4 +1,4 @@
-/* Clients: the list, the add/edit form, the import, a client's page and the "Something happened" sheet.
+/* Clients: the list, the add/edit form, the import, a client's page and the "Record an event" sheet.
    Also window.Filings: the filing rows and the filing panel, which Calendar uses too.
    Loaded after app.js (which owns N, S and the helpers) and before calendar.js. */
 "use strict";
@@ -25,16 +25,18 @@ window.Filings = (() => {
   const stampOf = (f, now = false) => N.stamp(f.task && f.state === "filed" ? "done" : f.state, now);
   let added = new Set();  // filings an event has just brought
   let fresh = "";  // the filing whose stamp was pressed a moment ago
+  let here = new Set();  // closed on the page now open: they stay in their place there, stamped
+  const press = (ids) => { ids.forEach((id) => here.add(id)); if (ids.length === 1) { fresh = ids[0]; setTimeout(() => (fresh = ""), 800); } };
 
   /** Paint without losing the place: focus and scroll come back to the same control. */
   function keepPlace(root, paint) {
     const at = root.contains(document.activeElement) ? document.activeElement : null, mark = at?.closest("[data-f]")?.dataset.f, act = at?.dataset.act;
-    const tops = $$("[data-keep]", root).map((el) => [el.dataset.keep, el.scrollTop]);
+    const v = at?.dataset.v, tops = $$("[data-keep]", root).map((el) => [el.dataset.keep, el.scrollTop]);
     paint();
     tops.forEach(([k, top]) => { const el = $(`[data-keep="${k}"]`, root); if (el) el.scrollTop = top; });
     if (!at || root.contains(document.activeElement)) return;
     const back = (at.id && document.getElementById(at.id))
-      || (act && $$(`[data-act="${act}"]`, root).find((el) => el.closest("[data-f]")?.dataset.f === mark))
+      || (act && $$(`[data-act="${act}"]`, root).find((el) => el.closest("[data-f]")?.dataset.f === mark && el.dataset.v === v))
       || (mark && $$("[data-f]", root).find((el) => el.dataset.f === mark)?.querySelector("button")) || $("[data-home]", root);
     back?.focus({ preventScroll: true });
   }
@@ -57,17 +59,21 @@ window.Filings = (() => {
   /** Save a change to one filing, say so and offer to put it back. Throws if it could not be saved. */
   async function change(f, what, said) {
     const res = await N.call("set_filing", f.clientId, f.key, what);
-    if (what.state && what.state !== "open") { fresh = idOf(f); setTimeout(() => (fresh = ""), 800); }
+    if (what.state && what.state !== "open") press([idOf(f)]);
     if (said) N.toast(said, { undo: res.undo });
     N.changed();
     return res.filing;
   }
   /** Ask for the date and number, for one filing or several. */
-  async function file(list, opts) {
-    const res = await N.markFiled(list, opts);
-    if (!res) return null;
-    if (list.length === 1) { fresh = idOf(list[0]); setTimeout(() => (fresh = ""), 800); }
-    return res;
+  async function file(list, opts = {}) {
+    return (await N.markFiled(list, { ...opts, done: (saved) => { press(saved.map(idOf)); opts.done?.(saved); } })) || null;
+  }
+  /** Focus something after a repaint and bring it into view, no further than needed. */
+  function land(el) {
+    if (!el) return;
+    if (!el.matches("button, input, select, a, [tabindex]")) el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest" });
   }
 
   /* ---------------- the panel ---------------- */
@@ -287,17 +293,18 @@ window.Filings = (() => {
   });
   const isOpen = () => !!cur, current = () => cur?.f || null;
   const justAdded = (list) => (added = new Set(list.map(idOf)));
-  return { row, verb, stampOf, areaAt, byDue, justAdded, open, custom, close, refresh, change, file, setFact, options, question, answerButtons, color, isClosed, asks, days, idOf, find, keepPlace, closeBtn, isOpen, current, isNotice };
+  return { land, closedHere: (f) => here.has(idOf(f)), forgetHere: () => (here = new Set()), row, verb, stampOf, areaAt, byDue, justAdded, open, custom, close, refresh, change, file, setFact, options, question, answerButtons, color, isClosed, asks, days, idOf, find, keepPlace, closeBtn, isOpen, current, isNotice };
 })();
 
 /* ================ clients ================ */
 window.Clients = (() => {
   const F = window.Filings;
-  let mode = "list", list = [], page = null, opts = null, q = "", no = 0, added = null, moreDue = false, moreUps = false, showDone = false, earlier = false, showIds = false;
+  let mode = "list", list = [], page = null, opts = null, q = "", owner = null, only = "", sort = null, no = 0, loading = null, slow = 0, added = null, moreDue = false, moreUps = false, showDone = false, moreAsks = false, earlier = false, showIds = false;
   let importing = null, freshUid = "";  // importing: {token, rows, picked:Set}
   const root = () => $("#view-clients");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
   const options = F.options;
+  const SHORT_TYPE = { private: "Private", public: "Public", listed: "Listed", opc: "One person", partnership: "Partnership", trust: "Trust" };
   const typeName = (t) => options.v?.types.find((x) => x.key === t)?.label || "Type not set";
   const factsFor = (type) => options.v.facts.filter((f) => !f.types || f.types.includes(type));
 
@@ -309,24 +316,46 @@ window.Clients = (() => {
     if (o) added = null;
     if (!o?.added) F.justAdded([]);
     opts = o || null;
+    F.forgetHere();
+    const toList = !o?.add && !o?.import && o?.id == null;
+    if (toList) { mode = "list"; if (list.length && options.v) paintList(); }  // what is known already shows at once
+    waitFor(() => toList || o?.id != null && !o.edit ? (toList ? !list.length && listGhost() : clientGhost(o.id)) : null, toList && !root().childElementCount);
     try { await options(); } catch (e) { return paintError(e); }
     if (o?.add) return form(null);
     if (o?.import) return paintImport();
     if (o?.id != null && o.edit) return form(o.id);
-    if (o?.id != null) { mode = "client"; moreDue = moreUps = showDone = earlier = showIds = false; page = null; await load(); }
+    if (o?.id != null) { mode = "client"; moreAsks = moreDue = moreUps = showDone = earlier = showIds = false; page = null; await load(); }
     else { mode = "list"; page = null; await load(); }
     if (o?.event) Events.open({ clientId: o.id ?? null, eventId: typeof o.event === "string" ? o.event : null });
     if (o?.added && page) { moreDue = true; paintClient(); $(".fl-new", root())?.closest(".row").scrollIntoView({ block: "center" }); }
     if (o?.key && page) { const f = page.filings.find((x) => x.key === o.key); if (f) F.open(f); }
   }
+  /** Show a stand-in when an answer takes long enough to be noticed. now: the heading and its buttons need no answer. */
+  function waitFor(ghost, now = false) {
+    clearTimeout(slow);
+    if (now) root().innerHTML = head("Clients", "", listTools());
+    slow = setTimeout(ghost, 150);
+  }
+  const listTools = () => btn("import", "Import from Excel") + btn("event", "Record an event") + btn("add", "Add client", false);
+  const listGhost = () => { root().innerHTML = `${head("Clients", "", listTools())}<div class="scroll" aria-busy="true">${N.ghost(9)}</div>`; };
+  function clientGhost(id) {
+    const c = list.find((x) => x.id === id);
+    root().innerHTML = `<header class="hero cl-hero"><button class="linkish cl-back" data-act="back">All clients</button><div class="cl-who">${c ? N.monogram(c, true) : ""}<div><h1 tabindex="-1" data-home>${esc(c?.name || "")}&nbsp;</h1></div></div></header><div class="scroll" aria-busy="true">${N.ghost(6)}</div>`;
+  }
   async function load() {
     const me = ++no;
     try {
-      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (me === no) { page = p; paintClient(); } }
-      else if (mode === "list") { const r = await N.call("clients"); if (me === no) { list = r.clients; paintList(); } }
-    } catch (e) { if (me === no) paintError(e); }
+      if (mode === "client") { const p = await N.call("client", opts?.id ?? page.client.id, earlier); if (me === no) { clearTimeout(slow); page = p; paintClient(); } }
+      else if (mode === "list") { const r = await N.call("clients"); if (me === no) { clearTimeout(slow); list = r.clients; paintList(); } }
+    } catch (e) {
+      if (me !== no) return;
+      const id = mode === "client" && page?.client.id;  // shown a moment ago and gone now: its adding was undone
+      if (id && !(await N.call("clients").catch(() => ({ clients: [{ id }] }))).clients.some((c) => c.id === id)) { if (me === no) N.go("clients"); return; }
+      paintError(e);
+    }
   }
   function paintError(e) {
+    clearTimeout(slow);
     root().innerHTML = `${head("Clients", "")}<div class="cl-empty"><h2>Clients couldn't be read</h2><p>${esc(e.message)}</p><button class="btn" data-act="retry">Try again</button></div>`;
   }
 
@@ -339,16 +368,37 @@ window.Clients = (() => {
       return;
     }
     const late = list.reduce((n, c) => n + (c.overdue || 0), 0), many = list.length > 8;
-    const shown = list.filter((c) => !q || `${c.name} ${c.industry || ""} ${c.owner || ""} ${typeName(c.type)}`.toLowerCase().includes(q.toLowerCase()));
+    const owners = [...new Set(list.map((c) => c.owner || ""))].sort((a, b) => !a - !b || a.localeCompare(b));
+    if (owner !== null && !owners.includes(owner)) owner = null;
+    const near = list.filter((c) => (!q || `${c.name} ${c.industry || ""} ${c.owner || ""} ${typeName(c.type)}`.toLowerCase().includes(q.toLowerCase())) && (owner === null || (c.owner || "") === owner));
+    if (!many) only = "";
+    const shown = near.filter(ONLY.find(([k]) => k === only)[2]);
+    if (sort) { const [k, up] = sort; shown.sort((a, b) => cmp(key(a, k), key(b, k), up) || a.name.localeCompare(b.name)); }
+    const th = (k, label) => `<th${sort?.[0] === k ? ` aria-sort="${sort[1] > 0 ? "ascending" : "descending"}"` : ""}><button data-act="sort" data-v="${k}">${label}<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4-4 4 4M6 12l4 4 4-4"/></svg></button></th>`;
     F.keepPlace(root(), () => {
-      root().innerHTML = head("Clients", `${plural(list.length, "client")}${late ? `, ${plural(late, "filing")} overdue` : ", nothing overdue"}`, btn("import", "Import from Excel") + btn("event", "Something happened") + btn("add", "Add client", false))
-        + `${many ? `<div class="filters"><div class="search search-small"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="clQ" type="search" placeholder="Find a client" aria-label="Find a client" autocomplete="off" value="${esc(q)}"></div></div>` : ""}
-        <div class="scroll" data-keep="list">${shown.length ? `<table class="cl-table"><thead><tr><th>Client</th><th>Type</th><th>Owner</th><th>Updates to confirm</th><th>Next due</th></tr></thead><tbody>${shown.map(clientRow).join("")}</tbody></table>`
-          : `<p class="note">No client matches “${esc(q)}”.</p>`}</div>`;
+      root().innerHTML = head("Clients", `${plural(list.length, "client")}${late ? `, ${plural(late, "filing")} overdue` : ", nothing overdue"}`, listTools())
+        + `${many || owners.length > 1 ? `<div class="filters cl-bar">${many ? `<div class="search search-small"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg><input id="clQ" type="search" placeholder="Find a client" aria-label="Find a client" autocomplete="off" value="${esc(q)}"></div>` : ""}${
+          owners.length > 1 ? `<select id="clOwner" aria-label="Owner"><option value="*">Everyone</option>${owners.map((o) => `<option value="${esc(o)}" ${o === owner ? "selected" : ""}>${esc(o || "No owner")}</option>`).join("")}</select>` : ""}${
+          many ? `<div class="chips" role="group" aria-label="Show">${ONLY.map(([k, label, fits]) => `<button class="chip" data-act="only" data-v="${k}" aria-pressed="${only === k}">${label} <b>${near.filter(fits).length}</b></button>`).join("")}</div>` : ""}</div>` : ""}
+        <div class="scroll" data-keep="list">${shown.length ? `<table class="cl-table cl-list"><thead><tr>${th("name", "Client")}<th>Type</th>${th("owner", "Owner")}${th("due", "Next due")}<th class="n">Date</th><th class="n" title="Updates that may affect them, waiting for a yes or no">To confirm</th><th class="n" title="Questions about the client that decide which filings apply">Questions</th></tr></thead><tbody>${shown.map(clientRow).join("")}</tbody></table>`
+          : `<div class="card cl-nothing"><p>${esc(nothing(near.length))}</p><button class="btn btn-quiet" data-act="all">Show all clients</button></div>`}</div>`;
     });
   }
-  const clientRow = (c) => `<tr data-id="${esc(c.id)}" data-f="${esc(c.id)}"><td><span class="cl-name">${N.monogram(c)}<button data-act="client">${esc(c.name)}</button></span></td><td>${esc(typeName(c.type))}</td><td>${esc(c.owner || "")}</td>
-    <td>${c.toConfirm || ""}</td><td>${c.overdue ? `<b class="is-bad">${c.overdue} overdue</b>` : c.next ? `<b>${esc(N.fmtDate(c.next.due, "short"))}</b> ${esc(c.next.name)}` : c.toAsk?.length ? "Nothing confirmed yet" : "Nothing due"}${c.toAsk?.length ? `<br><span class="fl-ask">${plural(c.toAsk.length, "question")} to answer</span>` : ""}</td></tr>`;
+  const inWeek = (c) => { const n = c.next ? F.days(c.next) : -1; return n >= 0 && n <= 7; };
+  const ONLY = [["", "All", () => true], ["late", "Overdue", (c) => c.overdue > 0], ["week", "Due this week", inWeek], ["ask", "Questions", (c) => c.toAsk?.length > 0]];
+  const key = (c, k) => (k === "name" ? c.name : k === "owner" ? c.owner || "" : c.overdue ? "0" : c.next?.due || "");
+  /** Those without an owner or a date stay last, whichever way it is sorted. */
+  const cmp = (a, b, up) => (!a - !b) || a.localeCompare(b) * up;
+  function nothing(some) {
+    const what = { late: "has anything overdue", week: "has a filing due this week", ask: "has questions to answer" }[only], who = owner === null ? "" : owner ? ` of ${owner}` : " without an owner";
+    return some || !q ? `No client${who}${q ? ` matching “${q}”` : ""} ${what || "is here"}.` : `No client${who} matches “${q}”.`;
+  }
+  function clientRow(c) {
+    const asks = c.toAsk?.length || 0, sure = c.overdue || c.next, type = typeName(c.type);
+    return `<tr data-id="${esc(c.id)}" data-f="${esc(c.id)}"><td><span class="cl-name">${N.monogram(c)}<button class="one-line" data-act="client" title="${esc(c.name)}">${esc(c.name)}</button></span></td><td class="dim one-line" title="${esc(type)}">${esc(SHORT_TYPE[c.type] || type)}</td><td class="one-line" title="${esc(c.owner || "")}">${esc(c.owner || "")}</td>
+    <td class="one-line${c.next ? "" : " dim"}" title="${esc(c.next?.name || "")}">${esc(c.next ? c.next.name : c.overdue ? "" : asks ? "Nothing confirmed yet" : "Nothing due")}</td><td class="n">${c.overdue ? `<span class="pill is-bad">${c.overdue} overdue</span>` : c.next ? esc(N.fmtDate(c.next.due, "short")) : ""}</td>
+    <td class="n">${c.toConfirm ? `<span class="pill">${c.toConfirm}</span>` : ""}</td><td class="n dim">${asks ? sure ? asks : `<span class="pill is-warn">${asks}</span>` : ""}</td></tr>`;
+  }
 
   /* ---------------- one client ---------------- */
   function questions(p) {
@@ -362,37 +412,48 @@ window.Clients = (() => {
   }
   const sec = (title, note, body, late = false) => `<section class="sec"><div class="sec-h${late ? " is-late" : ""}"><h2>${title}</h2><span>${note}</span></div>${body}</section>`;
   function updateRow(u) {
-    const c = tabColor(u.regulator);
-    return `<div class="row" data-f="u-${esc(u.uid)}" data-uid="${esc(u.uid)}" style="--c:${c};--tc:${c}"><i></i><div class="a">${esc(u.regulator)}<small>${esc(u.date ? N.fmtDate(u.date, "short") : u.type || "")}</small></div>
+    return `<div class="row is-update" data-f="u-${esc(u.uid)}" data-uid="${esc(u.uid)}" style="--c:${tabColor(u.regulator)}"><i></i><div class="a">${esc(u.regulator)}<small>${esc(u.date ? N.fmtDate(u.date, "short") : u.type || "")}</small></div>
       <div><button class="t" data-act="update">${esc(u.title)}</button><div class="s"><span>${u.why ? `Matched because: ${esc(u.why)}` : esc(u.type || "")}</span></div></div>
       <div class="r">${u.state === "yes" ? `${N.stamp("action", freshUid === u.uid)}<button class="linkish" data-act="match" data-v="">Undo</button>` : `<button class="btn btn-quiet btn-small" data-act="match" data-v="yes">Affects them</button><button class="btn btn-quiet btn-small" data-act="match" data-v="no">Doesn't</button>`}</div></div>`;
   }
+  const ASKS = 3;  // questions shown before the rest is asked for
+  const jump = (id, n, label) => `<button data-act="jump" data-to="${id}"${n ? "" : " disabled"}><b>${n}</b><span>${label}</span></button>`;
   function paintClient() {
-    const c = page.client, open = page.filings.filter((f) => !F.isClosed(f)).sort(F.byDue), done = page.filings.filter(F.isClosed).sort((a, b) => b.due.localeCompare(a.due));
-    const sure = open.filter((f) => !F.asks(f)), late = sure.filter((f) => F.days(f) < 0), soon = sure.filter((f) => { const n = F.days(f); return n >= 0 && n <= 30; }), later = sure.filter((f) => F.days(f) > 30);
+    const c = page.client, isOpen = (f) => !F.isClosed(f), stays = (f) => isOpen(f) || F.closedHere(f);  // what was marked here stays where it was
+    const rowsHere = page.filings.filter(stays).sort(F.byDue), done = page.filings.filter((f) => !stays(f)).sort((a, b) => b.due.localeCompare(a.due)), n = (l) => l.filter(isOpen).length;
+    const jobs = page.work || [], onPage = new Set(jobs.filter((j) => j.state === "open").map((j) => j.id));
+    const sure = rowsHere.filter((f) => !F.asks(f)), late = sure.filter((f) => F.days(f) < 0), later = sure.filter((f) => F.days(f) > 30);
+    const soon = sure.filter((f) => F.days(f) >= 0 && F.days(f) <= 30 && !(isOpen(f) && onPage.has(f.jobId)));  // the notice above has that one
     const asks = questions(page), ups = page.updates.filter((u) => u.state !== "no"), rows = (l) => l.map((f) => F.row(f)).join("");
-    const askSec = asks.length ? `<div id="clAsks" tabindex="-1">${sec("Check if this applies", plural(asks.length, "question"), asks.join(""))}</div>` : "";
-    const confirm = ups.filter((u) => u.state !== "yes"), shownUps = moreUps || ups.length < 7 ? ups : [...confirm.slice(0, 5), ...ups.filter((u) => u.state === "yes").slice(0, 5)], shownLater = moreDue ? later : later.slice(0, 5), next = soon[0] || later[0];
-    const welcome = added === c.id ? `<div class="cl-welcome" role="status"><p><b>${esc(c.name)} is added.</b> ${late[0] ? `${plural(late.length, "filing")} may already be late. Mark what is done.` : next ? `First to do: ${esc(next.name)}, due ${esc(N.fmtDate(next.due, "short"))}. Press ${F.verb(next)} once it is done.` : asks.length ? "Answer the questions below to see what has to be done." : "Nothing regular was found for this client."}</p><button class="linkish" data-act="add">Add another client</button></div>` : "";
+    const note = (l, text = "") => (n(l) ? text || n(l) : N.stamp("done"));
+    const askSec = asks.length ? `<div id="clAsks" tabindex="-1">${sec("Check if this applies", plural(asks.length, "question"), (moreAsks ? asks : asks.slice(0, ASKS)).join("") + (!moreAsks && asks.length > ASKS ? `<button class="linkish cl-more" data-act="more-asks">${plural(asks.length - ASKS, "more question")}</button>` : ""))}</div>` : "";
+    const confirm = ups.filter((u) => u.state !== "yes"), shownUps = moreUps || ups.length < 7 ? ups : [...confirm.slice(0, 5), ...ups.filter((u) => u.state === "yes").slice(0, 5)], shownLater = moreDue ? later : later.slice(0, 5), next = [...soon, ...later].find(isOpen), first = sure.find(isOpen);
+    const nLate = n(late), welcome = added === c.id ? `<div class="cl-welcome" role="status"><p><b>${esc(c.name)} is added.</b> ${nLate ? `${plural(nLate, "filing")} may already be late. Mark what is done.` : next ? `First to do: ${esc(next.name)}, due ${esc(N.fmtDate(next.due, "short"))}. Press ${F.verb(next)} once it is done.` : asks.length ? "Answer the questions below to see what has to be done." : "Nothing regular was found for this client."}</p><button class="linkish" data-act="add">Add another client</button></div>` : "";
     F.keepPlace(root(), () => {
-      root().innerHTML = `<button class="linkish cl-back" data-act="back">All clients</button>
-      <header class="head"><div class="cl-who">${N.monogram(c, true)}<div><h1 tabindex="-1" data-home>${esc(c.name)}</h1><p class="head-sub">${esc([typeName(c.type), c.industry].filter(Boolean).join(", "))}</p></div></div>
-        <div class="head-tools">${btn("edit", "Edit")}${btn("digest", "Create digest")}${btn("event", "Something happened", false)}</div></header>
+      root().innerHTML = `<header class="hero cl-hero"><button class="linkish cl-back" data-act="back">All clients</button>
+        <div class="cl-top"><div class="cl-who">${N.monogram(c, true)}<div><h1 tabindex="-1" data-home>${esc(c.name)}</h1><p>${esc([typeName(c.type), c.industry, c.owner].filter(Boolean).join(", "))}</p></div></div>${first ? leaf(first) : ""}</div>
+        <div class="cl-under"><div class="cl-figs">${jump("clSoon", n(soon), "Due in 30 days")}${jump("clWork", onPage.size, "Open notices")}${jump("clUps", confirm.length, "Updates to confirm")}</div>
+          <div class="head-tools">${btn("edit", "Edit")}${btn("digest", "Create digest")}<button class="btn btn-gold" data-act="event">Record an event</button></div></div></header>
       <div class="scroll" data-keep="client">${welcome}<div class="two"><div>
-        ${notices(page.work || [], c)}
-        ${late.length ? sec("Overdue", late.length > 1 ? `<button class="linkish" data-act="late-file">Mark several done</button>` : late.length, rows(late), true) : ""}
+        ${jobs.length ? `<div id="clWork">${notices(jobs, c)}</div>` : ""}
+        ${late.length ? sec("Overdue", note(late, nLate > 1 ? `<button class="linkish" data-act="late-file">Mark several done</button>` : ""), rows(late), true) : ""}
         ${asks.length && !late.length && !soon.length ? askSec : ""}
-        ${sec("Due in the next 30 days", asks.length && (late.length || soon.length) ? `<button class="linkish" data-act="to-asks">${plural(asks.length, "question")} below may add more</button>` : soon.length || "", rows(soon) || `<p class="note">${asks.length ? `${late.length ? "Nothing else is" : "Nothing"} confirmed yet for the next 30 days: answer the questions ${late.length ? "below" : "above"}.` : `${late.length ? "Nothing else is due" : "Nothing is due"} in the next 30 days.`}</p>`)}
+        <div id="clSoon">${sec("Due in the next 30 days", asks.length && (late.length || soon.length) ? `<button class="linkish" data-act="to-asks">${plural(asks.length, "question")} below may add more</button>` : soon.length ? note(soon) : "", rows(soon) || `<p class="note">${asks.length ? `${late.length ? "Nothing else is" : "Nothing"} confirmed yet for the next 30 days: answer the questions ${late.length ? "below" : "above"}.` : `${late.length || onPage.size ? "Nothing else is due" : "Nothing is due"} in the next 30 days.`}</p>`)}</div>
         ${asks.length && (late.length || soon.length) ? askSec : ""}
-        ${later.length ? sec("Later", later.length, rows(shownLater) + (later.length > shownLater.length ? `<button class="linkish cl-more" data-act="more">Show all ${later.length}</button>` : "")) : ""}
-        ${ups.length ? sec("Updates that may affect them", confirm.length ? `${confirm.length} to confirm` : "All confirmed", shownUps.map(updateRow).join("")
-          + (ups.length > shownUps.length ? `<button class="linkish cl-more" data-act="more-ups">Show all ${ups.length}</button>` : confirm.length > 2 ? `<button class="linkish cl-more" data-act="none-affect">None of the ${confirm.length} to confirm affect them</button>` : "")) : ""}
+        ${later.length ? sec("Later", note(later), rows(shownLater) + (later.length > shownLater.length ? `<button class="linkish cl-more" data-act="more">Show all ${later.length}</button>` : "")) : ""}
+        ${ups.length ? `<div id="clUps">${sec("Updates that may affect them", confirm.length ? `${confirm.length} to confirm` : "All confirmed", shownUps.map(updateRow).join("")
+          + (ups.length > shownUps.length ? `<button class="linkish cl-more" data-act="more-ups">Show all ${ups.length}</button>` : confirm.length > 2 ? `<button class="linkish cl-more" data-act="none-affect">None of the ${confirm.length} to confirm affect them</button>` : ""))}</div>` : ""}
         ${page.hiddenEarlier || earlier ? `<p class="note">${earlier ? "Filings that fell due before the client was added, or more than six months ago, are shown too." : `${plural(page.hiddenEarlier, "open filing")} not shown: ${page.hiddenEarlier === 1 ? "it" : "they"} fell due before the client was added, or more than six months ago.`} <button class="linkish" data-act="earlier">${earlier ? "Hide them" : "Show them"}</button></p>` : ""}
         ${done.length ? sec("Done", done.length, showDone ? rows(done) : `<button class="linkish cl-more" data-act="done">Show filed and not applicable</button>`) : ""}
       </div><aside>${profile(c)}${agm()}${history()}</aside></div></div>`;
     });
     freshUid = "";
     F.refresh(page.filings);
+  }
+  /** The next open date, large, as on a notice. */
+  function leaf(f) {
+    const d = F.days(f);
+    return `<div class="cl-leaf${d < 0 ? " is-late" : ""}"><b>${esc(N.fmtDate(f.due, "short"))}</b><span><strong>${esc(N.relDay(d))}</strong><em class="one-line" title="${esc(f.name)}">${esc(f.name)}</em></span></div>`;
   }
   /** Open notices, and the last few that are finished. */
   function notices(jobs, c) {
@@ -406,11 +467,13 @@ window.Clients = (() => {
     return rows.map(([k, v], i) => `<dt>${k}</dt><dd>${esc(v)}${i === rows.length - 1 ? ` <button class="linkish" data-act="ids" aria-pressed="${showIds}">${showIds ? "Hide" : "Show"}</button>` : ""}</dd>`).join("");
   }
   function profile(c) {
-    const say = (f) => (c.facts[f.key] === "yes" ? "Yes" : "No") + (f.key === "gst" && c.facts.gst === "yes" && c.gst_scheme ? `. ${options.v.schemes.find((s) => s.key === c.gst_scheme)?.label}` : "");
+    const facts = factsFor(c.type), yes = facts.filter((f) => c.facts[f.key] === "yes").map((f) => (f.key === "gst" && c.gst_scheme ? `GST ${c.gst_scheme === "qrmp" ? "quarterly" : "monthly"}` : FACT[f.key] || f.label)), no = facts.filter((f) => c.facts[f.key] === "no").map((f) => FACT[f.key] || f.label);
     const dl = [["Owner", c.owner], [c.type === "llp" ? "LLPIN" : "CIN", c.cin], ["Incorporated", c.incorporated && N.fmtDate(c.incorporated)], ["Watch terms", (c.watch || []).join(", ")],
-      ...factsFor(c.type).filter((f) => c.facts[f.key]).map((f) => [f.label, say(f)]), ["Address", c.address], ["Notes", c.notes]].filter(([, v]) => v), ids = idRows(c);
-    return sec("Profile", "", dl.length || ids ? `<dl class="facts">${ids}${dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="note">Nothing entered beyond the name and type.</p>`);
+      ["Answered no", no.join(", ")], ["Address", c.address], ["Notes", c.notes]].filter(([, v]) => v), ids = idRows(c);
+    return sec("Profile", `<button class="linkish" data-act="edit">Edit</button>`, `${yes.length ? `<div class="cl-facts">${yes.map((t) => `<span class="pill">${esc(t)}</span>`).join("")}</div>` : ""}${dl.length || ids ? `<dl class="facts">${ids}${dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : yes.length ? "" : `<p class="note">Nothing entered beyond the name and type.</p>`}`);
   }
+  /** What applies, in the word people use for it. */
+  const FACT = { gst: "GST", gst_annual: "GST over Rs 2 crore", tds: "TDS", tds_salary: "TDS on salaries", tds_nonresident: "TDS on non-residents", tcs: "TCS", pf: "PF", esi: "ESI", tax_audit: "Tax audit", advance_tax: "Advance tax", trust_audit: "Trust audit report", donations_80g: "80G", has_msme_dues: "MSME dues over 45 days", has_deposits_or_loans: "Deposits or loans", csr: "CSR", foreign_investment: "Foreign investment", sme_exchange: "SME exchange", governance_exempt: "Governance exempt" };
   function agm() {
     if (!page.agm?.length) return "";
     return sec("AGM dates", "", page.agm.map((y) => `<label class="field cl-agm"><span>For FY ${esc(y.fy)}</span><input type="date" data-act="agm" data-fy="${esc(y.fy)}" value="${esc(y.date)}"></label>`).join("") + `<p class="hint">Annual filings are counted from the AGM.</p>`);
@@ -421,10 +484,12 @@ window.Clients = (() => {
   }
 
   /* ---------------- add and edit ---------------- */
-  let editing = null, saving = false;
+  let editing = null, saving = false, folded = true;
+  const FIRST = ["gst", "tds", "pf", "esi"];  // nearly every client is asked these
   async function form(id) {
     mode = "form"; F.close({ focus: false });
     try { editing = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client; } catch (e) { return paintError(e); }
+    folded = true;
     const c = editing, extra = c.industry || c.owner || c.cin || c.incorporated || c.notes || c.pan || c.address || (c.gstin || []).length || (c.watch || []).length;
     root().innerHTML = `<button class="linkish cl-back" data-act="cancel">${id == null ? "All clients" : esc(c.name)}</button>${head(id == null ? "Add a client" : "Edit client", "")}
     <div class="scroll"><form class="cl-form" id="clForm" novalidate>
@@ -453,20 +518,27 @@ window.Clients = (() => {
     const three = (name, label, help, choices) => `<fieldset class="cf-q"><legend><b>${esc(label)}</b>${help ? `<small>${esc(help)}</small>` : ""}</legend><div class="seg-r">${choices.map(([v, l]) => `<label><input type="radio" name="f_${esc(name)}" value="${esc(v)}" ${(now[name] || "") === v ? "checked" : ""}><span>${esc(l)}</span></label>`).join("")}</div></fieldset>`;
     const ask = (f) => three(f.key, f.label, f.help, [["yes", "Yes"], ["no", "No"], ["", "Not sure"]]);
     const at = document.activeElement, back = at?.name?.startsWith("f_") ? [at.name, at.value] : null;
+    const block = (f) => ask(f) + (now[f.key] === "yes" && (f.key === "gst" || kids(f.key).length) ? `<div class="cf-sub">${
+      f.key === "gst" ? three("gst_scheme", options.v.questions.gst_scheme, "", [...F.question("gst_scheme").choices, ["", "Not sure"]]) : ""}${kids(f.key).map(ask).join("")}</div>` : "");
+    const tops = all.filter((f) => !all.some((p) => p.key === f.needs)), first = FIRST.map((k) => tops.find((f) => f.key === k)).filter(Boolean), rest = tops.filter((f) => !first.includes(f));
+    if ($(".cf-rest")) folded = !$(".cf-rest").open;
+    else if (rest.some((f) => now[f.key])) folded = false;  // an answer given is not hidden
     $("#cfFacts").innerHTML = !type ? `<p class="hint">Pick the type to see the questions that decide what has to be filed.</p>` : `<h2>What applies to them?</h2><p class="hint">Answer what you know. Leave the rest on Not sure and Notified will ask when a filing depends on it.</p>${
-      all.filter((f) => !all.some((p) => p.key === f.needs)).map((f) => ask(f) + (now[f.key] === "yes" && (f.key === "gst" || kids(f.key).length) ? `<div class="cf-sub">${
-        f.key === "gst" ? three("gst_scheme", options.v.questions.gst_scheme, "", [...F.question("gst_scheme").choices, ["", "Not sure"]]) : ""}${kids(f.key).map(ask).join("")}</div>` : "")).join("")}`;
+      first.map(block).join("")}${rest.length ? `<details class="cf-rest"${folded ? "" : " open"}><summary>More questions, ${rest.length}</summary>${rest.map(block).join("")}</details>` : ""}`;
     if (back) $$("#cfFacts input").find((i) => i.name === back[0] && i.value === back[1])?.focus();
   }
   async function save() {
     const err = $("#cfError"), say = (t, el) => { err.textContent = t; err.hidden = !t; el?.focus(); };
     const name = $("#cfName").value.trim(), type = $("#cfType input:checked")?.value, inc = $("#cfInc");
     fixYear(inc);
-    if (!name) return say("Enter the client's name.", $("#cfName"));
-    if (!type) return say("Pick the type of client.", $("#cfType input"));
-    if (oddDate(inc)) { $(".cl-extra").open = true; return say("Check the date of incorporation.", inc); }
+    say("");
+    if (oddDate(inc)) $(".cl-extra").open = true;
+    if (!N.invalid($("#clForm"), [!name && [$("#cfName"), "Enter the client's name."], !type && [$("#cfType"), "Pick the type of client."], oddDate(inc) && [inc, "Check the date of incorporation."]].filter(Boolean))) {
+      if (name) (type ? inc : $("#cfType input")).focus();
+      return;
+    }
     if (saving) return;
-    say(""); saving = true; $("#cfSave").disabled = true;
+    saving = true; $("#cfSave").disabled = true;
     const { gst_scheme = "", ...facts } = answers(), isNew = editing.id == null;
     try {
       const { client, undo } = await N.call("save_client", { ...editing, name, type, facts, gst_scheme: facts.gst === "yes" ? gst_scheme : "", industry: $("#cfIndustry").value.trim(), owner: $("#cfOwner").value.trim(),
@@ -474,7 +546,8 @@ window.Clients = (() => {
         gstin: splitWatch($("#cfGstin").value.toUpperCase()), pan: $("#cfPan").value.trim().toUpperCase(), address: $("#cfAddress").value.trim() });
       N.changed();
       await show({ id: client.id });
-      if (isNew) { added = client.id; paintClient(); } else N.toast("Client saved.", { undo });
+      if (isNew) { added = client.id; paintClient(); }
+      N.toast(isNew ? `${client.name} added.` : "Client saved.", { undo });
       $("[data-home]", root())?.focus({ preventScroll: true });
     } catch (e) { say(`Not saved. ${e.message.replace(/[^.!?]$/, "$&.")} Nothing you typed was lost.`); $("#cfSave") && ($("#cfSave").disabled = false); }
     saving = false;
@@ -542,11 +615,13 @@ window.Clients = (() => {
     try { const { undo } = await N.call("match", page.client.id, uids, "no"); N.toast(`${plural(uids.length, "update")} removed from this client.`, { undo }); N.changed(); }
     catch (e) { fail("Not saved.", e); }
   }
+  /** Only the page's own part scrolls, never the window around it. */
+  const toTop = (el) => { const s = el.closest(".scroll"); s.scrollTop += el.getBoundingClientRect().top - s.getBoundingClientRect().top - 8; };
   async function showEarlier() {
     earlier = !earlier;
     await load();
     const late = earlier && $(".sec-h.is-late", root());
-    if (late) { late.scrollIntoView({ block: "start" }); ($("button", late) || $("button", late.parentElement)).focus({ preventScroll: true }); }
+    if (late) { toTop(late); ($("button", late) || $("button", late.parentElement)).focus({ preventScroll: true }); }
   }
   async function match(uid, v) {
     try {
@@ -577,21 +652,54 @@ window.Clients = (() => {
     else if (act === "more") { moreDue = true; paintClient(); }
     else if (act === "done") { showDone = true; paintClient(); }
     else if (act === "ids") { showIds = !showIds; paintClient(); }
-    else if (act === "to-asks") { const el = $("#clAsks"); el.scrollIntoView({ block: "start" }); $("button", el).focus({ preventScroll: true }); }
+    else if (act === "sort") { const k = b.dataset.v; sort = sort?.[0] !== k ? [k, 1] : sort[1] > 0 ? [k, -1] : null; paintList(); }
+    else if (act === "only") { only = b.dataset.v; paintList(); }
+    else if (act === "all") { q = ""; owner = null; only = ""; paintList(); ($("#clQ") || $("[data-home]", root())).focus(); }
+    else if (act === "jump") { const el = document.getElementById(b.dataset.to); toTop(el); $("button", el)?.focus({ preventScroll: true }); }
+    else if (act === "more-asks") { const n = $$(".ask", root()).length; moreAsks = true; paintClient(); F.land($("button", $$("#clAsks .ask", root())[n])); }
+    else if (act === "to-asks") { const el = $("#clAsks"); toTop(el); $("button", el).focus({ preventScroll: true }); }
     else if (act === "earlier") showEarlier();
     else if (act === "more-ups") { moreUps = true; paintClient(); }
     else if (act === "none-affect") noneAffect();
-    else if (act === "late-file") F.file(page.filings.filter((x) => !F.isClosed(x) && !F.asks(x) && F.days(x) < 0), { ticked: false });
+    else if (act === "late-file") fileHere(b, page.filings.filter((x) => !F.isClosed(x) && !F.asks(x) && F.days(x) < 0), { ticked: false });
     else if (act === "open" && f) F.open(f);
-    else if (act === "file" && f) F.file([f]);
+    else if (act === "file" && f) fileHere(b, [f]);
     else if (act === "update") N.openUpdate(b.closest("[data-uid]").dataset.uid);
     else if (act === "match") match(b.closest("[data-uid]").dataset.uid, b.dataset.v);
-    else if (act === "fact") { b.disabled = true; try { await F.setFact(page.client.id, b.dataset.k, b.dataset.v); } catch (x) { b.disabled = false; fail("Not saved.", x); } }
+    else if (act === "fact") answer(b);
     else if (act === "event-edit" || act === "event-del") {
       const ev = page.events.find((x) => String(x.id) === b.closest("li").dataset.id);
       if (act === "event-edit") Events.open({ clientId: page.client.id, edit: ev });
       else try { const { undo, filed } = await N.call("delete_event", ev.id); N.toast(`${ev.name} removed, with its filings.${filed ? ` ${plural(filed, "of them was", "of them were")} marked filed.` : ""}`, { undo }); N.changed(); } catch (x) { fail("Not removed.", x); }
     }
+  }
+  /** After saving, on to the next filing that is still open; after Cancel, back to the button. */
+  async function fileHere(b, filings, opts) {
+    const id = b.closest("[data-f]")?.dataset.f, at = $$(".fl-row", root()).findIndex((r) => r.dataset.f === (id || F.idOf(filings[0]))), client = page.client.id;
+    if (!(await F.file(filings, opts))) return F.land(b.isConnected ? b : $$(".fl-row", root())[at]?.querySelector(".r button"));
+    await loading;
+    if (N.view !== "clients" || mode !== "client" || page?.client.id !== client) return;
+    const rows = $$(".fl-row", root());
+    F.land([...rows.slice(at), ...rows.slice(0, at)].map((r) => $(".r [data-act=file]", r)).find(Boolean) || $(".sec-h h2", rows[at]?.closest(".sec") || root()));
+  }
+  /** The word chosen stays for a moment, then the question folds away. The next one has the focus by then. */
+  async function answer(b) {
+    const row = b.closest(".ask"), id = page.client.id, bs = $$("button", b.parentElement), v = b.dataset.v, all = $$("#clAsks .ask", root()), at = all.indexOf(row);
+    bs.forEach((x) => (x.disabled = true));
+    try { await F.setFact(id, b.dataset.k, v, false); }
+    catch (x) { bs.forEach((y) => (y.disabled = false)); return fail("Not saved.", x); }
+    const same = (el) => el && ($(`button[data-v="${v}"]:not(:disabled)`, el) || $("button:not(:disabled)", el));
+    if (row.isConnected) {
+      b.parentElement.innerHTML = `<span class="pill is-on">${esc(b.textContent)}</span>`;
+      F.land(same(all[at + 1]));
+      await new Promise((done) => setTimeout(done, 700));
+      if (row.isConnected && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        await row.animate([{ height: `${row.offsetHeight}px`, opacity: 1 }, { height: 0, paddingBlock: 0, opacity: 0 }], { duration: 200, easing: "ease-out", fill: "forwards" }).finished.catch(() => {});
+    }
+    N.changed();
+    await loading;
+    const at2 = document.activeElement;
+    if (N.view === "clients" && mode === "client" && page?.client.id === id && (at2 === document.body || at2?.dataset?.home !== undefined)) F.land(same($$("#clAsks .ask", root())[at]) || same($("#clAsks .ask", root())) || $("#clSoon h2", root()));
   }
   const home = () => $("[data-home]", root())?.focus({ preventScroll: true });
   const idNum = (s) => (/^\d+$/.test(s) ? Number(s) : s);
@@ -610,17 +718,18 @@ window.Clients = (() => {
   el.addEventListener("input", (e) => { if (e.target.id === "clQ") { q = e.target.value; const at = e.target.selectionStart; paintList(); $("#clQ")?.setSelectionRange(at, at); } });
   el.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.name === "cfType" || t.name === "f_gst" || options.v.facts.some((f) => t.name === `f_${f.needs}`)) paintFacts();
+    if (t.id === "clOwner") { owner = t.value === "*" ? null : t.value; paintList(); }
+    else if (t.name === "cfType" || t.name === "f_gst" || options.v.facts.some((f) => t.name === `f_${f.needs}`)) paintFacts();
     else if (t.id === "impAll") { importing.picked = new Set(t.checked ? importing.rows.map((r, i) => (canAdd(r) ? i : -1)).filter((i) => i >= 0) : []); paintImport(); $("#impAll").focus(); }
     else if (t.dataset.imp) { const i = Number(t.dataset.imp); t.checked ? importing.picked.add(i) : importing.picked.delete(i); F.keepPlace(el, () => paintImport()); $(`[data-imp="${i}"]`).focus({ preventScroll: true }); }
   });
   el.addEventListener("focusout", (e) => { if (e.target.dataset?.act === "agm" && page) saveAgm(e.target); });
   el.addEventListener("submit", (e) => { e.preventDefault(); if (e.target.id === "clForm") save(); });
-  N.on("changed", () => { if (N.view === "clients" && (mode === "client" || mode === "list")) load(); });
+  N.on("changed", () => { if (N.view === "clients" && (mode === "client" || mode === "list")) loading = load(); });
   return { show };
 })();
 
-/* ================ something happened ================ */
+/* ================ record an event ================ */
 window.Events = (() => {
   let dlg, all = [], clients = [], st = null, no = 0, preview = null, already = false, info = {};  // info: {agmYear, agmYears, follows}
   const allowed = (ev, type) => !ev.applies || ((!ev.applies.types || ev.applies.types.includes(type)) && !(ev.applies.not_types || []).includes(type));
@@ -652,7 +761,7 @@ window.Events = (() => {
   }
   function paintPick() {
     const c = st.fixed ? client() : null;
-    dlg.innerHTML = `<h2 id="evHead">What happened?</h2><p>${c ? `At ${esc(c.name)}. ` : ""}Pick an event to see the forms it needs.</p>
+    dlg.innerHTML = `<h2 id="evHead">Record an event</h2><p>${c ? `At ${esc(c.name)}. ` : ""}Pick what happened to see the forms it needs.</p>
       <input id="evQ" type="search" placeholder="Find: ${S.boot.settings.practice === "cs" ? "director, shares, charge, auditor" : "GST notice, TDS, provident fund, auditor"}" aria-label="Find an event" autocomplete="off"><div class="ev-list" id="evList"></div>
       <div class="sheet-actions"><button type="button" class="btn btn-quiet" data-ev="close">Cancel</button></div>`;
     paintEvents();
@@ -674,7 +783,7 @@ window.Events = (() => {
     const pick = clients.filter((x) => allowed(e, x.type) || x === c);
     dlg.innerHTML = `<form novalidate>${st.edit ? "" : `<button type="button" class="linkish" data-ev="back">Other events</button>`}<h2 id="evHead">${esc(nameFor(e, c))}</h2>${e.who ? `<p>${esc(e.who)}</p>` : ""}
       ${!pick.length ? `<p class="form-error">None of your clients is a type this applies to.</p>` : `<div class="row2"><label class="field"><span>Client</span><select id="evClient" ${st.fixed || st.edit ? "disabled" : ""}>${c ? "" : `<option value="">Pick a client</option>`}${pick.map((x) => `<option value="${esc(x.id)}" ${x === c ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
-      <label class="field"><span>${esc(e.ask || "Date it happened")}</span><input type="date" id="evDate" value="${esc(st.date)}"></label></div>`}
+      <label class="field"><span>${esc(e.ask || "Date it happened")}</span><input type="date" id="evDate" value="${esc(st.date)}">${/reply/i.test(e.ask || "") ? "" : `<span class="ev-days"><button type="button" class="linkish" data-ev="day" data-n="0">Today</button><button type="button" class="linkish" data-ev="day" data-n="-1">Yesterday</button></span>`}</label></div>`}
       ${(e.extra || []).map((x) => `<fieldset class="cf-q"><legend><b>${esc(x.label)}</b></legend><div class="seg-r">${[["yes", "Yes", true], ["no", "No", false], ["", "Not sure"]].map(([v, l, is]) => `<label><input type="radio" name="x_${esc(x.key)}" value="${v}" ${st.extra[x.key] === is ? "checked" : ""}><span>${l}</span></label>`).join("")}</div></fieldset>`).join("")}
       ${e.ref ? `<label class="field ev-ref"><span>Its reference number <em>optional, it tells two notices apart</em></span><input id="evRef" value="${esc(st.extra.ref || "")}" maxlength="80" autocomplete="off" spellcheck="false"></label>` : ""}
       <div id="evYear"></div><div id="evPreview" aria-live="polite"></div><p class="form-error" id="evError" role="alert" hidden></p>
@@ -701,7 +810,7 @@ window.Events = (() => {
         return `<li><b class="${d < 0 ? "is-bad" : ""}">${esc(N.fmtDate(f.due, "short"))}<small>${esc(N.relDay(d))}</small></b><span>${esc(f.name)}<small>${N.unsaid(f, f.form).map((t) => `${esc(t)}. `).join("")}${f.confidence === "check" ? `<em>Confirm this date on the official site.</em>` : ""}${F.asks(f) ? ` <em>${esc(cond(f))}</em>` : ""}${f.ruleNote ? ` ${esc(f.ruleNote)}` : ""}</small></span></li>`; }).join("")}</ul>${follows.length ? `<h3 class="ev-then">Annual dates that follow from it</h3><ul class="ev-forms">${follows.map((f) => `<li><b>${esc(N.fmtDate(f.due, "short"))}</b><span>${esc(f.name)}<small>${esc([...N.unsaid(f, f.form), f.was && f.was !== f.due && `was ${N.fmtDate(f.was, "short")}`].filter(Boolean).join(", "))}</small></span></li>`).join("")}</ul>` : ""}`
       : `<p class="hint">With these answers there is nothing to file or do.</p>`;
     if (already && preview && !need) box.insertAdjacentHTML("afterbegin", `<p class="form-error">This event is already recorded for this client on this date.</p>`);
-    go.disabled = !!need || !preview || (!n && !follows.length && !st.edit);
+    go.disabled = !$("#evDate", dlg) || !need && (!preview || (!n && !follows.length && !st.edit));  // pressed too early, it says what is missing
     go.textContent = st.edit ? "Save changes" : n ? `Add ${tasks ? plural(n, "item") : plural(n, "filing")}` : "Add";
   }
   const F = window.Filings;
@@ -732,12 +841,14 @@ window.Events = (() => {
     const b = e.target.closest("[data-ev]");
     if (!b) return;
     if (b.dataset.ev === "close") dlg.close();
+    else if (b.dataset.ev === "day") { e.preventDefault(); const d = parseISO(N.today), el = $("#evDate"); d.setDate(d.getDate() + Number(b.dataset.n)); el.value = iso(d); el.dispatchEvent(new Event("input", { bubbles: true })); el.focus(); }
     else if (b.dataset.ev === "back") { st.eventId = null; paintPick(); $("#evQ").focus(); }
     else { st.eventId = b.dataset.id; st.extra = {}; info = {}; if (client() && !st.fixed && !allowed(ev(), client().type)) st.clientId = null; paintForm(); (st.clientId ? $("#evDate") : $("#evClient") || $("[data-ev=close]", dlg)).focus(); look(); }
   }
   async function add() {
     const go = $("#evGo");
     if (go.disabled) return;
+    if (!N.invalid(dlg, [!st.clientId && [$("#evClient"), "Pick the client."], !st.date && [$("#evDate"), "Enter the date."]].filter(Boolean))) return;
     go.disabled = true;
     try {
       const id = client().id, name = client().name, res = st.edit ? await N.call("edit_event", st.edit.id, st.date, st.extra) : await N.call("add_event", id, st.eventId, st.date, st.extra);

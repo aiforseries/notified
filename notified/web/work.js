@@ -7,7 +7,6 @@ window.Work = (() => {
   const F = window.Filings, MAX = 40 * 1024 * 1024;
   const root = () => $("#view-work");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
-  const num = (n) => n.toLocaleString("en-IN");
   const blank = (v) => v === null || v === undefined || v === "";
   const newId = () => `n${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
   let mode = "list", no = 0, opts = null;   // mode: list, reading, form, job
@@ -130,7 +129,7 @@ window.Work = (() => {
     fillHandler();
     mode = "form"; paintForm(); home();
   }
-  /** From the filing that "Something happened" made: its date and reference are known. */
+  /** From the filing that "Record an event" made: its date and reference are known. */
   async function fromFiling(f) {
     const form = { clientId: f.clientId, replyBy: f.due, ref: f.period || "" };
     form.kind = kindOf(/it_defective$/.test(f.key) ? "it_139_9" : /it_adjustment$/.test(f.key) ? "it_143_1a" : "")?.id || "";  // the others don't say which notice it was
@@ -171,7 +170,6 @@ window.Work = (() => {
   }
 
   const FIELDS = { clientId: "client", kind: "kind", ref: "ref", dated: "dated", replyBy: "reply_by", period: "period", to: "to", asked: "asked", shown: "shown", paid: "paid", claimed: "claimed" };
-  const spanOf = (k) => (D.read?.spans || []).filter((s) => s.field === FIELDS[k] || (k === "clientId" && (s.field === "gstin" || s.field === "pan")) || s.field === `amounts.${k}`);
   /** The words of the notice with what was found marked. Offsets count characters as Python does. */
   function pageHtml() {
     const raw = D.read.text || "", t = /[\ud800-\udfff]/.test(raw) ? [...raw] : raw, cut = (a, b) => esc(typeof t === "string" ? t.slice(a, b) : t.slice(a, b).join(""));
@@ -459,8 +457,8 @@ window.Work = (() => {
           <label class="field"><span>What they ask, in a sentence</span><textarea data-j="asked" rows="2" maxlength="600">${esc(J.asked || "")}</textarea></label>${btn("details", "Done")}</div>`
       : `<div class="led">${row("What they ask", esc(J.asked || "Not filled in yet"), blank(big) ? "" : esc(inr(big)))}
           ${row("Reply by", esc(J.dueNote || ""), `${esc(N.fmtDate(J.due))}${J.state === "open" ? link("due", "Change", `aria-label="Change the reply date"`) : ""}`)}
-          ${row("Sent by", esc([J.to || "Officer not filled in yet", J.dated && `dated ${N.fmtDate(J.dated)}`, J.period].filter(Boolean).join(", ")))}</div>
-        <p class="wk-under">${link("details", "Change these details")}</p>`}
+          ${row("Sent by", esc([J.to || "Officer not filled in yet", J.dated && `dated ${N.fmtDate(J.dated)}`, J.period].filter(Boolean).join(", ")))}
+          <div class="led-r is-add"><div>${link("details", "Change these details")}</div><div></div></div></div>`}
       ${sec("Points to answer", J.points.length || "", `<p class="hint">One line for each thing the notice asks. You write the answers in the Reply step.</p><ol class="pts">${J.points.map((p) => `<li data-p="${esc(p.id)}"><textarea data-pt="ask" rows="1" aria-label="Point" placeholder="What do they ask?" maxlength="1000">${esc(p.ask)}</textarea><button type="button" class="icon-btn" data-act="pt-del" aria-label="Remove this point" title="Remove">${ICON.x}</button></li>`).join("")}</ol>${link("pt-add", "Add a point")}`, "wk-gap")}
       ${k.tip || k.law ? `<div class="wk-tip">${k.tip ? `<p>${esc(k.tip)}</p>` : ""}${k.note ? `<p${k.confidence === "check" ? ` class="is-check"` : ""}>${esc(k.note)}</p>` : k.confidence === "check" ? `<p class="is-check">Confirm this on the official site.</p>` : ""}<p class="law">${isForm(k) ? `What to file: ${esc(k.replyForm)}. ` : ""}${esc(k.law || "")} ${k.source ? link("source", "Source") : ""}</p></div>` : ""}`;
   }
@@ -530,9 +528,9 @@ window.Work = (() => {
     const kind = kindNow(), m = L[kind], req = kind === "request";
     if (!m) return head(req ? "Ask for the papers" : "Write the reply", "") + `<div class="cl-empty"><p>The letter couldn't be made. What you typed is safe.</p>${btn("again", "Try again", "")}</div>`;
     return `<div class="dr"><div class="dr-f" data-keep="words">${req ? `<button type="button" class="linkish wk-up" data-act="back-papers">Back to the papers</button>` : ""}<h2 tabindex="-1" data-step-h>${req ? "Ask for the papers" : "Write the reply"}</h2>
-        ${req ? `<p class="hint">The list comes from the papers still missing. Copy it into an email, or save it on your letterhead.</p>` : `<section><h3>Your answers</h3>${J.points.length ? J.points.map((p, i) => `<div class="ans" data-p="${esc(p.id)}"><label for="ans${i}">${esc(p.ask || "This point has no text yet")}</label><textarea id="ans${i}" data-pt="answer" rows="3" placeholder="Your answer" maxlength="8000">${esc(p.answer || "")}</textarea></div>`).join("") : `<p class="hint">No points yet. ${link("to-read", "Add what they ask")}</p>`}</section>`}
-        <div id="wkParts"></div><section id="wkFields"></section></div>
-      <div class="dr-p" data-keep="paper"><div class="bar"><label class="wk-check"><input type="checkbox" id="wkMarks" ${marks ? "checked" : ""}><span>Show what was filled in</span></label><div class="wk-acts">${req ? `${btn("copy-mail", "Copy for email", "btn-small")}${btn("save-docx", "Save as Word")}` : `${btn("save-pdf", "Save as PDF")}${btn("save-docx", "Save as Word", "btn-small")}`}</div></div>
+        ${req ? `<p class="hint">The list comes from the papers still missing. Copy it into an email, or save it on your letterhead.</p>` : `<section class="sec"><div class="sec-h"><h2>Your answers</h2></div>${J.points.length ? J.points.map((p, i) => `<div class="ans" data-p="${esc(p.id)}"><label for="ans${i}">${esc(p.ask || "This point has no text yet")}</label><textarea id="ans${i}" data-pt="answer" rows="3" placeholder="Your answer" maxlength="8000">${esc(p.answer || "")}</textarea></div>`).join("") : `<p class="hint">No points yet. ${link("to-read", "Add what they ask")}</p>`}</section>`}
+        <div id="wkParts"></div><section class="sec" id="wkFields" hidden></section></div>
+      <div class="dr-p" data-keep="paper"><div class="bar"><label class="wk-check"><input type="checkbox" id="wkMarks" ${marks ? "checked" : ""}><span>Show what was filled in</span></label><div class="wk-acts">${req ? `${btn("copy-mail", "Copy for email", "btn-small")}${btn("save-docx", "Save as Word")}` : `${btn("save-pdf", "Save as PDF")}${btn("save-docx", "Save as Word")}`}</div></div>
         <div class="sht letter${marks ? "" : " is-plain"}" id="wkLetter" data-palette="${esc(S.boot.settings.palette)}" data-theme="light" role="group" aria-label="The letter"></div>
         <p class="hint" id="wkSavedAs"></p><p class="hint">Click any paragraph to change its words. Click a marked value to change it on the left. This is a starting point: read it as if you wrote it.</p></div></div>`;
   }
@@ -544,13 +542,14 @@ window.Work = (() => {
     const parts = $("#wkParts"), fields = $("#wkFields");
     if (!parts.contains(document.activeElement) || parts.dataset.n !== String(m.parts.length)) {
       parts.dataset.n = m.parts.length;
-      place(() => (parts.innerHTML = m.parts.length ? `<section><h3>Also in the letter</h3>${m.parts.map((p) => `<label class="wk-check"><input type="checkbox" data-part="${esc(p.key)}" ${p.on ? "checked" : ""}><span>${esc(p.label)}</span></label>`).join("")}</section>` : ""));
+      place(() => (parts.innerHTML = m.parts.length ? `<section class="sec"><div class="sec-h"><h2>Also in the letter</h2></div>${m.parts.map((p) => `<label class="wk-check"><input type="checkbox" data-part="${esc(p.key)}" ${p.on ? "checked" : ""}><span>${esc(p.label)}</span></label>`).join("")}</section>` : ""));
     } else m.parts.forEach((p) => { const b = $(`[data-part="${CSS.escape(p.key)}"]`, parts); if (b) b.checked = p.on; });
     const keys = m.fields.map((f) => f.key).join("|"), pt = (f) => J.points.some((p) => f.key.includes(p.id));
     const own = m.fields.filter((f) => !pt(f));   // an answer is written above, not twice
     if (fields.dataset.keys !== keys) {
       fields.dataset.keys = keys;
-      place(() => (fields.innerHTML = own.length ? `<h3>Details</h3>${own.map((f) => `<div class="field" data-lk="${esc(f.key)}"><label for="lf_${esc(f.key)}">${esc(f.label)}</label>${f.type === "long" ? `<textarea id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" rows="2"></textarea>` : f.type === "money" ? `<span class="cash"><i aria-hidden="true">₹</i><input id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" data-money inputmode="decimal" autocomplete="off"></span>` : `<input id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" type="${FT[f.type] || "text"}" autocomplete="off">`}</div>`).join("")}` : ""));
+      fields.hidden = !own.length;
+      place(() => (fields.innerHTML = own.length ? `<div class="sec-h"><h2>Details</h2></div>${own.map((f) => `<div class="field" data-lk="${esc(f.key)}"><label for="lf_${esc(f.key)}">${esc(f.label)}</label>${f.type === "long" ? `<textarea id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" rows="2"></textarea>` : f.type === "money" ? `<span class="cash"><i aria-hidden="true">₹</i><input id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" data-money inputmode="decimal" autocomplete="off"></span>` : `<input id="lf_${esc(f.key)}" data-lf="${esc(f.key)}" type="${FT[f.type] || "text"}" autocomplete="off">`}</div>`).join("")}` : ""));
     }
     for (const f of own) {
       const el = $(`[data-lf="${CSS.escape(f.key)}"]`, fields), v = f.type === "money" && typeof f.value === "number" ? plainNum(f.value) : String(f.value ?? "");

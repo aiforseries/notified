@@ -47,15 +47,15 @@ window.Panels = (() => {
     const via = s.name.match(/\(via ([^)]*)\)/);
     const never = h.state === "never";
     const checked = h.lastOk ? when(h.lastOk) : bad ? "Never" : "–";
+    const err = bad ? `<p class="src-err" title="${esc(h.lastError)}">Not read ${esc(when(h.lastErrorAt).replace(/^[TY]/, (c) => c.toLowerCase()))}. ${reason(h.lastError)}</p>`
+      : part ? `<p class="src-err" title="${esc(h.lastError)}">Partly read at the last check. New entries were kept, but some may be missing.</p>` : "";
     return `<div class="src${bad ? " is-failing" : part ? " is-partial" : ""}${s.on ? "" : " is-off"}" style="--tab:${tabColor(s.regulator)};--lines:${1 + (bad || part) + !!s.note}">
-      <span class="tab"></span>
-      <label class="name" for="s_${esc(s.id)}"><span>${esc(srcLabel(s))}</span><small>${esc(s.regulator)}${via ? `<i>, via ${esc(via[1])}</i>` : ""}</small>${s.highVolume ? `<span class="hv">High volume</span>` : ""}</label>
+      <span class="tab"></span>${err}
+      <label class="name" for="s_${esc(s.id)}"><span>${esc(srcLabel(s))}</span><small>${esc(s.regulator)}${via ? `<i>, via ${esc(via[1])}</i>` : ""}</small>${s.highVolume ? `<span class="pill">High volume</span>` : ""}</label>
       <span class="when">${checked}</span>
       <span class="when">${h.lastItem ? when(h.lastItem) : never ? "–" : "None yet"}</span>
       <span class="site">${s.homepage ? `<button type="button" class="linkish" data-site="${esc(s.id)}" aria-label="Open site: ${esc(s.name)}">Open site</button>` : ""}</span>
       <input type="checkbox" class="switch" id="s_${esc(s.id)}" data-src="${esc(s.id)}" ${s.on ? "checked" : ""}>
-      ${bad ? `<p class="src-err" title="${esc(h.lastError)}">Failed ${esc(when(h.lastErrorAt).replace(/^[TY]/, (c) => c.toLowerCase()))}. ${reason(h.lastError)}</p>`
-        : part ? `<p class="src-err" title="${esc(h.lastError)}">Partly read at the last check. New entries were kept, but some may be missing.</p>` : ""}
       ${s.note ? `<p class="src-note">${esc(s.note)}</p>` : ""}
     </div>`;
   }
@@ -89,10 +89,10 @@ window.Panels = (() => {
     if (mark) $$(`[data-${mark[0]}]`, box).find((el) => el.dataset[mark[0]] === mark[1])?.focus({ preventScroll: true });
 
     const nav = $("#navSources");
-    nav.textContent = failing.length ? `${failing.length} failing` : `${nOn}/${all.length}`;
+    nav.textContent = failing.length ? `${failing.length} failing` : "";
     nav.classList.toggle("is-bad", failing.length > 0);
-    nav.title = failing.length ? `${plural(failing.length, "source")} could not be read at the last check` : `${nOn} of ${all.length} sources switched on`;
-    $("#srcFailing").textContent = `Needs attention${look.length ? ` ${look.length}` : ""}`;
+    nav.parentElement.title = failing.length ? `${plural(failing.length, "source")} could not be read at the last check` : `${nOn} of ${all.length} sources switched on`;
+    $("#srcCount").textContent = look.length; $("#srcCount").hidden = !look.length;
     check($("#srcSeg"), (b) => (b.dataset.show === "failing") === onlyFailing);
     $("#srcSub").textContent = `${nOn} of ${all.length} sources switched on.` +
       (S.boot.pdfRegulators.length ? ` PDFs are saved for ${S.boot.pdfRegulators.join(", ")}.` : " No PDFs are being saved.");
@@ -120,9 +120,9 @@ window.Panels = (() => {
     const was = new Set(allSources().filter((s) => s.on).map((s) => s.id));
     allSources().forEach((s) => (s.on = on));
     if (!(await saveSources())) return;
-    toast(`Every source is switched ${on ? "on" : "off"}.`, 8000, { label: "Undo", fn: () => {
+    N.toast(`Every source is switched ${on ? "on" : "off"}.`, { keep: true, undo: async () => {
       allSources().forEach((s) => (s.on = was.has(s.id)));
-      saveSources();
+      if (!(await saveSources())) throw new Error("The switches are as they were.");
     } });
   }
   function filterFailing(on) {
@@ -157,7 +157,14 @@ window.Panels = (() => {
   }
 
   /* ---------------- digest ---------------- */
-  let preset = "", only = "all", previewNo = 0, creating = false, canCreate = false;
+  let preset = "", only = "all", previewNo = 0, creating = false, canCreate = false, dBad = [];
+  /** What is wrong with a period, as N.invalid() wants it. Said in the preview at once, and at the boxes when the button is pressed. */
+  function periodFaults(from, to) {
+    const bad = [];
+    for (const [el, text] of [[$(from), "Pick a start date."], [$(to), "Pick an end date."]]) if (oddDate(el)) bad.push([el, "Check the date."]); else if (!el.value) bad.push([el, text]);
+    if (!bad.length && $(from).value > $(to).value) bad.push([$(to), "This is before the start date."]);
+    return bad;
+  }
   const PRESETS = {
     week: () => [addDays(today(), -7), today()],
     month: () => [new Date(today().getFullYear(), today().getMonth(), 1), today()],
@@ -168,28 +175,47 @@ window.Panels = (() => {
 
   function setPreset(name) {
     preset = name;
-    if (name) { const [a, b] = PRESETS[name](); $("#dFrom").value = iso(a); $("#dTo").value = iso(b); }
+    if (name) { const [a, b] = PRESETS[name](); $("#dFrom").value = iso(a); $("#dTo").value = iso(b); N.valid($("#dFrom")); N.valid($("#dTo")); }
     check($("#dPreset"), (b) => b.dataset.p === name);
   }
   function setOnly(v) { only = v; check($("#dOnly"), (b) => b.dataset.only === v); preview(); }
-  function syncGo() { $("#dGo").disabled = creating || !canCreate; }
+  function syncGo() { $("#dGo").disabled = creating || !(canCreate || dBad.length); }
 
-  /* a digest for one client, or one PDF for each */
-  let mode = "", cdPreset = "month", clients = [], cdNo = 0, cdReady = false, cdBusy = false;
+  /* a digest for one client, or one PDF for each of several */
+  let mode = "", who = "one", cdPreset = "month", clients = [], cdNo = 0, cdReady = false, cdBusy = false, cdBad = [];
+  const ticked = new Set();   // ids chosen under "Several". It stays while the app is open, as the client does
   const DEFAULT_MSG = "Please find below the updates that affect you, and the dates coming up.";
+  const oneClient = () => clients.find((c) => String(c.id) === $("#cdClient").value);
+  const chosen = () => (who === "all" ? clients : who === "several" ? clients.filter((c) => ticked.has(c.id)) : [oneClient()].filter(Boolean));
   function setMode(m) {
     mode = m;
+    const none = !clients.length, forOne = m === "client";
     check($("#dMode"), (b) => b.dataset.mode === m);
-    $("#digestSub").textContent = m === "client" ? "One PDF per client, with only what affects them." : "One PDF of the period's updates, grouped by topic, for a partner or the team.";
-    $("#digestAll").hidden = m !== "all";
-    $("#cd").hidden = m !== "client" || !clients.length;
-    $("#cdEmpty").hidden = m !== "client" || clients.length > 0;
-    if (m === "all") prepAll(); else if (clients.length) prepClient();
+    $("#digestAll").hidden = forOne;
+    $("#cd").hidden = !forOne || none;
+    $("#cdEmpty").hidden = !forOne || !none;
+    $("#cdGo").hidden = !forOne || none;
+    $("#dGo").hidden = forOne;
+    paintSub();
+    if (!forOne) prepAll(); else if (!none) prepClient();
+  }
+  function paintSub() {
+    const on = chosen();
+    $("#digestSub").textContent = mode !== "client" ? "One PDF of the period's updates, grouped by topic, for a partner or the team."
+      : on.length === 1 ? `One PDF for ${on[0].name}, with only what affects them.`
+      : on.length ? `${plural(on.length, "PDF")}, one for each client, with only what affects them.` : "One PDF per client, with only what affects them.";
   }
   function setCdPreset(p) {
     cdPreset = p;
-    if (p) { const [a, b] = PRESETS[p](); $("#cdFrom").value = iso(a); $("#cdTo").value = iso(b); }
+    if (p) { const [a, b] = PRESETS[p](); $("#cdFrom").value = iso(a); $("#cdTo").value = iso(b); N.valid($("#cdFrom")); N.valid($("#cdTo")); }
     check($("#cdPreset"), (b) => b.dataset.p === p);
+  }
+  function setWho(w) {
+    who = w;
+    check($("#cdWho"), (b) => b.dataset.who === w);
+    $("#cdOne").hidden = w !== "one";
+    $("#cdSeveral").hidden = w !== "several";
+    if (w === "several") { if (!ticked.size && oneClient()) ticked.add(oneClient().id); paintTicks(); }
   }
   async function prepDigest(opts) {
     try { clients = (await N.call("clients")).clients || []; }
@@ -197,35 +223,57 @@ window.Panels = (() => {
     if (S.view !== "digest") return;
     const sel = $("#cdClient"), was = opts?.clientId ?? sel.value;
     clients.sort((a, b) => byName(a.name, b.name));
-    sel.innerHTML = clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("") + (clients.length > 1 ? `<option value="*">Every client, one PDF each</option>` : "");
+    sel.innerHTML = clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
     if ([...sel.options].some((o) => o.value === String(was))) sel.value = String(was);
+    const there = new Set(clients.map((c) => c.id)), owners = [...new Set(clients.map((c) => c.owner).filter(Boolean))].sort(byName);
+    ticked.forEach((id) => there.has(id) || ticked.delete(id));
+    fillSelect($("#cdOwner"), owners, "All owners");
+    $("#cdOwner").hidden = !owners.length;
+    $("#cdAll").textContent = `All ${clients.length.toLocaleString("en-IN")}`;
+    $("#cdWho").parentElement.hidden = clients.length < 2;
+    setWho(opts?.clientId !== undefined || clients.length < 2 ? "one" : who);
+    said("");
     $("#cdEmpty").innerHTML = `<h3>Add a client first</h3><p>A client digest lists only the updates and dates that affect one client.</p><div><button class="btn">Add a client</button></div>`;
     $("#cdEmpty button").onclick = () => N.clientForm();
     setMode(opts?.clientId !== undefined ? "client" : mode || (clients.length ? "client" : "all"));
   }
+  /** The tick list, narrowed by the find box and the owner. What is ticked stays ticked when it is not shown. */
+  const listed = () => { const q = $("#cdFind").value.trim().toLowerCase(), o = $("#cdOwner").value; return clients.filter((c) => c.name.toLowerCase().includes(q) && (!o || (c.owner && sameText(c.owner, o)))); };
+  function paintTicks() {
+    const rows = listed();
+    $("#cdList").innerHTML = rows.map((c) => `<li><label><input type="checkbox" data-c="${esc(c.id)}" ${ticked.has(c.id) ? "checked" : ""}>${N.monogram(c)}<span class="one-line" title="${esc(c.name)}">${esc(c.name)}</span></label></li>`).join("") || `<li class="hint">No client matches.</li>`;
+    paintTickCount();
+  }
+  function paintTickCount() {
+    const rows = listed(), left = rows.filter((c) => !ticked.has(c.id)).length;
+    $("#cdCount").textContent = `${ticked.size.toLocaleString("en-IN")} chosen`;
+    $("#cdTick").textContent = rows.length < clients.length ? `Choose these ${rows.length.toLocaleString("en-IN")}` : "Choose all";
+    $("#cdTick").hidden = !left;
+    $("#cdClear").hidden = !ticked.size;
+  }
   function prepClient() { if (cdPreset || !$("#cdFrom").value) setCdPreset(cdPreset || "month"); cdPreview(); }
-  const syncCd = () => { $("#cdGo").disabled = !cdReady || cdBusy; $("#cdGo").textContent = $("#cdClient").value === "*" ? `Create ${clients.length} PDFs` : "Create this PDF"; };
+  function syncCd() {
+    const n = chosen().length;
+    $("#cdGo").disabled = cdBusy || !(cdReady || cdBad.length);
+    $("#cdGo").textContent = n > 1 ? `Create ${n.toLocaleString("en-IN")} PDFs` : "Create this PDF";
+  }
   async function cdPreview() {
-    const no = ++cdNo, page = $("#cdPage"), every = $("#cdClient").value === "*", from = $("#cdFrom").value, to = $("#cdTo").value;
-    const client = every ? clients[0] : clients.find((c) => String(c.id) === $("#cdClient").value), note = $("#cdNote");
-    note.hidden = true;
-    const problem = !from || !to ? "Pick a start and an end date." : oddDate($("#cdFrom")) || oddDate($("#cdTo")) ? "Check the year." : from > to ? "The start date is after the end date." : "";
-    if (problem) { cdReady = false; syncCd(); page.innerHTML = `<div class="cov"><h3>Check the period</h3><p>${problem}</p></div>`; return; }
+    const no = ++cdNo, page = $("#cdPage"), from = $("#cdFrom").value, to = $("#cdTo").value, on = chosen(), client = on[0];
+    paintSub();
+    cdBad = periodFaults("#cdFrom", "#cdTo");
+    const stop = (head, text) => { cdReady = false; syncCd(); $("#cdNote").hidden = true; $("#cdLeft").textContent = ""; page.innerHTML = `<div class="cov"><h3>${head}</h3><p>${esc(text)}</p></div>`; };
+    if (cdBad.length) { stop("Check the period", cdBad.map((x) => x[1]).join(" ")); return; }
+    if (!client) { stop("No client chosen", "Tick the clients that should get a PDF."); return; }
     let p;
     try { p = await N.call("client_digest_preview", client.id, from, to, $("#cdMsg").value); }
-    catch (e) {
-      if (no !== cdNo) return;
-      cdReady = false; syncCd();
-      page.innerHTML = `<div class="cov"><h3>No preview</h3><p>${esc(e.message)}</p></div>`;
-      return;
-    }
+    catch (e) { if (no === cdNo) stop("No preview", e.message); return; }
     if (no !== cdNo) return;
     cdReady = true; syncCd();
-    paintCd(p, p.firm || {}, client, every);
+    paintCd(p, p.firm || {}, client, on);
   }
   /** The words the PDF will have (clientdigest.py), laid out as one page. */
-  function paintCd(p, firm, client, every) {
-    const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`, note = $("#cdNote"), c = p.counts || {};
+  function paintCd(p, firm, client, on) {
+    const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join("")}</ul>`, note = $("#cdNote"), c = p.counts || {}, every = on.length > 1;
     const groups = (gs) => gs.map((g) => `<h5>${esc(g.topic)}</h5>${ul(g.items.map((u) => `${esc(u.title)} <small>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date)}` : ""}</small>`))}`).join("");
     const affects = p.affects || [], may = p.mayAffect || [], msg = p.message ?? $("#cdMsg").value.trim();
     Object.assign($("#cdPage").dataset, { palette: S.boot.settings.palette, theme: "light" });  // the PDF is on white paper
@@ -235,40 +283,63 @@ window.Panels = (() => {
       ${affects.length ? `<h4>Affects you</h4>${groups(affects)}` : ""}${may.length ? `<h4>May affect you</h4>${groups(may)}` : ""}
       ${affects.length || may.length ? "" : `<h4>Updates</h4><p class="none">No updates for this client in this period.</p>`}
       ${p.filings?.length ? `<h4>What is due next</h4>${ul(p.filings.map((f) => `${N.fmtDate(f.due)}: ${esc(N.withPeriod(f))}${f.estimated ? " <small>Estimated</small>" : ""}`))}` : ""}`;
-    const open = every ? clients.filter((c) => c.toAsk?.length).map((c) => c.name) : p.toAsk?.length ? [client.name] : [];
-    const say = [open.length && `<b>${every ? "Due dates may be missing" : "Some due dates are left out"}</b>: questions about ${esc(some(open))} are not answered yet. <button type="button" class="linkish" id="cdAsks">Answer them first</button>`,
-      every && `Showing ${esc(client.name)}. Each client gets a PDF of their own.`,
+    /* what to settle before it goes out, one line for each matter */
+    const ask = every ? on.filter((x) => x.toAsk?.length) : p.toAsk?.length ? [client] : [], asks = every ? ask.reduce((n, x) => n + x.toAsk.length, 0) : p.toAsk?.length || 0;
+    const line = (head, text, id, label) => `<div><p><b>${head}</b><span>${esc(text)}</span></p><button type="button" class="btn btn-quiet btn-small" id="${id}">${label}</button></div>`;
+    note.innerHTML = (asks ? line(`${plural(asks, "question")} open`, every ? `About ${some(ask.map((x) => x.name))}. Due dates may be missing.` : "Some due dates are left out.", "cdAsks", asks === 1 ? "Answer it" : "Answer them") : "")
+      + (c.mayAffect ? line(`${plural(c.mayAffect, "update")} to confirm`, every ? `For ${client.name}.` : `Printed as "May affect you".`, "cdCheck", `Check ${c.mayAffect === 1 ? "it" : "them"}`) : "");
+    note.hidden = !note.innerHTML;
+    if (asks) $("#cdAsks").onclick = () => N.go("clients", ask.length > 1 ? {} : { id: ask[0].id });
+    if (c.mayAffect) $("#cdCheck").onclick = () => N.go("clients", { id: client.id });
+    $("#cdLeft").textContent = [every && `The page shows ${client.name}. Each client gets a PDF of their own.`,
       p.leftOut && `${plural(p.leftOut, "update")} left out because ${p.leftOut === 1 ? "it names" : "they name"} another client.`,
       p.overdueLeftOut && `${plural(p.overdueLeftOut, "overdue filing")} not printed.`,
-      p.ownLeftOut && `${plural(p.ownLeftOut, "date")} you added yourself not printed.`,
-      c.mayAffect && `${plural(c.mayAffect, "update")} not confirmed yet. <button type="button" class="linkish" id="cdCheck">Check ${c.mayAffect === 1 ? "it" : "them"} first</button>`].filter(Boolean);
-    note.innerHTML = say.join(" "); note.hidden = !say.length;
-    if (open.length) $("#cdAsks").onclick = () => N.go("clients", every ? {} : { id: client.id });
-    if (c.mayAffect) $("#cdCheck").onclick = () => N.go("clients", { id: client.id });
+      p.ownLeftOut && `${plural(p.ownLeftOut, "date")} you added yourself not printed.`].filter(Boolean).join(" ");
+  }
+  function said(text, bad = false) { $("#cdStatus").textContent = text; $("#cdStatus").classList.toggle("is-bad", bad); $("#cdDone").innerHTML = ""; if (text) $("#cdStatus").scrollIntoView({ block: "nearest" }); }
+  /** What was saved and where. The folder can only be opened from here when it is the output folder. */
+  function paintSaved(files) {
+    said("");
+    const cut = Math.max(files[0].lastIndexOf("/"), files[0].lastIndexOf("\\")), folder = files[0].slice(0, cut), plain = (s) => s.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+    const i = clients.indexOf(oneClient()), next = who === "one" && clients[i + 1], here = plain(folder) === plain(S.boot.settings.outputDir || "");
+    $("#cdDone").innerHTML = `<b>${files.length === 1 ? "Saved" : `Saved ${files.length.toLocaleString("en-IN")} PDFs`}</b><p title="${esc(files.length === 1 ? files[0] : folder)}">${esc(files.length === 1 ? files[0].slice(cut + 1) : `In ${folder}`)}</p>
+      ${next || here ? `<div>${next ? `<button type="button" class="btn btn-quiet btn-small" id="cdNext" title="${esc(next.name)}">Next client</button>` : ""}${here ? `<button type="button" class="btn btn-quiet btn-small" id="cdOpen">Open the folder</button>` : ""}</div>` : ""}`;
+    if (next) $("#cdNext").onclick = () => { $("#cdClient").value = String(next.id); said(""); cdPreview(); $("#cdClient").focus(); };
+    if (here) $("#cdOpen").onclick = () => S.api.open_folder();
+    $("#cdDone").scrollIntoView({ block: "nearest" });
   }
   function bindClientDigest() {
-    const later = debounce(cdPreview, 250), status = $("#cdStatus");
-    const say = (t, bad = false) => { status.textContent = t; status.classList.toggle("is-bad", bad); };
+    const later = debounce(cdPreview, 250), changed = () => { said(""); syncCd(); cdPreview(); };
     $("#cdMsg").value = DEFAULT_MSG;
     $$("#dMode button").forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
-    $("#cdClient").onchange = () => { say(""); syncCd(); cdPreview(); };
-    $$("#cdPreset button").forEach((b) => (b.onclick = () => { say(""); setCdPreset(b.dataset.p); cdPreview(); }));
+    $$("#cdWho button").forEach((b) => (b.onclick = () => { setWho(b.dataset.who); changed(); }));
+    $("#cdClient").onchange = changed;
+    $("#cdFind").addEventListener("input", paintTicks);
+    $("#cdFind").addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+    $("#cdOwner").onchange = paintTicks;
+    $("#cdList").addEventListener("change", (e) => { const id = clients.find((c) => String(c.id) === e.target.dataset.c).id; e.target.checked ? ticked.add(id) : ticked.delete(id); paintTickCount(); said(""); syncCd(); paintSub(); later(); });
+    $("#cdTick").onclick = () => { listed().forEach((c) => ticked.add(c.id)); paintTicks(); changed(); };
+    $("#cdClear").onclick = () => { ticked.clear(); paintTicks(); changed(); };
+    $$("#cdPreset button").forEach((b) => (b.onclick = () => { said(""); setCdPreset(b.dataset.p); cdPreview(); }));
     for (const id of ["#cdFrom", "#cdTo"]) {
-      $(id).addEventListener("change", () => { say(""); setCdPreset(""); later(); });
+      $(id).addEventListener("change", () => { said(""); setCdPreset(""); later(); });
       $(id).addEventListener("blur", (e) => { const was = e.target.value; fixYear(e.target); if (e.target.value !== was) later(); });
     }
     $("#cdMsg").addEventListener("input", later);
     $("#cdFirm").onclick = () => { showView("settings"); $("#firmName").focus(); };
     $("#cdForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!cdReady || cdBusy) return;
-      const every = $("#cdClient").value === "*", ids = every ? clients.map((c) => c.id) : [clients.find((c) => String(c.id) === $("#cdClient").value).id];
+      if (cdBusy) return;
+      cdBad = periodFaults("#cdFrom", "#cdTo");
+      if (!N.invalid(e.target, cdBad) || !cdReady) return;
+      const ids = chosen().map((c) => c.id);
+      if (!ids.length) return;
       cdBusy = true; syncCd();
-      say(every ? `Creating ${ids.length} PDFs…` : "Creating the PDF…");
+      said(ids.length > 1 ? `Creating ${ids.length} PDFs…` : "Creating the PDF…");
       try {
-        const res = await N.call("make_client_digest", ids, $("#cdFrom").value, $("#cdTo").value, $("#cdMsg").value.trim()), files = res.files || [];
-        say(res.cancelled ? "" : files.length === 1 ? `Saved ${String(files[0]).split(/[\\/]/).pop()}` : `Saved ${files.length} PDFs.`);
-      } catch (x) { say(`Not created. ${x.message}`, true); }
+        const files = ((await N.call("make_client_digest", ids, $("#cdFrom").value, $("#cdTo").value, $("#cdMsg").value.trim())).files || []).map(String);
+        if (files.length) paintSaved(files); else said("");
+      } catch (x) { said(`Not created. ${x.message}`, true); }
       cdBusy = false; syncCd();
     });
   }
@@ -286,10 +357,10 @@ window.Panels = (() => {
 
   async function preview() {
     const no = ++previewNo, from = $("#dFrom").value, to = $("#dTo").value, box = $("#dPreview");
-    const problem = !from || !to ? "Pick a start and an end date." : oddDate($("#dFrom")) || oddDate($("#dTo")) ? "Check the year." : from > to ? "The start date is after the end date." : "";
-    if (problem) {
+    dBad = periodFaults("#dFrom", "#dTo");
+    if (dBad.length) {
       canCreate = false; syncGo();
-      box.innerHTML = `<h2>Check the period</h2><p>${problem}</p>`;
+      box.innerHTML = `<h2>Check the period</h2><p>${dBad.map((x) => x[1]).join(" ")}</p>`;
       return;
     }
     let p;
@@ -334,7 +405,9 @@ window.Panels = (() => {
     });
     $("#digestForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (creating || !canCreate || oddDate($("#dFrom")) || oddDate($("#dTo"))) return;
+      if (creating) return;
+      dBad = periodFaults("#dFrom", "#dTo");
+      if (!N.invalid(e.target, dBad) || !canCreate) return;
       creating = true; syncGo();
       const status = $("#dStatus");
       status.textContent = "Creating the digest…";
@@ -342,6 +415,7 @@ window.Panels = (() => {
         const res = await S.api.make_digest($("#dFrom").value, $("#dTo").value, $("#dTitle").value, $("#dSub").value, pickedRegs(), only, $("#dWithNotes").checked);
         status.textContent = res.ok ? `Saved ${res.path.split(/[\\/]/).pop()}` : res.cancelled ? "" : res.error;
       } catch (err) { status.textContent = `The digest could not be created. ${err.message}`; }
+      status.scrollIntoView({ block: "nearest" });
       creating = false; syncGo();
     });
   }
@@ -372,6 +446,29 @@ window.Panels = (() => {
     catch (e) { S.boot.settings.practice = was; N.toast(`Not saved. ${e.message}`, { bad: true }); }
     renderSettings();
     N.changed();
+  }
+
+  /* the sections, listed beside them where there is room (panels.css) */
+  let jumped = 0, markSection = () => {};
+  function bindSetNav() {
+    const box = $("#setBody"), heads = $$(".set-group > h2", box), nav = $("#setNav");
+    nav.innerHTML = heads.map((h) => `<button type="button" data-to="${h.id}">${esc(h.textContent)}</button>`).join("");
+    const mark = (id) => $$("button", nav).forEach((b) => (b.dataset.to === id ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")));
+    const look = () => {
+      if (Date.now() < jumped || !box.clientHeight) return;  // the last sections cannot come to the top: what was pressed stays marked
+      const top = box.getBoundingClientRect().top + 90, past = heads.filter((h) => h.getBoundingClientRect().top <= top);
+      mark((box.scrollTop + box.clientHeight >= box.scrollHeight - 4 ? heads.at(-1) : past.at(-1) || heads[0]).id);
+    };
+    nav.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      jumped = Date.now() + 900;
+      mark(b.dataset.to);
+      const sec = $(`#${b.dataset.to}`).parentElement;
+      box.scrollTo({ top: box.scrollTop + sec.getBoundingClientRect().top - box.getBoundingClientRect().top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    });
+    box.addEventListener("scroll", look, { passive: true });
+    markSection = look;
   }
 
   function renderSettings() {
@@ -525,8 +622,8 @@ window.Panels = (() => {
     status.textContent = dropped.length ? `Not added: ${some(dropped)}. The list holds ${plural(kept.size, "term")}.${added.length ? ` ${plural(added.length, "term")} added.` : ""}` : said;
     status.classList.toggle("is-bad", dropped.length > 0);
     if (undoable && (added.length || !dropped.length)) {
-      toast(added.length ? `${plural(added.length, "term")} added to the watchlist.` : "Removed from the watchlist.", 8000,
-        { label: "Undo", fn: () => saveWatch(was, "Undone.", false) });
+      N.toast(added.length ? `${plural(added.length, "term")} added to the watchlist.` : "Removed from the watchlist.",
+        { keep: true, undo: async () => { if (!(await saveWatch(was, "Undone.", false))) throw new Error("The watchlist is as it was."); } });
     }
     loadRegister();
     return true;
@@ -552,6 +649,7 @@ window.Panels = (() => {
 
   let folder = null;
   function bindSettings() {
+    bindSetNav();
     $("#outChange").onclick = async () => {
       let res;
       try { await flushDraft(); await queue; res = await S.api.pick_folder(); }
@@ -623,7 +721,7 @@ window.Panels = (() => {
     bindSettings();
     bindFirm();
     bindBackup();
-    for (const id of ["srcSeg", "dMode", "cdPreset", "dPreset", "dOnly", "looks", "themeSeg", "practiceSeg", "autoSeg"]) {  // radio groups move with the arrow keys
+    for (const id of ["srcSeg", "dMode", "cdWho", "cdPreset", "dPreset", "dOnly", "looks", "themeSeg", "practiceSeg", "autoSeg"]) {  // radio groups move with the arrow keys
       $(`#${id}`).addEventListener("keydown", (e) => {
         const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
         if (!step) return;
@@ -639,7 +737,7 @@ window.Panels = (() => {
   function show(name, opts) {
     if (name === "digest") prepDigest(opts);
     else if (name === "sources") { loadHealth().then(() => opts?.failing && filterFailing(true)); }
-    else if (name === "settings") { renderSettings(); loadFirm(); loadBackupSize(); }
+    else if (name === "settings") { renderSettings(); loadFirm(); loadBackupSize(); markSection(); }
   }
   function refresh() {
     if (!S.boot) return;

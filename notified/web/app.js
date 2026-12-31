@@ -72,15 +72,30 @@ function release() { if (pressed) { pressed = false; setTimeout(() => { const fn
 function repaint(key, fn) { if (pressed) waiting.set(key, fn); else { waiting.delete(key); fn(); } }
 const released = () => new Promise((done) => (pressed ? waiting.set(done, done) : done()));
 
-let toastTimer;
+let toastTimer, toastNo = 0;
+const hideToastIn = (ms) => { clearTimeout(toastTimer); toastTimer = setTimeout(() => ($("#toast").hidden = true), ms); };
 /** html is trusted: callers escape data. action = {label, fn} adds a button. */
 function toast(html, ms = 6000, action = null) {
-  const t = $("#toast");
-  t.innerHTML = html + (action ? ` <button class="linkish" id="toastAct">${esc(action.label)}</button>` : "");
+  const t = $("#toast"), was = !t.hidden;
+  toastNo++;
+  t.innerHTML = `<span>${html}</span>${action ? `<button class="toast-act" id="toastAct">${esc(action.label)}</button>` : ""}<button class="toast-x" aria-label="Close this message"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>`;
   if (action) $("#toastAct").onclick = () => { t.hidden = true; action.fn(); };
+  $(".toast-x", t).onclick = () => { t.hidden = true; };
+  t.style.setProperty("--ms", `${ms}ms`);
+  t.classList.remove("has-act", "is-held", "is-said");
+  void t.offsetWidth;  // the line at its foot starts again
+  t.classList.toggle("has-act", !!action);
+  t.classList.toggle("is-said", was);
   t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), ms);
+  hideToastIn(ms);
+}
+/** It waits while someone points at it or has tabbed to it. */
+function bindToast() {
+  const t = $("#toast");
+  const hold = () => { clearTimeout(toastTimer); t.classList.add("is-held"); };
+  const free = () => { if (!t.hidden && !t.matches(":hover") && !t.contains(document.activeElement)) hideToastIn(3000); };
+  t.addEventListener("pointerenter", hold); t.addEventListener("focusin", hold);
+  t.addEventListener("pointerleave", free); t.addEventListener("focusout", () => setTimeout(free));
 }
 
 async function copyText(text) {
@@ -112,7 +127,10 @@ mq.addEventListener("change", () => S.boot && S.boot.settings.theme === "system"
 /* ---------------- views ---------------- */
 function showView(name, opts) {
   window.Work?.flush?.();
-  if (name !== S.view) { closeDrawer(); select(null); }
+  if (name !== S.view) {
+    closeDrawer(); select(null);
+    if (!$("#toastAct")) hideToastIn(1500);  // what it says was about the page just left
+  }
   S.view = name;
   const nav = name === "deadlines" ? "register" : name;
   $$(".nav-item").forEach((b) => {
@@ -183,6 +201,9 @@ function paintLastFetch() {
   $("#fetchMeta").textContent = `Last fetched ${d.getDate()} ${MONTHS[d.getMonth()]}, ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 const sourcesOn = () => S.boot.groups.flatMap((g) => g.sources).filter((s) => s.on).length;
+/** Read out, not shown: the start, each quarter and the end. The button shows every source. */
+let quarter = 0;
+function sayFetch(text) { quarter = 0; $("#fetchSay").textContent = text; }
 async function startFetch() {
   if (S.running) return;
   setBusy(true);  // before the first await, so a double click cannot start two
@@ -196,15 +217,18 @@ async function startFetch() {
   }
   $("#fetchText").textContent = `Checking 0 of ${sourcesOn()}`;
   $("#fetchMeta").textContent = `Since ${shortDate(parseISO(since))}`;
+  sayFetch(`Checking ${plural(sourcesOn(), "source")}.`);
   const ok = await S.api.fetch(since, false).catch(() => false);
   if (!ok) { setBusy(false); paintLastFetch(); }
 }
-RW.on("fetch:started", () => { setBusy(true); $("#fetchText").textContent = "Scheduled check…"; });
+RW.on("fetch:started", () => { setBusy(true); sayFetch("A scheduled check has started."); $("#fetchText").textContent = "Scheduled check…"; });
 RW.on("fetch:progress", (p) => {
   if (!S.running) setBusy(true);
   if (p.phase === "sources") {
     $("#fetchFill").style.width = `${Math.round((p.done / p.total) * 88)}%`;
     $("#fetchText").textContent = `Checking ${p.done} of ${p.total}`;
+    const q = Math.floor((p.done / p.total) * 4);
+    if (q > quarter && q < 4) { quarter = q; $("#fetchSay").textContent = `${p.done} of ${p.total} sources checked.`; }
   } else {
     $("#fetchFill").style.width = "94%";
     const l = p.line.replace(/\.\.\.$/, "…");
@@ -213,8 +237,12 @@ RW.on("fetch:progress", (p) => {
 });
 RW.on("fetch:done", async (p) => {
   S.other.clear();
+  sayFetch("Check finished.");
   $("#fetchFill").style.width = "100%";
-  setTimeout(() => setBusy(false), 350);
+  setTimeout(() => {
+    setBusy(false);
+    if (p.new) { $("#fetchText").textContent = `${p.new.toLocaleString("en-IN")} new`; setTimeout(() => { if (!S.running) $("#fetchText").textContent = "Fetch updates"; }, 2500); }
+  }, 350);
   const boot = await S.api.bootstrap().catch(() => null);
   if (boot) { S.boot.lastRun = boot.lastRun; S.boot.schedule = boot.schedule; }
   paintLastFetch();
@@ -238,7 +266,7 @@ RW.on("fetch:done", async (p) => {
   toast(msg, p.trackerBackup ? 20000 : 9000);
   await show();
 });
-RW.on("fetch:error", (msg) => { setBusy(false); paintLastFetch(); toast(`<b>Fetch failed.</b> ${esc(msg)}`, 10000); });
+RW.on("fetch:error", (msg) => { setBusy(false); sayFetch(""); paintLastFetch(); toast(`<b>Fetch failed.</b> ${esc(msg)}`, 10000); });
 
 /* ---------------- saving ---------------- */
 /* Every write goes through one queue so quick stamps land in the order they were made. */
@@ -249,7 +277,11 @@ function enqueue(fn) { const p = queue.then(fn); queue = p.catch(() => {}); retu
 /** The row as the page holds it now. Rows are replaced on every load, so a reference kept from earlier may be stale. */
 const liveRow = (uid) => activeMap().get(uid) || (S.cur?.uid === uid ? S.cur : null) || S.byUid.get(uid) || S.dlByUid.get(uid) || S.other.get(uid);
 
-const undoStack = [];  // {uids, run}: run() puts things back, and throws if that could not be saved
+/* One list for the whole app, in the order things were done: Undo in the message, U and Ctrl+Z all take from it.
+   {uids, run}: run() puts things back, and throws if that could not be saved.
+   {said, run, until}: from N.toast(). run() reports by itself; after `until` it is no longer offered. */
+const undoStack = [];
+let undoing = "";
 function remember(step, said) {
   undoStack.push(step);
   if (undoStack.length > 30) undoStack.shift();
@@ -346,8 +378,10 @@ async function revert(before) {
 }
 async function undo() {
   await flushDraft();
+  while (undoStack.length && undoStack.at(-1).until < Date.now()) undoStack.pop();
   const step = undoStack.pop();
   if (!step) return;
+  if (step.said !== undefined) { await undoSaid(step); return; }
   const map = activeMap(), gone = step.uids.some((uid) => !map.has(uid));
   writes++;
   try { await step.run(); }
@@ -362,6 +396,15 @@ async function undo() {
   else if (gone && S.view === "register") await loadRegister();
   if (activeMap().has(step.uids[0])) select(step.uids[0], { scroll: true });
   toast("Undone.", 2500);
+}
+/** A step that came with N.toast(): the message names what was put back. */
+async function undoSaid(step) {
+  const no = toastNo;
+  $("#toast").hidden = true;
+  undoing = step.said;
+  try { await step.run(); if (no === toastNo) N.toast("Undone.", { ms: 4000 }); }
+  catch (e) { N.toast(`Not undone. ${e.message}`, { bad: true }); }
+  finally { undoing = ""; }
 }
 /** Put changes on every copy of these rows (list, deadlines, pane) and repaint just what they touch. */
 function applyLocal(uids, changes) {
@@ -381,13 +424,15 @@ function applyLocal(uids, changes) {
   }
   if (S.cur && uids.includes(S.cur.uid)) paintFields(changes);
   paintCounts();
+  if ("status" in changes) watchForDone();
   RW.emit("rows", uids);
 }
 
 function repaintEntry({ uid }) {
+  const thump = pressedNow.has(uid);
   repaint(`entry ${uid}`, () => {
     const el = $(`#list .entry[data-uid="${CSS.escape(uid)}"]`), r = S.byUid.get(uid);
-    if (el && r) el.outerHTML = entryHtml(r);
+    if (el && r) el.outerHTML = entryHtml(r, thump);
   });
 }
 
@@ -395,7 +440,7 @@ function repaintEntry({ uid }) {
 function syncScope() { $$("#scopeSeg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.scope === S.scope))); }
 const hasFilters = () => !!($("#q").value.trim() || $("#fReg").value || $("#fTopic").value || $("#fOwner").value);
 
-let loadNo = 0;
+let loadNo = 0, listed = false;  // listed: the register has been shown once
 /** results() for the filters on screen, never older than the last change made here. Null once a later load has started. */
 async function askResults(no, status, watch) {
   for (;;) {
@@ -414,12 +459,17 @@ async function loadRegister() {
   if (S.tab === "watch" && !S.boot.settings.watchTerms?.length) S.tab = "open";
   const watch = S.tab === "watch", asked = ["fReg", "fTopic", "fOwner"].map((id) => [id, $(`#${id}`).value]);
   let res;
+  $("#list").setAttribute("aria-busy", "true");  // the rows there stay until the new ones are here
+  const slow = listed ? 0 : setTimeout(() => { if (no === loadNo) { $("#empty").hidden = true; $("#list").innerHTML = N.ghost(6); } }, 150);
   try { res = await askResults(no, watch ? "" : S.tab, watch); }
   catch (e) {
+    if (no === loadNo) { $("#list").removeAttribute("aria-busy"); if (!listed) $("#list").innerHTML = ""; }
     if (no === loadNo) toast(`<b>The register couldn't be read.</b> ${esc(e.message)}`, 12000);
     return;
-  }
+  } finally { clearTimeout(slow); }
   if (!res) return;  // a later keystroke has already asked again
+  listed = true;
+  $("#list").removeAttribute("aria-busy");
   S.stale = false;
   S.rows = res.rows;
   S.byUid = new Map(res.rows.map((r) => [r.uid, r]));
@@ -504,51 +554,60 @@ function paintCounts() {
     b.lastChild.textContent = S.hasHistory ? (c[tabs[i].count] || 0).toLocaleString("en-IN") : "";
   });
   $("#navRegister").textContent = S.newOpen > 0 ? `${S.newOpen.toLocaleString("en-IN")} new` : "";
-  const where = S.scope === "run" ? "in the latest fetch" : "fetched so far", open = c.open || 0, all = c.all || 0;
-  $("#regSub").textContent = !S.hasHistory ? "Nothing fetched yet."
-    : !all || open === all ? `${entries(all)} ${where}`
-    : open ? `${open.toLocaleString("en-IN")} of ${entries(all)} ${where} left to review` : `All ${entries(all)} ${where} marked`;
+  paintProgress(c.all || 0, c.open || 0);
+}
+/** How much is marked, as a bar that grows with every stamp. It is changed in place, or it could not move. */
+function paintProgress(all, open) {
+  const box = $("#regSub"), where = S.scope === "run" ? "in the latest fetch" : "fetched so far";
+  if (!S.hasHistory || !all) { box.textContent = S.hasHistory ? `No entries ${where}` : "Nothing fetched yet."; return; }
+  if (!$(".meter", box)) box.innerHTML = `<span class="meter"><i><b style="width:0"></b></i><span></span></span>`;
+  const done = all - open;
+  $(".meter b", box).style.width = `${done === all ? 100 : Math.min(99, (done / all) * 100)}%`;
+  $(".meter span", box).textContent = `${done.toLocaleString("en-IN")} of ${all.toLocaleString("en-IN")} marked, ${where}`;
+}
+/** The last open entry is stamped: once the stamp has been seen, the list gives way to what was done. */
+let doneTimer;
+function watchForDone() {
+  clearTimeout(doneTimer);
+  const done = () => S.view === "register" && S.tab === "open" && S.rows.length > 0 && !(S.counts.open > 0);
+  if (done()) doneTimer = setTimeout(() => { if (done() && !draft) loadRegister(); }, 900);
 }
 
-/** Status and New answer different questions, so an entry can carry both. */
-function stampsFor(r) {
-  const label = STATUS_LABEL[r.status];
-  let html = "";
-  if (r.new) html += `<span class="stamp">New</span>`;
-  else if (r.late && isOpen(r)) html += `<span class="stamp is-late">Posted late</span>`;
-  if (label === "Action") html += `<span class="stamp is-action">Action</span>`;
-  if (label === "Noted") html += `<span class="stamp is-noted">Noted</span>`;
-  if (label === "Not relevant") html += `<span class="stamp is-irrelevant">Not relevant</span>`;
-  return html;
+/** Only what a person pressed. fresh: just now, so it lands with the thump. */
+function stampsFor(r, fresh = false) {
+  const label = STATUS_LABEL[r.status], cls = { Action: "is-action", Noted: "is-noted", "Not relevant": "is-irrelevant" }[label];
+  return cls ? `<span class="stamp ${cls}${fresh ? " is-fresh" : ""}">${label}</span>` : "";
 }
+/** The date to meet and the hint in the title are the same kind of thing, so they look the same. Late is the only red. */
 function dueFlag(r) {
-  if (!r.due) return r.tags.includes("Deadline / Extension") ? `<span class="flag-deadline">Deadline or extension</span>` : "";
+  if (!r.due) return r.tags.includes("Deadline / Extension") && !isDone(r) ? `<span class="pill is-warn">Deadline or extension</span>` : "";
   const n = daysUntil(r.due), when = dayMonth(parseISO(r.due));
   if (isDone(r)) return `<span>Due ${when}</span>`;
-  if (n < 0) return `<span class="flag-overdue">Overdue since ${when}</span>`;
-  return `<span class="flag-deadline">Due ${n === 0 ? "today" : n === 1 ? "tomorrow" : when}</span>`;
+  if (n < 0) return `<span class="pill is-bad">Overdue since ${when}</span>`;
+  return `<span class="pill is-warn">Due ${n === 0 ? "today" : n === 1 ? "tomorrow" : when}</span>`;
 }
 /** Stamped since the list was loaded: it stays put, greyed, until the list is next loaded. */
 function isSettled(r) { return S.tab === "open" ? !isOpen(r) : !!S.tab && S.tab !== "watch" && r.status !== S.tab; }
 
-function entryHtml(r) {
+function entryHtml(r, thump = false) {
   const c = tabColor(r.regulator);
   const topics = r.tags.filter((t) => t !== "Deadline / Extension" && t !== "Key change").slice(0, 2).join(", ");
   const key = r.tags.includes("Key change") ? `<span class="flag-key">Key change</span>` : "";
   const watch = r.watch?.length ? `<span class="flag-watch">Watching ${esc(r.watch.join(", "))}</span>` : "";
   const also = r.also.length ? `<span>Also via ${esc([...new Set(r.also.map((a) => a.regulator || a.source))].join(", "))}</span>` : "";
   const picked = S.picks.has(r.uid);
-  return `<article class="entry${S.sel === r.uid ? " is-selected" : ""}${picked ? " is-picked" : ""}${isSettled(r) ? " is-settled" : ""}" role="option"
-      aria-selected="${picked}" id="e_${esc(r.uid)}" data-uid="${esc(r.uid)}" style="--tab:${c};--tab-text:${c}">
+  const fresh = isOpen(r) && r.new;  // new to you: it goes with the first mark
+  return `<article class="entry${S.sel === r.uid ? " is-selected" : ""}${picked ? " is-picked" : ""}${fresh ? " is-new" : ""}${isSettled(r) ? " is-settled" : ""}" role="option"
+      aria-selected="${picked}" id="e_${esc(r.uid)}" data-uid="${esc(r.uid)}" style="--tab:${c}">
     <span class="pick" aria-hidden="true"><i></i></span>
     <span class="tab"></span>
     <div class="who"><div class="reg">${esc(r.regulator)}</div><div class="type">${esc(r.type)}</div></div>
     <div class="what">
-      <div class="title">${esc(r.title)}</div>
-      <div class="sub">${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ""}${dueFlag(r)}${key}${watch}${r.owner ? `<span class="owner">${esc(r.owner)}</span>` : ""}${topics ? `<span>${esc(topics)}</span>` : ""}${also}</div>
+      <div class="title">${fresh ? `<span class="dot"></span><span class="vh">New. </span>` : ""}${esc(r.title)}</div>
+      <div class="sub">${r.late && isOpen(r) ? `<span class="pill is-warn">Posted late</span>` : ""}${dueFlag(r)}${r.ref ? `<span class="ref">${esc(r.ref)}</span>` : ""}${key}${watch}${r.owner ? `<span class="owner">${esc(r.owner)}</span>` : ""}${topics ? `<span>${esc(topics)}</span>` : ""}${also}</div>
       ${r.snippet ? `<div class="snip">${snippetHtml(r.snippet)}</div>` : ""}
     </div>
-    <div class="mark-col">${stampsFor(r)}</div>
+    <div class="mark-col">${stampsFor(r, thump)}</div>
   </article>`;
 }
 
@@ -565,7 +624,7 @@ function renderList() {
   let html = "";
   for (const [k, rows] of groups) {
     const head = k === "undated" ? "No date given" : dayHeading(parseISO(k));
-    html += `<div class="group-day" role="presentation" style="--n:${rows.length}"><h2 class="day" role="presentation">${esc(head)}<small>${rows.length}</small></h2>${rows.map(entryHtml).join("")}</div>`;
+    html += `<div class="group-day" role="presentation" style="--n:${rows.length}"><h2 class="day" role="presentation">${esc(head)}<small>${rows.length}</small></h2>${rows.map((r) => entryHtml(r)).join("")}</div>`;
   }
   list.innerHTML = html;
 }
@@ -575,13 +634,15 @@ function renderEmpty(box) {
   const clear = () => { for (const id of ["q", "fReg", "fTopic", "fOwner"]) $(`#${id}`).value = ""; loadRegister(); };
   const goTab = (t) => { S.tab = t; loadRegister(); };
   const goAll = () => { S.scope = "all"; syncScope(); loadRegister(); };
-  let head, text, act = null;
+  const c = S.counts, done = [c.action && `${c.action.toLocaleString("en-IN")} Action`, c.noted && `${c.noted.toLocaleString("en-IN")} Noted`, c.irrelevant && `${c.irrelevant.toLocaleString("en-IN")} Not relevant`].filter(Boolean).join(", ");
+  let head, text, act = null, also = null;
   if (!S.hasHistory) {
     [head, text, act] = ["Nothing in the register yet", `Choose how far back to look in the sidebar, then fetch updates from the ${sourcesOn()} sources that are switched on.`, ["Fetch updates", startFetch]];
   } else if (n && S.tab === "open") {
     [head, text, act] = hasFilters()
       ? ["Nothing open here", `${n === 1 ? "The one entry" : `All ${entries(n)}`} matching these filters ${n === 1 ? "has" : "have"} been marked.`, [`Show ${n === 1 ? "it" : `all ${n.toLocaleString("en-IN")}`}`, () => goTab("")]]
-      : ["Nothing left to review", `Every entry ${run ? "in the latest fetch" : "fetched so far"} has been marked.`, run ? ["Look at everything", goAll] : ["Show all entries", () => goTab("")]];
+      : ["Nothing left to review", `${n.toLocaleString("en-IN")} marked: ${done || "none open"}.`, run ? ["Look at everything", goAll] : ["Show all entries", () => goTab("")]];
+    if (c.action) also = [c.action === 1 ? "Show the one marked Action" : `Show the ${c.action.toLocaleString("en-IN")} marked Action`, () => goTab(ACTION)];
   } else if (n && S.tab) {
     [head, text, act] = S.tab === "watch" ? ["No watchlist matches", "None of these entries mention a word on your watchlist.", null]
       : [`Nothing marked ${tab.label}`, `None of the ${entries(n)} ${hasFilters() ? "matching these filters" : run ? "in the latest fetch" : "fetched so far"} ${n === 1 ? "is" : "are"} marked ${tab.label}.`, run ? ["Look at everything", goAll] : null];
@@ -589,8 +650,8 @@ function renderEmpty(box) {
     [head, text, act] = run ? ["No match in the latest fetch", "Earlier entries may match.", ["Search everything", goAll]]
       : ["No entries match", "Try a different search, regulator or topic.", ["Clear filters", clear]];
   } else [head, text, act] = ["No entries", run ? "The latest fetch brought in nothing for the register." : "Nothing to show.", run ? ["Look at everything", goAll] : null];
-  box.innerHTML = `<h3>${esc(head)}</h3><p>${esc(text)}</p>${act ? `<div><button class="btn${S.hasHistory ? " btn-quiet" : ""}">${esc(act[0])}</button></div>` : ""}`;
-  if (act) $("button", box).onclick = act[1];
+  box.innerHTML = `<h3>${esc(head)}</h3><p>${esc(text)}</p><div class="empty-acts">${[also, act].filter(Boolean).map((x) => `<button class="btn${x === also || !S.hasHistory ? "" : " btn-quiet"}">${esc(x[0])}</button>`).join("")}</div>`;
+  $$("button", box).forEach((b, i) => (b.onclick = [also, act].filter(Boolean)[i][1]));
 }
 
 /* ---------------- selection ---------------- */
@@ -664,10 +725,14 @@ function syncBulk() { $("#bulkSet").disabled = !$("#bulkOwner").value.trim() && 
 const pickedRows = () => S.rows.filter((r) => S.picks.has(r.uid));
 
 /* ---------------- triage ---------------- */
+let pressedNow = new Set();  // entries whose stamp is landing in this very repaint
 async function stamp(rows, status, said) {
   await flushDraft();
   const label = STATUS_LABEL[status], many = rows.length > 1;
-  return commit(rows.map((r) => r.uid), { status }, said || (status ? `${many ? `${entries(rows.length)} marked` : "Marked"} <b>${esc(label)}</b>.` : "Mark removed."));
+  if (status && rows.length <= 8) pressedNow = new Set(rows.map((r) => r.uid));
+  const saved = commit(rows.map((r) => r.uid), { status }, said || (status ? `${many ? `${entries(rows.length)} marked` : "Marked"} <b>${esc(label)}</b>.` : "Mark removed."));
+  pressedNow = new Set();
+  return saved;
 }
 function stampKey(n) {
   const status = S.boot.statuses[n - 1];
@@ -811,14 +876,28 @@ function bindDeadlines() {
 /* ---------------- reading pane ---------------- */
 /* Typed text waits 600 ms, and is tied to its own row: moving on, closing or losing focus saves it at once. */
 let draft = null, draftTimer;
+let entered = null;  // {uid, prev}: owner and due date as they were when the field was entered, for Undo
 function edit(change) {
   if (!S.cur) return;
+  const uid = S.cur.uid, keys = Object.keys(change).filter((k) => k !== "notes");
+  if (entered?.uid !== uid) entered = { uid, prev: {} };
+  for (const k of keys) entered.prev[k] ??= liveRow(uid)?.[k] || "";
   if (draft && draft.uid !== S.cur.uid) flushDraft();
   draft ||= { uid: S.cur.uid, changes: {} };
   Object.assign(draft.changes, change);
   paintSaved("");
   clearTimeout(draftTimer);
   draftTimer = setTimeout(flushDraft, 600);
+}
+/** The owner or the due date is left: one step for Undo, however long the typing took. Notes have the box's own undo. */
+function fieldLeft(k) {
+  const uid = entered?.uid, was = entered?.prev[k];
+  if (was === undefined) return;
+  delete entered.prev[k];
+  const now = liveRow(uid)?.[k] || "";
+  if (now === was) return;
+  const back = [{ uid, prev: { [k]: was } }];
+  remember({ uids: [uid], run: () => revert(back) }, k === "due" ? (now ? `Due date set to <b>${shortDate(parseISO(now))}</b>.` : "Due date removed.") : now ? `Owner set to <b>${esc(now)}</b>.` : "Owner removed.");
 }
 /** Save what is being typed, here and in Work. Python calls it too, before the window closes. */
 async function flushDraft() {
@@ -841,7 +920,7 @@ function openDrawer(r) {
   if (!d.classList.contains("is-open")) S.opener = document.activeElement;
   S.cur = r;
   d.style.setProperty("--tab-text", tabColor(r.regulator));
-  $("#dMeta").innerHTML = `<b>${esc(r.regulator)}</b><span>${esc(r.type || "Update")}</span><span>${r.date ? shortDate(parseISO(r.date)) : "No date given"}</span>${r.late ? "<span>Posted late</span>" : ""}`;
+  $("#dMeta").innerHTML = `<b>${esc(r.regulator)}</b><span>${esc(r.type || "Update")}</span><span>${r.date ? shortDate(parseISO(r.date)) : "No date given"}</span>${r.late ? `<span class="pill is-warn">Posted late</span>` : ""}`;
   $("#dTitleTxt").textContent = r.title;
   $("#dRef").textContent = r.ref || "";
   $("#dRefLine").hidden = !r.ref;
@@ -849,7 +928,7 @@ function openDrawer(r) {
   const snip = $("#dSnip");
   snip.hidden = !r.snippet;
   snip.innerHTML = r.snippet ? `Found in the PDF: ${snippetHtml(r.snippet)}` : "";
-  if (!same) { paintFields(r, true); noteShown(r); paintSaved(""); $(".drawer-inner").scrollTop = 0; loadMatches(r); }
+  if (!same) { paintFields(r, true); noteShown(r); paintSaved(""); $(".drawer-inner").scrollTop = 0; loadMatches(r); noteOpened(r); }
   $("#dTagsBlock").hidden = !r.tags.length;
   $("#dTags").innerHTML = r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
   $("#dAlsoBlock").hidden = !r.also.length;
@@ -870,8 +949,12 @@ function paintFields(f, fresh = false) {
   const r = S.cur;
   if ("status" in f) {
     const box = $("#stamps");
-    if (!box.children.length) box.innerHTML = S.boot.statuses.map((s, i) => `<button role="radio" data-s="${esc(s)}" title="Key ${i + 1}">${STATUS_LABEL[s] || esc(s)}</button>`).join("");
-    [...box.children].forEach((b) => b.setAttribute("aria-checked", String(b.dataset.s === r.status)));
+    if (!box.children.length) box.innerHTML = S.boot.statuses.map((s, i) => `<button role="radio" data-s="${esc(s)}" title="Key ${i + 1}" aria-keyshortcuts="${i + 1}">${STATUS_LABEL[s] || esc(s)}<kbd aria-hidden="true">${i + 1}</kbd></button>`).join("");
+    [...box.children].forEach((b) => {
+      const on = b.dataset.s === r.status;
+      b.setAttribute("aria-checked", String(on));
+      b.classList.toggle("is-fresh", on && !fresh && pressedNow.has(r.uid));
+    });
   }
   const put = (el, v) => {
     const half = el.validity.badInput;  // a half-typed date reads as "" yet still shows
@@ -914,7 +997,10 @@ function closeDrawer() {
 }
 
 /* Which clients an update affects. The app only suggests, with the reason; a person confirms. */
-let matchNo = 0;
+const FEW = 5;  // up to here every client is listed at once
+let matchNo = 0, answers = 0;  // answers: bumped by each one, so that a list asked for before it is not put in its place
+let clUi = { open: false, all: false, order: [] };  // how the list of clients is left while the same entry is open
+let matchRun = null;  // {uid, done, of} while one answer is given for many
 async function loadMatches(r) {
   const box = $("#dClients"), no = ++matchNo;
   box.hidden = true;
@@ -922,7 +1008,9 @@ async function loadMatches(r) {
   let res;
   try { res = await N.call("update_clients", r.uid); } catch (e) { console.warn(e); return; }
   if (no !== matchNo || S.cur?.uid !== r.uid) return;
-  S.match = { uid: r.uid, clients: res.clients || [], others: res.others || [], fresh: null };
+  if (S.match?.uid !== r.uid) { clUi = { open: false, all: false, order: [] }; $("#dClientFind").value = ""; }
+  S.match = { uid: r.uid, clients: res.clients || [], others: res.others || [] };
+  orderClients();
   paintMatches();
   if (!r.tags.includes("Deadline / Extension") && !r.suggestedDue) return;
   try { res = await N.call("extension_candidates", r.uid); } catch (e) { console.warn(e); return; }
@@ -931,36 +1019,106 @@ async function loadMatches(r) {
   $("#dMoveText").textContent = `${res.newDate ? `This may move a due date to ${N.fmtDate(res.newDate)}.` : "This may move a due date."} ${plural(res.filings.length, "open filing")} may be affected.`;
   $("#dMove").hidden = false;
 }
+/** Confirmed ones first. Settled when the list is opened: a row must not move away from under the pointer when it is answered. */
+function orderClients() { clUi.order = [...S.match.clients].sort((a, b) => (b.state === "yes") - (a.state === "yes")).map((c) => c.id); }
+function reasons(clients) {
+  const by = new Map();
+  for (const c of clients) if (c.why) by.set(c.why, (by.get(c.why) || 0) + 1);
+  const all = [...by].sort((a, b) => b[1] - a[1]), say = all.slice(0, 3).map(([why, n]) => (all.length > 1 ? `${why} (${n.toLocaleString("en-IN")})` : why));
+  return say.join(", ") + (all.length > 3 ? ` and ${plural(all.length - 3, "other reason")}` : "");
+}
+function matchHead(clients) {
+  const n = (s) => clients.filter((c) => (c.state || "") === s).length, yes = n("yes"), no = n("no"), open = n("");
+  if (open === clients.length) return `${plural(open, "client")} may be affected`;
+  const said = [yes && `${plural(yes, "client")} affected`, no && `${yes ? no.toLocaleString("en-IN") : plural(no, "client")} not affected`, open && `${open.toLocaleString("en-IN")} without an answer`];
+  return said.filter(Boolean).join(", ");
+}
 function paintMatches() {
-  const m = S.match, box = $("#dClients");
-  box.hidden = !m.clients.length && !m.others.length;
-  $("#dClientRows").innerHTML = m.clients.map((c) => `<li class="${c.state === "no" ? "is-no" : ""}">
-      ${N.monogram(c)}
-      <div><button type="button" class="cl-name" data-open="${esc(c.id)}">${esc(c.name)}</button>${c.why ? `<small>${esc(c.why)}</small>` : ""}</div>
-      <div class="r">${c.state ? `${c.state === "yes" ? N.stamp("action", m.fresh === c.id) : `<span class="hint">Doesn't affect them</span>`}<button type="button" class="linkish" data-m="" data-id="${esc(c.id)}">Change</button>`
-        : `<button type="button" class="btn btn-quiet btn-small" data-m="yes" data-id="${esc(c.id)}">Affects them</button><button type="button" class="btn btn-quiet btn-small" data-m="no" data-id="${esc(c.id)}">Doesn't</button>`}</div>
-    </li>`).join("");
-  $("#dClientNone").hidden = m.clients.length > 0;
+  const m = S.match, box = $("#dClients"), n = m.clients.length, many = n > FEW, open = m.clients.filter((c) => !c.state).length;
+  const at = document.activeElement, back = box.contains(at) && at.tagName === "BUTTON" ? ["m", "id", "sum", "open"].filter((k) => at.dataset[k] !== undefined).map((k) => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
+  box.hidden = !n && !m.others.length;
+  const mine = matchRun?.uid === m.uid, off = matchRun ? " disabled" : "", rest = open < n;
+  const sum = (act, label, more = "") => `<button type="button" class="btn btn-quiet btn-small" data-sum="${act}"${more}>${label}</button>`;
+  $("#dClientSum").innerHTML = !n ? "" : !many ? `<p class="d-sum">${esc(reasons(m.clients))}. Does it affect them?</p>`
+    : `<p class="d-sum"><b>${matchHead(m.clients)}</b>${esc(reasons(m.clients))}${clUi.open ? ". Does it affect them?" : ""}</p>
+       <div class="d-sum-b">${open ? sum("yes", rest ? `Other ${open.toLocaleString("en-IN")} affected` : "All affected", off) + sum("no", rest ? "Others not" : "None", off) : ""}${sum("list", clUi.open ? "Hide the list" : open ? "Choose" : "Show the list", ` aria-expanded="${clUi.open}" aria-controls="dClientRows"`)}<span id="dRun" role="status">${mine ? `${matchRun.done} of ${matchRun.of}` : ""}</span></div>`;
+  paintClientRows(off);
+  $("#dClientNone").hidden = n > 0;
   const add = $("#dClientAdd");
   add.hidden = !m.others.length;
-  add.innerHTML = `<option value="">Add another client</option>${m.others.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}`;
+  if (add !== document.activeElement) add.innerHTML = `<option value="">Add another client</option>${m.others.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}`;
+  if (back) ($(back, box) || $("#dClientSum button:not(:disabled)"))?.focus({ preventScroll: true });
+}
+function paintClientRows(off = matchRun ? " disabled" : "") {
+  const m = S.match, n = m.clients.length, many = n > FEW, listed = !many || clUi.open, at = new Map(m.clients.map((c) => [c.id, c]));
+  const find = $("#dClientFindBox"), more = $("#dClientMore");
+  find.hidden = !listed || n <= 8;
+  const q = find.hidden ? "" : $("#dClientFind").value.trim().toLowerCase();
+  const rows = [...clUi.order.filter((id) => at.has(id)), ...m.clients.map((c) => c.id).filter((id) => !clUi.order.includes(id))].map((id) => at.get(id)).filter((c) => c.name.toLowerCase().includes(q));
+  const shown = !listed ? [] : clUi.all || q || !many ? rows : rows.slice(0, FEW);
+  $("#dClientRows").innerHTML = shown.map((c) => `<li class="${c.state === "no" ? "is-no" : ""}">
+      ${N.monogram(c)}
+      <button type="button" class="cl-name one-line" data-open="${esc(c.id)}" title="${esc(c.name)}${c.why ? `. ${esc(c.why)}` : ""}">${esc(c.name)}</button>
+      <div class="seg is-small" role="radiogroup" aria-label="Does it affect ${esc(c.name)}?">${[["yes", "Yes"], ["no", "No"]].map(([k, label]) => `<button type="button" role="radio" data-m="${k}" data-id="${esc(c.id)}" aria-checked="${c.state === k}"${off}>${label}</button>`).join("")}</div>
+    </li>`).join("") || (listed && q ? `<li class="hint">No client here is called that.</li>` : "");
+  more.hidden = !listed || !many || !!q;
+  more.textContent = clUi.all ? `Show the first ${FEW}` : `Show all ${n.toLocaleString("en-IN")}`;
 }
 async function setMatch(id, state) {
   const m = S.match, uid = m.uid;
+  if (matchRun) return;
   let c = m.clients.find((x) => String(x.id) === String(id));
   const other = !c && m.others.find((x) => String(x.id) === String(id));
   const was = c?.state || "";
-  if (other) { c = { ...other, why: "Added by you", state: "" }; m.clients.push(c); m.others = m.others.filter((x) => x !== other); }
-  c.state = state; m.fresh = state === "yes" ? c.id : null;
+  if (other) { c = { ...other, why: "Added by you", state: "" }; m.clients.push(c); clUi.order.unshift(c.id); m.others = m.others.filter((x) => x !== other); }
+  else if (state === was) state = "";  // pressed again: no answer
+  c.state = state;
+  answers++;
   paintMatches();
-  m.fresh = null;
-  try { await N.call("match", c.id, uid, state); N.changed(); }
-  catch (e) {
+  try {
+    const { undo: token } = await N.call("match", c.id, uid, state);
+    N.toast(state === "yes" ? `Affects ${c.name}.` : state ? `Doesn't affect ${c.name}.` : `No answer for ${c.name}.`, { undo: token });
+    N.changed();
+  } catch (e) {
     c.state = was;
     if (other) { m.clients = m.clients.filter((x) => x !== c); m.others.push(other); }
     if (S.match === m) paintMatches();
     N.toast(`Not saved. ${e.message}`, { bad: true });
   }
+}
+/** One answer for every client that has none yet. Nothing is asked first: one Undo takes all of them back. */
+async function matchAll(state) {
+  const { uid, clients } = S.match, ask = clients.filter((c) => !c.state), done = [];
+  if (matchRun || !ask.length) return;
+  matchRun = { uid, done: 0, of: ask.length };
+  paintMatches();
+  let bad = null;
+  for (const c of ask) {
+    try { done.push([c.id, (await N.call("match", c.id, uid, state)).undo]); }
+    catch (e) { bad = e; break; }
+    answers++; matchRun.done++;
+    const live = S.match.uid === uid && S.match.clients.find((x) => x.id === c.id);
+    if (live) { live.state = state; if ($("#dRun")) $("#dRun").textContent = `${matchRun.done} of ${matchRun.of}`; }
+  }
+  matchRun = null;
+  if (S.match) paintMatches();
+  const n = done.length, back = async () => {
+    if (n > 8) toast(`Taking back ${plural(done.length, "answer")}…`, 60000);
+    try {
+      while (done.length) {
+        const [id, token] = done.at(-1);
+        try { await N.call("undo", token); }
+        catch (e) { if (!/no longer be undone/.test(e.message)) throw e; await N.call("match", id, uid, ""); }  // more than the app keeps tokens for
+        done.pop();
+      }
+      N.toast("Undone.", { ms: 2500 });
+    } catch (e) { N.toast(`${plural(done.length, "answer")} not taken back. ${e.message}`, { bad: true, undo: back, keep: true }); }
+    N.changed();
+  };
+  const said = `${state === "yes" ? "Affects" : "Doesn't affect"} ${plural(n, "client")}.`;
+  if (bad) N.toast(`${n ? `Saved for ${n} of ${ask.length} clients, then stopped.` : "Not saved."} ${bad.message}`, { bad: true, undo: n ? back : null, keep: true });
+  else N.toast(said, { undo: back, keep: true });
+  N.changed();
 }
 /** Moving filing dates is never automatic: the person picks the filings and confirms the date. */
 function openMove() {
@@ -973,6 +1131,7 @@ function openMove() {
   $("#mvTitle").textContent = x.title || S.cur?.title || "";
   $("#mvDate").value = x.newDate || "";
   $("#mvError").hidden = true;
+  N.valid($("#mvDate"));
   $("#mvList").innerHTML = [...groups.values()].map((fs, g) => `<fieldset><label class="mv-g"><input type="checkbox" data-g="${g}"><span><b>${esc(N.withPeriod(fs[0]))}</b><small>Due ${N.fmtDate(fs[0].due)} now</small></span></label>
     ${fs.map((f) => `<label><input type="checkbox" data-i="${x.filings.indexOf(f)}" data-of="${g}">${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}</span></label>`).join("")}</fieldset>`).join("");
   syncMove();
@@ -981,7 +1140,7 @@ function openMove() {
 const moving = () => $$("#mvList [data-i]:checked").map((b) => S.ext.filings[Number(b.dataset.i)]);
 function syncMove() {
   const n = moving().length;
-  $("#mvGo").disabled = !n || !$("#mvDate").value;
+  $("#mvGo").disabled = !n;
   $("#mvGo").textContent = n ? `Move ${plural(n, "date")}` : "Move dates";
   $$("#mvList [data-g]").forEach((g) => {
     const of = $$(`#mvList [data-of="${g.dataset.g}"]`), on = of.filter((b) => b.checked).length;
@@ -993,7 +1152,7 @@ async function applyMove(e) {
   const list = moving(), el = $("#mvDate"), err = $("#mvError");
   fixYear(el);
   const fail = (text) => { err.textContent = text; err.hidden = false; };
-  if (oddDate(el)) { fail("Check the year of the new date."); return; }
+  if (!N.invalid($("#mvForm"), !el.value ? [[el, "Pick the new due date."]] : oddDate(el) ? [[el, "Check the year."]] : [])) return;
   $("#mvGo").disabled = true;
   try {
     const res = await N.call("apply_extension", S.ext.uid, list.map((f) => ({ clientId: f.clientId, key: f.key })), el.value);
@@ -1008,10 +1167,16 @@ function bindMatches() {
   $("#dClientRows").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    if (b.dataset.open) { showView("clients", { id: S.match.clients.find((c) => String(c.id) === b.dataset.open).id }); return; }
-    setMatch(b.dataset.id, b.dataset.m);
-    ($(`#dClientRows [data-id="${CSS.escape(b.dataset.id)}"]`) || $("#dClientAdd")).focus({ preventScroll: true });
+    if (b.dataset.open) showView("clients", { id: S.match.clients.find((c) => String(c.id) === b.dataset.open).id });
+    else setMatch(b.dataset.id, b.dataset.m);
   });
+  $("#dClientSum").addEventListener("click", (e) => {
+    const act = e.target.closest("[data-sum]")?.dataset.sum;
+    if (act === "list") { clUi.open = !clUi.open; clUi.all = false; $("#dClientFind").value = ""; if (clUi.open) orderClients(); paintMatches(); }
+    else if (act) matchAll(act);
+  });
+  $("#dClientMore").onclick = () => { clUi.all = !clUi.all; paintClientRows(); };
+  $("#dClientFind").addEventListener("input", () => paintClientRows());
   $("#dClientAdd").onchange = (e) => { if (e.target.value) setMatch(e.target.value, "yes"); };
   $("#dMoveBtn").onclick = openMove;
   $("#mvList").addEventListener("change", (e) => {
@@ -1025,48 +1190,118 @@ function bindMatches() {
 }
 /** Another client was added, or an undo ran, while the pane is open. */
 async function refreshMatches() {
-  const uid = S.cur.uid, no = matchNo;
+  const uid = S.cur.uid, no = matchNo, was = answers;
+  if (matchRun) return;
   try {
     const res = await N.call("update_clients", uid);
-    if (no !== matchNo || S.cur?.uid !== uid) return;
-    S.match = { uid, clients: res.clients || [], others: res.others || [], fresh: null };
-    if (!$("#dClients").contains(document.activeElement)) paintMatches();
+    if (no !== matchNo || S.cur?.uid !== uid || was !== answers || matchRun) return;
+    S.match = { uid, clients: res.clients || [], others: res.others || [] };
+    paintMatches();
   } catch (e) { console.warn(e); }
 }
 
 /* ---------------- Ctrl+K ---------------- */
-const JUMPS = [
-  ["Today", "", () => showView("today")], ["Work", "notices replies jobs", () => showView("work")], ["Add a notice", "new reply pdf gst income tax", () => showView("work", { add: true })], ["Register", "", () => showView("register")], ["Clients", "", () => showView("clients")],
-  ["Calendar", "", () => showView("calendar")], ["Dates from updates", "deadlines due register", () => showView("deadlines")],
-  ["Digest", "pdf report", () => showView("digest")], ["Sources", "", () => showView("sources")], ["Settings", "", () => showView("settings")],
-  ["Add client", "new", () => N.clientForm()], ["Import clients", "excel csv", () => showView("clients", { import: true })],
-  ["Something happened", "event director shares charge auditor form", () => showView("clients", { event: true })],
-  ["Create digest", "client pdf report", () => showView("digest")],
-  ["Fetch updates", "check", () => startFetch()],
-  ["Theme and colours", "settings appearance dark light", () => { showView("settings"); $("#looks [aria-checked=true]").focus(); }],
-  ["Firm name and logo", "settings letterhead", () => { showView("settings"); $("#firmName").focus(); }],
-  ["Your practice", "settings practice CA CS chartered accountant company secretary areas", () => { showView("settings"); $("#practiceSeg [aria-checked=true]").focus(); }],
-  ["Back up or restore", "settings copy zip backup", () => { showView("settings"); $("#backupBtn").focus(); }],
+/* What can be opened or done from here: [title, words that also find it, what it does, icon]. The icon is a screen of the
+   rail or one of PAL_ICONS. DO comes first when nothing is typed; MORE is only found by typing. */
+const focusOn = (sel) => { showView("settings"); $(sel).focus(); };
+const DO = [
+  ["Add a notice", "new reply pdf gst income tax", () => showView("work", { add: true }), "plus"],
+  ["Add a client", "new", () => N.clientForm(), "plus"],
+  ["Record an event", "something happened director shares charge auditor form", () => showView("clients", { event: true }), "plus"],
+  ["Create a digest", "client pdf report", () => showView("digest"), "digest"],
+  ["Fetch updates", "check now", () => startFetch(), "fetch"],
+  ["Undo the last change", "take back", () => (undoStack.length ? undo() : N.toast("There is nothing to undo.")), "undo"],
+  ["Keyboard shortcuts", "help keys", () => $("#keys").showModal(), "keys"],
 ];
-const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened", job: "Notice" };
-let hits = [], hitAt = 0, palNo = 0;
-async function findAll() {
-  const q = $("#palQ").value.trim(), ql = q.toLowerCase(), no = ++palNo;
-  const words = ql.split(/\s+/), fits = (text) => words.every((w) => text.toLowerCase().includes(w));
-  const screens = JUMPS.filter(([t, more]) => !ql || fits(`${t} ${more}`)).slice(0, q ? 5 : 8)
-    .map(([title, , run]) => ({ title, sub: "Go to", run }));
-  const flat = (t) => t.toLowerCase().replace(/\s+/g, ""), top = q ? screens.filter((s) => flat(s.title).startsWith(flat(q))) : [];  // "reg" and Enter goes to the register
-  let found = [];
-  if (q) {
-    try { found = ((await N.call("palette", q)).hits || []).filter((h) => h.kind !== "screen"); }
-    catch (e) { console.warn(e); }
-    if (no !== palNo) return;
-  }
-  hits = [...top, ...found.map((h) => ({ title: h.title, sub: h.sub || HIT_SUB[h.kind] || "", mono: h.kind === "client" ? h : null, run: () => jump(h) })), ...screens.filter((s) => !top.includes(s))];
-  if (q) hits.push({ title: `Search the register for “${q}”`, sub: "Register", run: () => showView("register", { q }) });
-  hitAt = 0;
-  paintHits();
+const GO = [
+  ["Today", "", () => showView("today"), "today"], ["Work", "notices replies jobs", () => showView("work"), "work"],
+  ["Calendar", "", () => showView("calendar"), "calendar"], ["Clients", "", () => showView("clients"), "clients"],
+  ["Register", "", () => showView("register"), "register"], ["Dates from updates", "deadlines due register", () => showView("deadlines"), "calendar"],
+  ["Digest", "pdf report", () => showView("digest"), "digest"], ["Sources", "", () => showView("sources"), "sources"], ["Settings", "", () => showView("settings"), "settings"],
+];
+const MORE = [
+  ["Mark filings filed", "mark filed done file today", () => showView("today"), "today"],
+  ["Import clients", "excel csv", () => showView("clients", { import: true }), "clients"],
+  ["Theme and colours", "settings appearance dark light", () => focusOn("#looks [aria-checked=true]"), "settings"],
+  ["Firm name and logo", "settings letterhead", () => focusOn("#firmName"), "settings"],
+  ["Your practice", "settings practice CA CS chartered accountant company secretary areas", () => focusOn("#practiceSeg [aria-checked=true]"), "settings"],
+  ["Back up or restore", "settings copy zip backup", () => focusOn("#backupBtn"), "settings"],
+];
+const PAL_ICONS = {
+  plus: `<path d="M10 4v12M4 10h12"/>`, find: `<circle cx="8.500" cy="8.500" r="5.500"/><path d="m13 13 4 4"/>`,
+  fetch: `<path d="M10 3v10M5.800 9.200 10 13.400l4.200-4.200M4 16.800h12"/>`, undo: `<path d="M7.500 4 4 7.500 7.500 11M4.300 7.500H12a4.200 4.200 0 0 1 0 8.400H8"/>`,
+  keys: `<rect x="2.500" y="5" width="15" height="10.500" rx="2"/><path d="M5.800 8.200h.01M8.600 8.200h.01M11.400 8.200h.01M14.200 8.200h.01M6.800 12.200h6.400"/>`,
+};
+const palIcon = (name) => `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true">${PAL_ICONS[name] || $(`.nav-item[data-view="${name}"] svg`).innerHTML}</svg>`;
+const HIT = { client: ["Clients", "clients"], job: ["Notices", "work"], filing: ["Filings", "calendar"], update: ["Updates", "register"], event: ["Record an event", "plus"] };
+
+/* The last clients, notices and updates that were opened. The window keeps no browser storage, so this lasts until Notified is closed. */
+const RECENT = "notified.recent";
+function recent() { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch { return []; } }
+function setRecent(list) { try { localStorage.setItem(RECENT, JSON.stringify(list.slice(0, 5))); } catch { /* it is only a shortcut */ } }
+const isSame = (a, b) => a.kind === b.kind && String(a.id) === String(b.id);
+const forget = (h) => setRecent(recent().filter((x) => !isSame(x, h)));
+function opened(h) { setRecent([h, ...recent().filter((x) => !isSame(x, h))]); }
+/** A client's page and a notice are read from Python when they are opened. */
+function noteCall(name, res) {
+  if (name === "client" && S.view === "clients" && res?.client?.id) opened({ kind: "client", id: res.client.id, title: res.client.name, sub: "Client" });
+  else if (name === "job" && S.view === "work" && res?.job?.id) opened({ kind: "job", id: res.job.id, title: res.job.title, sub: res.job.clientName, clientId: res.job.clientId });
 }
+/** An update counts as opened after a moment: running through the list with J must not push everything else out. */
+function noteOpened(r) {
+  setTimeout(() => { if (S.cur?.uid === r.uid) opened({ kind: "update", id: r.uid, title: r.title, sub: `${r.regulator}${r.date ? `, ${shortDate(parseISO(r.date))}` : ""}` }); }, 1200);
+}
+/** What is no longer there is dropped, and the list it would be in opens instead. */
+async function reopen(h) {
+  if (h.kind === "update") { openUpdate(h.id, true); return; }
+  try { await N.call(h.kind, h.id); }
+  catch { forget(h); showView(h.kind === "client" ? "clients" : "work"); return; }
+  jump(h);
+}
+
+let hits = [], hitAt = 0, palNo = 0, palWords = [];
+let palFound = [], palWait = false, palEnter = false;  // the last answer from Python; one is on its way; Enter was pressed meanwhile
+const asDo = (group) => ([title, , run, icon]) => ({ group, title, sub: "", icon, run });
+/** Screens and actions show with every key typed. Clients, notices and filings follow when Python has answered; until
+    then those already listed stay if they fit the new text too. */
+function findAll() {
+  const q = $("#palQ").value.trim();
+  palNo++; palEnter = false; palWait = !!q;
+  if (!q) {
+    palWords = []; palFound = [];
+    hits = [...recent().map((h) => ({ ...asHit(h), group: "Recent", run: () => reopen(h) })), ...DO.map(asDo("Do")), ...GO.map(asDo("Go to"))];
+    hitAt = 0; paintHits();
+    return;
+  }
+  palWords = q.toLowerCase().split(/\s+/);
+  palFound = palFound.filter((h) => fitsWords(`${h.title} ${h.sub || ""}`));
+  hitAt = 0;
+  listHits(q);
+  askPython(q);
+}
+const fitsWords = (text) => palWords.every((w) => text.toLowerCase().includes(w));
+const askPython = debounce(async (q) => {
+  const no = palNo;
+  if (q !== $("#palQ").value.trim()) return;
+  let found = [];
+  try { found = ((await N.call("palette", q)).hits || []).filter((h) => HIT[h.kind]); }
+  catch (e) { console.warn(e); }
+  if (no !== palNo || !$("#pal").open) return;
+  const at = hitAt && hits[hitAt];  // someone has moved down the list: the choice stays on the same line
+  palFound = found; palWait = false;
+  listHits(q, at);
+  if (palEnter) runHit(hitAt);
+}, 120);
+function listHits(q, at = null) {
+  const flat = (t) => t.toLowerCase().replace(/\s+/g, ""), starts = ([t]) => flat(t).startsWith(flat(q)), fits = fitsWords;  // "reg" and Enter goes to the register
+  const top = [...GO, ...DO, ...MORE].filter(starts).slice(0, 5), rest = [...DO, ...MORE, ...GO].filter((x) => !top.includes(x) && fits(`${x[0]} ${x[1]}`)).slice(0, 5);
+  hits = [...top.map(asDo("Jump to")), ...Object.keys(HIT).flatMap((k) => palFound.filter((h) => h.kind === k).map(asHit)), ...rest.map(asDo("Actions")),
+    { group: "Actions", title: `Search the register for “${q}”`, sub: "", icon: "find", run: () => showView("register", { q }) }];
+  hitAt = Math.max(0, at ? hits.findIndex((h) => h.group === at.group && h.title === at.title && h.sub === at.sub) : 0);
+  paintHits(!at);
+}
+const asHit = (h) => ({ group: HIT[h.kind][0], title: h.title, sub: h.kind === "event" ? "" : h.sub || "", icon: HIT[h.kind][1],
+  mono: h.kind === "client" ? { id: h.id, name: h.title } : h.clientId != null && h.kind !== "update" ? { id: h.clientId, name: h.sub } : null, run: () => jump(h) });
 function jump(h) {
   if (h.kind === "client") showView("clients", { id: h.clientId ?? h.id });
   else if (h.kind === "update") openUpdate(h.id);
@@ -1077,32 +1312,56 @@ function jump(h) {
     showView("calendar", { clientId: h.clientId ?? Number(String(h.id).slice(0, at)), key: h.key ?? (split ? String(h.id).slice(at + 1) : h.id), date: h.due });
   }
 }
-function paintHits() {
-  $("#palHits").innerHTML = hits.map((h, i) => `<li role="option" id="hit${i}" data-i="${i}" aria-selected="${i === hitAt}"><span>${h.mono ? `${N.monogram({ id: h.mono.id, name: h.title })} ` : ""}${esc(h.title)}</span><small>${esc(h.sub)}</small></li>`).join("");
-  $("#palQ").setAttribute("aria-activedescendant", hits.length ? `hit${hitAt}` : "");
-  $(`#hit${hitAt}`)?.scrollIntoView({ block: "nearest" });
+/** The typed letters in bold. The text is cut up first and each piece escaped, so that "&" or "<" cannot break the page. */
+function inBold(text) {
+  if (!palWords.length) return esc(text);
+  const words = [...palWords].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return String(text).split(new RegExp(`(${words.join("|")})`, "gi")).map((s, i) => (i % 2 ? `<b>${esc(s)}</b>` : esc(s))).join("");
 }
+function paintHits(top = true) {
+  const box = $("#palHits"), groups = [];
+  hits.forEach((h, i) => {
+    if (groups.at(-1)?.name !== h.group) groups.push({ name: h.group, html: "" });
+    groups.at(-1).html += `<div role="option" id="hit${i}" data-i="${i}" aria-selected="${i === hitAt}">${h.mono ? N.monogram(h.mono) : palIcon(h.icon)}<span class="one-line">${inBold(h.title)}</span><small>${esc(h.sub)}</small></div>`;
+  });
+  box.innerHTML = groups.map((g) => `<li role="group" aria-label="${esc(g.name)}"><div class="pal-g" aria-hidden="true">${esc(g.name)}</div>${g.html}</li>`).join("");
+  if (top) box.scrollTop = 0;
+  markHit();
+}
+/** Only the choice moves: the list stays as it is. */
+function markHit(scroll = true) {
+  $$("#palHits [role=option]").forEach((x, i) => x.setAttribute("aria-selected", String(i === hitAt)));
+  $("#palQ").setAttribute("aria-activedescendant", hits.length ? `hit${hitAt}` : "");
+  if (scroll) { if (hitAt) $(`#hit${hitAt}`)?.scrollIntoView({ block: "nearest" }); else $("#palHits").scrollTop = 0; }
+  palFade();
+}
+function palFade() { const b = $("#palHits"); b.classList.toggle("has-more", b.scrollTop + b.clientHeight < b.scrollHeight - 6); }
 function openPalette() {
   if ($("dialog[open]")) return;
   flushDraft();
   $("#palQ").value = "";
-  hits = []; paintHits();
   $("#pal").showModal();
   $("#palQ").focus();
   findAll();
 }
+/** Enter while the answer is on its way: a screen or action that starts with what was typed stays first, so it runs at once.
+    Anything else waits, or Enter would open what the text matched before. */
+function enterHit() {
+  if (palWait && !hitAt && hits[0]?.group !== "Jump to") palEnter = true; else runHit(hitAt);
+}
 function runHit(i) { const h = hits[i]; if (h) { $("#pal").close(); h.run(); } }
 function bindPalette() {
-  const later = debounce(findAll, 120);
+  const box = $("#palHits"), hit = (e) => e.target.closest("[role=option]");
   $("#findBtn").onclick = openPalette;
-  $("#palQ").addEventListener("input", later);
+  $("#palQ").addEventListener("input", findAll);
   $("#palQ").addEventListener("keydown", (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
-    if (step && hits.length) { e.preventDefault(); hitAt = (hitAt + step + hits.length) % hits.length; paintHits(); }
-    else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); runHit(hitAt); }
+    if (step && hits.length) { e.preventDefault(); palEnter = false; hitAt = (hitAt + step + hits.length) % hits.length; markHit(); }
+    else if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (!e.repeat) enterHit(); }
   });
-  $("#palHits").addEventListener("click", (e) => { const li = e.target.closest("li"); if (li) runHit(Number(li.dataset.i)); });
-  $("#palHits").addEventListener("mousemove", (e) => { const li = e.target.closest("li"); if (li && Number(li.dataset.i) !== hitAt) { hitAt = Number(li.dataset.i); $$("#palHits li").forEach((x, i) => x.setAttribute("aria-selected", String(i === hitAt))); } });
+  box.addEventListener("click", (e) => { const o = hit(e); if (o) runHit(Number(o.dataset.i)); });
+  box.addEventListener("mousemove", (e) => { const o = hit(e); if (o && Number(o.dataset.i) !== hitAt) { hitAt = Number(o.dataset.i); markHit(false); } });
+  box.addEventListener("scroll", palFade, { passive: true });
   $("#pal").addEventListener("click", (e) => { if (e.target.id === "pal") e.target.close(); });
   document.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); $("#pal").open ? $("#pal").close() : openPalette(); }
@@ -1144,9 +1403,10 @@ function bindDrawer() {
       hint.classList.add("is-late"); hint.dataset.odd = "1";
     }
     flushDraft();
+    fieldLeft("due");
   });
   for (const id of ["dOwner", "dNotes", "dDue"]) $(`#${id}`).addEventListener("change", flushDraft);
-  for (const id of ["dOwner", "dNotes"]) $(`#${id}`).addEventListener("blur", () => { flushDraft(); setTimeout(settleFields); });  // by then the focus has moved
+  for (const id of ["dOwner", "dNotes"]) $(`#${id}`).addEventListener("blur", () => { flushDraft(); if (id === "dOwner") fieldLeft("owner"); setTimeout(settleFields); });  // by then the focus has moved
 }
 
 /* ---------------- keyboard ---------------- */
@@ -1163,14 +1423,23 @@ function onKey(e) {
   if (radios && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
     const bs = $$("button", radios), b = bs[(bs.indexOf(at) + (e.key === "ArrowRight" ? 1 : -1) + bs.length) % bs.length];
     e.preventDefault(); b.focus();
-    if (radios.id !== "stamps") b.click();  // arrowing over the stamps must not mark the entry
+    if (!radios.closest("#drawer")) b.click();  // arrowing over the stamps or the answers for a client must not save anything
     return;
   }
-  if (typing || e.altKey) return;
+  if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-8]$/.test(e.code)) {
+    const b = $$(".nav-item")[Number(e.code[5]) - 1];
+    e.preventDefault();
+    if (!e.repeat) { showView(b.dataset.view); $(`#view-${b.dataset.view}`).focus({ preventScroll: true }); }
+    return;
+  }
+  const ticking = /^(checkbox|radio)$/.test(at?.type);
+  if ((typing && !ticking) || e.altKey) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { if (undoStack.length) { e.preventDefault(); if (!e.repeat) undo(); } return; }
+  if (typing) return;
   const inList = ["register", "deadlines", "today"].includes(S.view) || drawerOpen();
   // A key held down must not run through entries nobody has read; only moving repeats.
   const held = e.repeat && !/^(ArrowUp|ArrowDown|[jk])$/i.test(e.key);
-  if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === "z" && inList && undoStack.length) { e.preventDefault(); if (!held) undo(); } return; }
+  if (e.ctrlKey || e.metaKey) return;
   if (e.key === "?") { e.preventDefault(); $("#keys").showModal(); return; }
   if (!inList) return;
   const onButton = at?.tagName === "BUTTON", r = current(), key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -1264,6 +1533,7 @@ function bind() {
   $("#stopBtn").onclick = () => { S.api.cancel(); $("#fetchText").textContent = "Stopping…"; };
   $("#openDates").onclick = () => showView("deadlines");
   $("#dlBack").onclick = () => showView("register");
+  bindToast();
   bindRegister();
   bindDeadlines();
   bindDrawer();
@@ -1286,7 +1556,7 @@ function bind() {
 async function reloadAll() {
   const today = S.boot.today;
   S.boot = { ...S.boot, ...(await S.api.bootstrap()) };
-  S.other.clear(); undoStack.length = 0; clearPicks();
+  S.other.clear(); undoStack.length = 0; clearPicks(); setRecent([]);
   if (S.boot.today !== today) refreshToday();
   applyTheme(S.boot.settings.theme);
   paintLastFetch();
@@ -1333,10 +1603,12 @@ async function init() {
                     answer is {ok: false} or the call fails, so one catch covers both.
    N.go(view, opts) "today" "work" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
                     work:     Work.show({id, step, add, from})   from: a notice filing without a job yet
-                    clients:  Clients.show({id, add, import, event})   event: open "Something happened"
+                    clients:  Clients.show({id, add, import, event})   event: open "Record an event"
                     calendar: Calendar.show({key, clientId, date, list, group})  key: a filing to select; group: one filing of several clients
                     digest:   {clientId}   register: {q, tab}   sources: {failing}
-   N.toast(text, {undo, ms, bad})  text is plain and gets escaped. undo is a token from the API or a function.
+   N.toast(text, {undo, ms, bad, keep})  text is plain and gets escaped. undo is a token from the API or a function; it also
+                    goes on the list for Ctrl+Z. A function leaves that list with the message, unless keep is true.
+   N.invalid(form, [[el, text]]), N.ghost(n), N.undo()   see below.
    N.fmtDate(iso, "long" | "short" | "")  "30 December 2026", "30 Dec" (year only if it is not this one), "30 Dec 2026".
    N.relDay(days)   "Tomorrow", "In 5 days", "3 days late".
    N.withPeriod(filing)            "GSTR-3B, December 2026", without saying a period twice.
@@ -1358,15 +1630,21 @@ window.N = {
   async call(name, ...args) {
     const res = await S.api[name](...args);
     if (res && res.ok === false) throw new Error(res.error || "That didn't work. Try again.");
+    noteCall(name, res);
     return res;
   },
   go: (view, opts) => showView(view, opts),
-  toast(text, { undo: back = null, ms, bad = false } = {}) {
+  toast(text, { undo: back = null, ms, bad = false, keep = false } = {}) {
+    if (undoing && text === "Undone.") text = `Undone: ${undoing}`;
     const fn = typeof back === "function" ? back : back && (async () => {
       try { await N.call("undo", back); N.toast("Undone.", { ms: 2500 }); N.changed(); }
       catch (e) { N.toast(`Not undone. ${e.message}`, { bad: true, undo: back }); }
     });
-    toast(bad ? `<b>${esc(text)}</b>` : esc(text), ms || (fn || bad ? 10000 : 5000), fn ? { label: "Undo", fn } : null);
+    const wait = ms || (fn || bad ? 10000 : 5000);
+    // A token can be undone until the server says otherwise; a function may belong to the page it came from.
+    const step = fn && { uids: [], said: text, run: fn, until: typeof back === "function" && !keep ? Date.now() + wait + 1000 : Infinity };
+    if (step) { undoStack.push(step); if (undoStack.length > 30) undoStack.shift(); }
+    toast(bad ? `<b>${esc(text)}</b>` : esc(text), wait, step ? { label: "Undo", fn: () => { const i = undoStack.indexOf(step); if (i >= 0) { undoStack.splice(i, 1); undoSaid(step); } } } : null);
   },
   esc,
   fmtDate(s, style = "") {
@@ -1388,6 +1666,26 @@ window.N = {
     const [label, cls] = STAMPS[kind] || [kind, ""];
     return `<span class="stamp ${cls}${fresh ? " is-fresh" : ""}">${esc(label)}</span>`;
   },
+  /** Say what is wrong at the boxes it is about: [[el, "Pick the client."], ...]. Focuses the first; each mark goes as soon
+      as that box is changed. Returns false when there was something to say, so: if (!N.invalid(form, list)) return; */
+  invalid(form, list) {
+    $$("[aria-invalid]", form).forEach((el) => N.valid(el));
+    for (const [el, text] of list) {
+      const id = `err_${el.id || Math.random().toString(36).slice(2)}`, host = el.closest(".cash") || el;
+      host.insertAdjacentHTML("afterend", `<small class="field-err" id="${id}">${esc(text)}</small>`);
+      el.setAttribute("aria-invalid", "true"); el.setAttribute("aria-errormessage", id); el.setAttribute("aria-describedby", id);
+      for (const ev of ["input", "change"]) el.addEventListener(ev, () => N.valid(el), { once: true });
+    }
+    list[0]?.[0].focus();
+    return !list.length;
+  },
+  valid(el) {
+    document.getElementById(el.getAttribute("aria-errormessage"))?.remove();
+    for (const a of ["aria-invalid", "aria-errormessage", "aria-describedby"]) el.removeAttribute(a);
+  },
+  /** n ruled lines where rows are on their way. Show them only if the answer takes longer than some 150 ms. */
+  ghost: (n = 6) => `<div class="card ghost" aria-hidden="true">${"<i></i>".repeat(n)}</div>`,
+  undo: () => undo(),
   clientForm: (client) => showView("clients", client?.id ? { id: client.id, edit: true } : { add: true }),
   openUpdate: (uid) => openUpdate(uid),
   markFiled: (filings, opts) => window.Today.markFiled(filings, opts),
@@ -1402,12 +1700,16 @@ window.N = {
 };
 
 /** Show an update in the reading pane, whichever view is open. */
-async function openUpdate(uid) {
+async function openUpdate(uid, quiet = false) {
   let r = liveRow(uid) || S.other.get(uid);
   if (!r) {
     try { r = (await S.api.results("", "", "", "all", true, "", "", false)).rows.find((x) => x.uid === uid); }
     catch (e) { N.toast(`The update couldn't be opened. ${e.message}`, { bad: true }); return; }
-    if (!r) { N.toast("This update is no longer in the register.", { bad: true }); return; }
+    if (!r) {
+      forget({ kind: "update", id: uid });
+      if (quiet) showView("register"); else N.toast("This update is no longer in the register.", { bad: true });
+      return;
+    }
     S.other.set(uid, r);
   }
   S.sel = uid;
