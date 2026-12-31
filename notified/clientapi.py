@@ -583,7 +583,7 @@ class ClientApi:
         finally:
             st.close()
 
-    # ---------- something happened ----------
+    # ---------- recorded events ----------
     @_call()
     def events(self):
         order = {a: n for n, a in enumerate(area_order(self._s.practice))}
@@ -974,7 +974,7 @@ class ClientApi:
         notices.sort(key=lambda n: n[0])
         out += [{"kind": "job", "id": o["id"], "clientId": o["clientId"], "title": paper or o["title"],
                  "sub": f"{o['clientName']}, {o['title'] if paper else 'due ' + day(date.fromisoformat(o['due'])) if o['state'] == 'open' and o['due'] else o['state']}"} for _, o, paper in notices[:6]]
-        out += [{"kind": "event", "id": e["id"], "title": e["name"], "sub": "Something happened"} for e in events[:4]]
+        out += [{"kind": "event", "id": e["id"], "title": e["name"], "sub": "Record an event"} for e in events[:4]]
         out += [{"kind": "filing", "id": f"{f['clientId']}|{f['key']}", "clientId": f["clientId"], "key": f["key"], "due": f["due"],
                  "title": f"{f['name']}{', ' + f['period'] if f['period'] else ''}", "sub": f"{f['clientName']}, due {day(date.fromisoformat(f['due']))}"} for f in works[:8]]
         out += [{"kind": "update", "id": r["uid"], "title": r["title"], "sub": f"{r['regulator']}{', ' + day(r['date']) if r['date'] else ''}"} for r in news[:8]]

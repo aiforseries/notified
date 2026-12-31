@@ -26,14 +26,16 @@
 
     <button class="find" id="findBtn" aria-keyshortcuts="Control+K"><span>Search or jump to</span><span>Ctrl K</span></button>
     <nav class="nav" aria-label="Main">
-      <button class="nav-item" data-view="today"><span>Today</span><span class="nav-count" id="navToday"></span></button>
-      <button class="nav-item" data-view="work"><span>Work</span><span class="nav-count" id="navWork"></span></button>
-      <button class="nav-item" data-view="register"><span>Register</span><span class="nav-count" id="navRegister"></span></button>
-      <button class="nav-item" data-view="clients"><span>Clients</span><span class="nav-count" id="navClients"></span></button>
-      <button class="nav-item" data-view="calendar"><span>Calendar</span><span class="nav-count is-bad" id="navCalendar"></span></button>
-      <button class="nav-item" data-view="digest"><span>Digest</span></button>
-      <button class="nav-item" data-view="sources"><span>Sources</span><span class="nav-count" id="navSources"></span></button>
-      <button class="nav-item" data-view="settings"><span>Settings</span></button>
+      <button class="nav-item" data-view="today"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.300v1.700M10 16v1.700M2.300 10H4M16 10h1.700M4.600 4.600l1.200 1.200M14.200 14.200l1.200 1.200M15.400 4.600l-1.200 1.200M5.800 14.200l-1.200 1.200"/></svg><span>Today</span><span class="nav-count" id="navToday"></span></button>
+      <button class="nav-item" data-view="work"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2.800h6.800L15.500 6.500v10.700H5z"/><path d="M11.600 2.800v3.900h3.900M7.600 10.200h5.200M7.600 13.200h3.600"/></svg><span>Work</span><span class="nav-count" id="navWork"></span></button>
+      <button class="nav-item" data-view="calendar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.200" width="14" height="13" rx="2"/><path d="M3 8.300h14M6.800 2.600v3M13.200 2.600v3M7 12.300l2 2 4-3.800"/></svg><span>Calendar</span><span class="nav-count is-bad" id="navCalendar"></span></button>
+      <button class="nav-item" data-view="clients"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7.700" cy="6.900" r="2.900"/><path d="M2.400 16.600c.300-3.200 2.400-5 5.300-5s5 1.800 5.300 5M13 4.200a2.900 2.900 0 0 1 0 5.400M15 12.200c1.500.700 2.400 2.200 2.600 4.400"/></svg><span>Clients</span><span class="nav-count" id="navClients"></span></button>
+      <hr>
+      <button class="nav-item" data-view="register"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4.600c0-1 .800-1.800 1.800-1.800H16v14.400H5.800c-1 0-1.800-.800-1.800-1.800z"/><path d="M4 15.400c0-1 .800-1.800 1.800-1.800H16M7.600 6.300h5M7.600 9.200h3.400"/></svg><span>Register</span><span class="nav-count" id="navRegister"></span></button>
+      <button class="nav-item" data-view="digest"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.600" y="4.400" width="14.800" height="11.200" rx="2"/><path d="m3.200 5.800 6.800 5 6.800-5"/></svg><span>Digest</span></button>
+      <hr>
+      <button class="nav-item" data-view="sources"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.600 10 3l7 4.600zM4.800 7.800v6.400M8.300 7.800v6.400M11.700 7.800v6.400M15.200 7.800v6.400M3 16.800h14"/></svg><span>Sources</span><span class="nav-count" id="navSources"></span></button>
+      <button class="nav-item" data-view="settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.800h7.200M14.600 5.800H17M3 14.200h2.400M9.800 14.200H17"/><circle cx="12.400" cy="5.800" r="2.200"/><circle cx="7.600" cy="14.200" r="2.200"/></svg><span>Settings</span></button>
     </nav>
 
     <div class="fetch">
@@ -67,6 +69,7 @@
 
   <!-- ===== main ===== -->
   <main class="main">
+    <p class="vh" id="fetchSay" role="status"></p>
     <div class="banner" id="updateBanner" hidden>
       <span id="updateText"></span>
       <span class="banner-actions">
@@ -76,7 +79,7 @@
     </div>
 
     <!-- Today: filled by today.js -->
-    <section class="view" id="view-today" tabindex="-1" aria-label="Today"></section>
+    <section class="view is-active" id="view-today" tabindex="-1" aria-label="Today" aria-busy="true"><header class="hero"><h1>&nbsp;</h1><p>&nbsp;</p></header></section>
 
     <!-- Work: filled by work.js -->
     <section class="view" id="view-work" tabindex="-1" aria-label="Work"></section>
@@ -95,7 +98,7 @@
           <p class="head-sub" id="regSub"></p>
         </div>
         <div class="head-tools">
-          <button class="btn btn-quiet" id="openDates" title="Entries with a due date, and dates found in titles">Due dates<span id="navDeadlines"></span></button>
+          <button class="btn btn-quiet" id="openDates" title="Entries with a due date, and dates found in titles">Due dates<span class="pill is-bad" id="navDeadlines"></span></button>
           <button class="btn btn-quiet" id="openTracker" title="Open the Excel tracker">Excel tracker</button>
           <button class="btn btn-quiet" id="openFolder" title="Open the output folder">Folder</button>
         </div>
@@ -149,7 +152,7 @@
           <p class="head-sub" id="dlSub"></p>
         </div>
       </header>
-      <div class="list-wrap is-ruled">
+      <div class="list-wrap">
         <div class="list" id="dlList" tabindex="0" role="list" aria-label="Deadlines"></div>
         <div class="empty" id="dlEmpty" hidden><h3>No deadlines yet</h3><p>Open an entry in the register and give it a due date. Dates found in titles are suggested here.</p></div>
       </div>
@@ -174,7 +177,7 @@
         </div>
         <div class="seg" role="radiogroup" aria-label="Which sources" id="srcSeg">
           <button role="radio" data-show="all" aria-checked="true">All</button>
-          <button role="radio" data-show="failing" aria-checked="false" id="srcFailing">Needs attention</button>
+          <button role="radio" data-show="failing" aria-checked="false" id="srcFailing">Needs attention<span class="pill is-bad" id="srcCount" hidden></span></button>
         </div>
       </div>
       <div class="src-cols" id="srcCols" aria-hidden="true"><span></span><span></span><span>Last read</span><span>Latest entry</span><span></span><span>On</span></div>
@@ -193,35 +196,58 @@
             <button role="radio" data-mode="client" aria-checked="true">For a client</button>
             <button role="radio" data-mode="all" aria-checked="false">All updates</button>
           </div>
+          <button class="btn" type="submit" form="cdForm" id="cdGo" disabled>Create this PDF</button>
+          <button class="btn" type="submit" form="digestForm" id="dGo" disabled hidden>Create digest PDF</button>
         </div>
       </header>
       <div class="cd" id="cd">
-        <form id="cdForm">
-          <label class="field"><span>Client</span><select id="cdClient"></select></label>
-          <div class="field">
-            <span id="cdPresetLabel">Period</span>
-            <div class="seg" role="radiogroup" aria-labelledby="cdPresetLabel" id="cdPreset">
-              <button type="button" role="radio" data-p="week" aria-checked="false">Last 7 days</button>
-              <button type="button" role="radio" data-p="month" aria-checked="true">This month</button>
-              <button type="button" role="radio" data-p="lastMonth" aria-checked="false">Last month</button>
+        <div class="cd-side">
+          <section class="cd-note" id="cdNote" aria-label="Before you send it" hidden></section>
+          <form class="card" id="cdForm" novalidate>
+            <div class="field">
+              <span id="cdWhoLabel">Which clients</span>
+              <div class="seg is-wide" role="radiogroup" aria-labelledby="cdWhoLabel" id="cdWho">
+                <button type="button" role="radio" data-who="one" aria-checked="true">One client</button>
+                <button type="button" role="radio" data-who="several" aria-checked="false">Several</button>
+                <button type="button" role="radio" data-who="all" aria-checked="false" id="cdAll">All</button>
+              </div>
             </div>
-          </div>
-          <div class="row2">
-            <label class="field"><span>From</span><input type="date" id="cdFrom" required></label>
-            <label class="field"><span>To</span><input type="date" id="cdTo" required></label>
-          </div>
-          <label class="field"><span>Message to the client <em>optional</em></span><textarea id="cdMsg" rows="4"></textarea></label>
-          <p class="hint">Only this client's own updates and dates are printed. Team notes never are. <button type="button" class="linkish" id="cdFirm">Set your firm's name and logo</button></p>
-          <div class="form-actions">
-            <button class="btn" type="submit" id="cdGo" disabled>Create this PDF</button>
-            <span class="form-status" id="cdStatus" role="status"></span>
-          </div>
-        </form>
-        <div><p class="page-note" id="cdNote" hidden></p><div class="page" id="cdPage" aria-label="What the client will get" aria-live="polite"></div></div>
+            <label class="field" id="cdOne"><span>Client</span><select id="cdClient"></select></label>
+            <div class="field" id="cdSeveral" hidden>
+              <div class="cd-find">
+                <div class="search">
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+                  <input id="cdFind" type="search" placeholder="Find a client" aria-label="Find a client" autocomplete="off">
+                </div>
+                <select id="cdOwner" aria-label="Clients of" hidden></select>
+              </div>
+              <ul class="cd-list" id="cdList" aria-label="Clients to make a PDF for"></ul>
+              <div class="cd-picked"><b id="cdCount" role="status"></b><button type="button" class="linkish" id="cdTick"></button><button type="button" class="linkish" id="cdClear">Clear</button></div>
+            </div>
+            <div class="field">
+              <span id="cdPresetLabel">Period</span>
+              <div class="seg is-wide" role="radiogroup" aria-labelledby="cdPresetLabel" id="cdPreset">
+                <button type="button" role="radio" data-p="week" aria-checked="false">Last 7 days</button>
+                <button type="button" role="radio" data-p="month" aria-checked="true">This month</button>
+                <button type="button" role="radio" data-p="lastMonth" aria-checked="false">Last month</button>
+              </div>
+            </div>
+            <div class="row2">
+              <label class="field"><span>From</span><input type="date" id="cdFrom" required></label>
+              <label class="field"><span>To</span><input type="date" id="cdTo" required></label>
+            </div>
+            <label class="field"><span>Message to the client <em>optional</em></span><textarea id="cdMsg" rows="3"></textarea></label>
+            <p class="hint">Only this client's own updates and dates are printed. Team notes never are. <button type="button" class="linkish" id="cdFirm">Set your firm's name and logo</button></p>
+          </form>
+          <p class="form-status" id="cdStatus" role="status"></p>
+          <div class="cd-done" id="cdDone" role="status"></div>
+          <p class="hint" id="cdLeft"></p>
+        </div>
+        <div class="desk" id="cdDesk" tabindex="0" role="region" aria-label="What the client will get"><div class="page" id="cdPage" aria-live="polite"></div></div>
       </div>
       <div class="empty is-inline" id="cdEmpty" hidden></div>
       <div class="digest" id="digestAll">
-        <form class="digest-form" id="digestForm">
+        <form class="card digest-form" id="digestForm" novalidate>
           <div class="field">
             <span id="dPresetLabel">Period</span>
             <div class="seg" role="radiogroup" aria-labelledby="dPresetLabel" id="dPreset">
@@ -254,19 +280,17 @@
           </label>
           <label class="field"><span>Title</span><input id="dTitle" value="Regulatory Update"></label>
           <label class="field"><span>Subtitle <em>optional</em></span><input id="dSub" placeholder="e.g. Prepared for the audit team"></label>
-          <div class="form-actions">
-            <button class="btn" type="submit" id="dGo" disabled>Create digest PDF</button>
-            <span class="form-status" id="dStatus" role="status"></span>
-          </div>
+          <p class="form-status" id="dStatus" role="status"></p>
         </form>
-        <aside class="digest-preview" id="dPreview" aria-label="What the digest will contain" aria-live="polite"></aside>
+        <aside class="card digest-preview" id="dPreview" aria-label="What the digest will contain" aria-live="polite"></aside>
       </div>
     </section>
 
     <!-- Settings -->
     <section class="view" id="view-settings" tabindex="-1" aria-label="Settings">
       <header class="head"><div><h1>Settings</h1></div></header>
-      <div class="form settings">
+      <div class="form settings" id="setBody">
+        <nav class="set-nav" id="setNav" aria-label="Sections of Settings"></nav>
         <section class="set-group" aria-labelledby="sgLook">
           <h2 id="sgLook">Appearance</h2>
           <div class="looks" role="radiogroup" aria-label="Theme" id="looks"></div>
@@ -389,12 +413,12 @@
   <!-- ===== reading pane ===== -->
   <aside class="drawer" id="drawer" aria-label="Entry details" inert>
     <div class="drawer-bar">
+      <div class="d-meta" id="dMeta"></div>
       <button class="icon-btn" id="dPrev" aria-label="Previous entry" title="Previous (K)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12.5 5-5 5 5"/></svg></button>
       <button class="icon-btn" id="dNext" aria-label="Next entry" title="Next (J)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg></button>
       <button class="icon-btn" id="drawerClose" aria-label="Close details" title="Close (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
     </div>
     <div class="drawer-inner">
-      <div class="d-meta" id="dMeta"></div>
       <h2 class="d-title" id="dTitleTxt"></h2>
       <p class="d-ref" id="dRefLine"><span id="dRef"></span><button class="linkish" id="dCopy" aria-label="Copy reference">Copy</button></p>
       <div class="d-actions">
@@ -402,23 +426,30 @@
         <button class="btn btn-quiet" id="dPdf">Open PDF</button>
         <button class="btn btn-quiet" id="dShare" title="Copy text for an email or WhatsApp (C)">Copy summary</button>
       </div>
-      <div class="d-snip" id="dSnip" hidden></div>
 
-      <div class="d-block" id="dClients" hidden>
-        <div class="d-label" id="dClientsLabel">Clients</div>
-        <ul class="d-clients" id="dClientRows" aria-labelledby="dClientsLabel"></ul>
-        <p class="hint" id="dClientNone">No client was matched. Add one if this affects them.</p>
-        <select id="dClientAdd" aria-label="Add another client this affects"></select>
+      <div class="d-status">
+        <span class="vh" id="stLabel">Mark as</span>
+        <div class="stamps" role="radiogroup" aria-labelledby="stLabel" id="stamps"></div>
       </div>
       <div class="d-move" id="dMove" hidden>
         <p id="dMoveText"></p>
-        <button class="btn btn-small" id="dMoveBtn">Move filing dates</button>
+        <button class="btn btn-quiet btn-small" id="dMoveBtn">Move filing dates</button>
+      </div>
+      <div class="d-snip" id="dSnip" hidden></div>
+
+      <div class="d-block" id="dClients" hidden>
+        <h3 class="d-label" id="dClientsLabel">Clients</h3>
+        <div id="dClientSum"></div>
+        <div class="search" id="dClientFindBox" hidden>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+          <input id="dClientFind" type="search" placeholder="Find a client" aria-label="Find a client in this list" autocomplete="off">
+        </div>
+        <ul class="d-clients" id="dClientRows" aria-labelledby="dClientsLabel"></ul>
+        <button class="linkish" id="dClientMore" hidden></button>
+        <p class="hint" id="dClientNone">No client was matched. Add one if this affects them.</p>
+        <select id="dClientAdd" aria-label="Add another client this affects"></select>
       </div>
 
-      <div class="d-block">
-        <div class="d-label" id="stLabel">Mark as</div>
-        <div class="stamps" role="radiogroup" aria-labelledby="stLabel" id="stamps"></div>
-      </div>
       <div class="d-block d-pair">
         <label class="field"><span>Owner</span><input id="dOwner" list="ownerList" placeholder="Who has this?" autocomplete="off"></label>
         <label class="field"><span>Due date</span><input id="dDue" type="date"></label>
@@ -428,11 +459,11 @@
       <p class="saved" id="dSaved" role="status"></p>
 
       <div class="d-block" id="dTagsBlock">
-        <div class="d-label">Topics</div>
+        <h3 class="d-label">Topics</h3>
         <div class="tags" id="dTags"></div>
       </div>
       <div class="d-block" id="dAlsoBlock" hidden>
-        <div class="d-label">Also published by</div>
+        <h3 class="d-label">Also published by</h3>
         <ul class="also" id="dAlso"></ul>
       </div>
       <p class="d-source" id="dSource"></p>
@@ -445,6 +476,7 @@
 <dialog class="pal" id="pal" aria-label="Search or jump to">
   <input id="palQ" role="combobox" aria-expanded="true" aria-controls="palHits" aria-autocomplete="list" aria-label="Search or jump to" placeholder="Client, notice, filing, update or event" autocomplete="off">
   <ul id="palHits" role="listbox" aria-label="Results"></ul>
+  <p class="pal-foot">Up and down to move, Enter to open, Esc to close</p>
 </dialog>
 
 
@@ -453,6 +485,10 @@
     <header><h2 id="keysHead">Keyboard shortcuts</h2><button class="icon-btn" aria-label="Close"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header>
     <div class="keys-cols">
       <dl>
+        <dt>On every screen</dt>
+        <dd><span>Search or jump anywhere</span><span><kbd>Ctrl</kbd> <kbd>K</kbd></span></dd>
+        <dd><span>Go to a screen in the menu</span><span><kbd>Alt</kbd> <kbd>1</kbd> to <kbd>8</kbd></span></dd>
+        <dd><span>Undo the last change, except in notes</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd></span></dd>
         <dt>Mark and move on</dt>
         <dd><span>To review</span><kbd>1</kbd></dd>
         <dd><span>Action</span><kbd>2</kbd></dd>
@@ -470,7 +506,6 @@
         <dd><span>Open details</span><kbd>Enter</kbd></dd>
         <dd><span>Leave a field, close, clear</span><kbd>Esc</kbd></dd>
         <dd><span>Search the register</span><kbd>/</kbd></dd>
-        <dd><span>Search or jump anywhere</span><span><kbd>Ctrl</kbd> <kbd>K</kbd></span></dd>
         <dt>Work on an entry</dt>
         <dd><span>Open on the regulator's site</span><kbd>O</kbd></dd>
         <dd><span>Set the due date</span><kbd>D</kbd></dd>
@@ -522,7 +557,7 @@
 </dialog>
 
 <dialog class="sheet" id="mv" aria-labelledby="mvHead">
-  <form id="mvForm">
+  <form id="mvForm" novalidate>
     <h2 id="mvHead">Move filing dates</h2>
     <p id="mvTitle"></p>
     <label class="field"><span>New due date. Check it against the update.</span><input type="date" id="mvDate" required></label>
