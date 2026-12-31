@@ -448,6 +448,7 @@ window.Clients = (() => {
           : `<div class="card cl-nothing"><p>${esc(nothing(near.length))}</p><button class="btn btn-quiet" data-act="all">Show all clients</button></div>`}</div><div id="clBar"></div>`;
       paintPicks();
     });
+    if (caret != null) $("#clQ")?.setSelectionRange(caret, caret);
   }
   let seen = [];  // ids of the clients shown, in their order
   /** What is ticked, brought up to date in place: the page isn't painted again for a tick. */
@@ -482,7 +483,6 @@ window.Clients = (() => {
       submit: async (dlg) => { const name = $("#ownName", dlg).value.trim(); if (!name) { $("#ownName", dlg).focus(); throw new Error("Type a name, or press one above."); } await give(dlg, name); },
       bind: (dlg) => dlg.addEventListener("click", async (e) => { const b = e.target.closest("[data-own]"); if (!b) return; try { await give(dlg, b.dataset.own); } catch (x) { const p = $(".form-error", dlg); p.textContent = x.message; p.hidden = false; } }),
     });
-    if (caret != null) $("#clQ")?.setSelectionRange(caret, caret);
   }
   const inWeek = (c) => { const n = c.next ? F.days(c.next) : -1; return n >= 0 && n <= 7; };
   const ONLY = [["", "All", () => true], ["late", "Overdue", (c) => c.overdue > 0], ["week", "Due this week", inWeek], ["ask", "To answer", (c) => c.toAsk?.length > 0], ["match", "Updates to confirm", (c) => c.toConfirm > 0]];
