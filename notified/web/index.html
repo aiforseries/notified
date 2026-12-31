@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="today.css">
 <link rel="stylesheet" href="clients.css">
 <link rel="stylesheet" href="calendar.css">
+<link rel="stylesheet" href="work.css">
 </head>
 <body>
 <div class="app">
@@ -26,6 +27,7 @@
     <button class="find" id="findBtn" aria-keyshortcuts="Control+K"><span>Search or jump to</span><span>Ctrl K</span></button>
     <nav class="nav" aria-label="Main">
       <button class="nav-item" data-view="today"><span>Today</span><span class="nav-count" id="navToday"></span></button>
+      <button class="nav-item" data-view="work"><span>Work</span><span class="nav-count" id="navWork"></span></button>
       <button class="nav-item" data-view="register"><span>Register</span><span class="nav-count" id="navRegister"></span></button>
       <button class="nav-item" data-view="clients"><span>Clients</span><span class="nav-count" id="navClients"></span></button>
       <button class="nav-item" data-view="calendar"><span>Calendar</span><span class="nav-count is-bad" id="navCalendar"></span></button>
@@ -75,6 +77,9 @@
 
     <!-- Today: filled by today.js -->
     <section class="view" id="view-today" tabindex="-1" aria-label="Today"></section>
+
+    <!-- Work: filled by work.js -->
+    <section class="view" id="view-work" tabindex="-1" aria-label="Work"></section>
 
     <!-- Clients: filled by clients.js -->
     <section class="view" id="view-clients" tabindex="-1" aria-label="Clients"></section>
@@ -367,11 +372,12 @@
         <section class="set-group" aria-labelledby="sgBackup">
           <h2 id="sgBackup">Backup</h2>
           <div class="setting">
-            <div class="setting-text"><h3>Back up everything</h3><p>Saves your clients, filings, notes, register and settings in one file. Keep a copy on another drive.</p><p id="backupStatus" role="status"></p></div>
+            <div class="setting-text"><h3>Back up everything</h3><p>Saves your clients, filings, notices, notes, register and settings in one file. Keep a copy on another drive.</p>
+              <label class="backup-papers"><input type="checkbox" id="backupPapers" checked><span>Include papers<span id="backupSize"></span></span></label><p id="backupStatus" role="status"></p></div>
             <div class="setting-ctl"><button class="btn btn-quiet" id="backupBtn">Back up now</button></div>
           </div>
           <div class="setting">
-            <div class="setting-text"><h3>Restore a backup</h3><p>Brings back everything as it was. What you have now is kept as a copy first.</p></div>
+            <div class="setting-text"><h3>Restore a backup</h3><p>Brings back everything as it was. What you have now is kept as a copy first, and no paper is deleted.</p></div>
             <div class="setting-ctl"><button class="btn btn-quiet" id="restoreBtn">Choose a backup</button></div>
           </div>
         </section>
@@ -437,7 +443,7 @@
 <datalist id="ownerList"></datalist>
 
 <dialog class="pal" id="pal" aria-label="Search or jump to">
-  <input id="palQ" role="combobox" aria-expanded="true" aria-controls="palHits" aria-autocomplete="list" aria-label="Search or jump to" placeholder="Client, filing, update or event" autocomplete="off">
+  <input id="palQ" role="combobox" aria-expanded="true" aria-controls="palHits" aria-autocomplete="list" aria-label="Search or jump to" placeholder="Client, notice, filing, update or event" autocomplete="off">
   <ul id="palHits" role="listbox" aria-label="Results"></ul>
 </dialog>
 
@@ -507,7 +513,7 @@
     <h2 id="folderHead"></h2>
     <p id="folderText"></p>
     <fieldset class="folder-how" id="folderHow">
-      <label><input type="radio" name="how" value="copy" checked><span><b>Take my data along</b><small>Clients, filings, notes and the register are copied there. The old folder keeps its copy.</small></span></label>
+      <label><input type="radio" name="how" value="copy" checked><span><b>Take my data along</b><small>Clients, filings, papers, notes and the register are copied there. The old folder keeps its copy.</small></span></label>
       <label><input type="radio" name="how" value="empty"><span><b>Start empty</b><small>Everything stays in the old folder. Choose that folder again to return to it.</small></span></label>
     </fieldset>
     <p class="form-error" id="folderError" role="alert" hidden></p>
@@ -532,5 +538,6 @@
 <script src="today.js"></script>
 <script src="clients.js"></script>
 <script src="calendar.js"></script>
+<script src="work.js"></script>
 </body>
 </html>

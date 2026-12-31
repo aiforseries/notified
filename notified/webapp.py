@@ -30,6 +30,7 @@ from .runner import TRACKER_NAME, Settings, migrate_tracker, rewrite_tracker, ru
 from .sources import all_sources
 from .store import Store
 from .usercols import _join, combined, merged
+from .workapi import WorkApi
 
 log = logging.getLogger("notified.web")
 
@@ -101,7 +102,7 @@ def _members(r: dict) -> list[str]:
     return r.get("member_uids") or [r["uid"]]
 
 
-class Api(ClientApi):
+class Api(ClientApi, WorkApi):
     """Methods exposed to the page. Keep return values JSON-friendly."""
 
     def __init__(self):
@@ -122,6 +123,7 @@ class Api(ClientApi):
         self._saves = 0  # calls that are saving something right now
         self._saves_lock = threading.Lock()
         self._init_clients()
+        self._init_work()
 
     # ---------- plumbing ----------
     @contextmanager

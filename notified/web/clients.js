@@ -20,6 +20,8 @@ window.Filings = (() => {
   const formPeriod = (f) => N.unsaid(f, f.form, f.period).join(", ");
   /** Some of the work is done rather than filed: a meeting held, a notice sent, a certificate given. */
   const verb = (f) => (f.task ? "Mark done" : "Mark filed");
+  /** A notice that asks for a reply: it can be worked on step by step. */
+  const isNotice = (f) => !!f.jobId || /\|(gst_notice_reply|it_notice_reply|it_defective|it_adjustment)$/.test(f.key);
   const stampOf = (f, now = false) => N.stamp(f.task && f.state === "filed" ? "done" : f.state, now);
   let added = new Set();  // filings an event has just brought
   let fresh = "";  // the filing whose stamp was pressed a moment ago
@@ -48,7 +50,7 @@ window.Filings = (() => {
         <div class="s">${who ? `<button class="cl" data-act="client">${N.monogram({ id: f.clientId, name: f.clientName })}${esc(f.clientName)}</button>` : ""}${formPeriod(f) ? `<span>${esc(formPeriod(f))}</span>` : ""}${added.has(idOf(f)) ? `<span class="fl-new">Just added</span>` : ""}${
           asks(f) ? `<span class="fl-ask">Check if this applies</span>` : ""}${f.estimated && !done ? "<span>Estimated date</span>" : ""}${f.moved ? "<span>Date changed</span>" : ""}${f.confidence === "check" && !done ? `<span class="fl-ask">Confirm this date</span>` : ""}${
           f.state === "filed" ? `<span>${f.task ? "Done" : "Filed"} ${esc(N.fmtDate(f.filedOn, "short"))}${f.ack ? `, ${esc(f.ack)}` : ""}</span>` : f.state === "na" && f.reason ? `<span>${esc(f.reason)}</span>` : ""}</div></div>
-      <div class="r">${done ? stampOf(f, fresh === idOf(f)) : asks(f) ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : `<button class="btn btn-quiet btn-small" data-act="file">${verb(f)}</button>`}</div>
+      <div class="r">${done ? stampOf(f, fresh === idOf(f)) : asks(f) ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : f.jobId ? Work.goBtn(f.jobId) : `<button class="btn btn-quiet btn-small" data-act="file">${verb(f)}</button>`}</div>
     </div>`;
   }
 
@@ -180,8 +182,8 @@ window.Filings = (() => {
         form === "agm" ? FORMS.agm(f) + formEnd("Save AGM date") : `<button class="btn btn-quiet btn-small" data-act="form" data-form="agm">Enter the AGM date</button>`}</div>` : ""}
       ${unsure ? `<div class="fp-box"><h3>Confirm this date</h3>${f.ruleNote && !f.estimated ? `<p>${esc(f.ruleNote)}</p>` : ""}<p>This rule is changing or could not be fully confirmed. Check it on the official site before you rely on it.</p>${f.source ? `<button class="linkish" data-act="source">Open the source</button>` : ""}</div>` : ""}
       ${form === "filed" ? FORMS.filed(f) + formEnd("Save") : done ? `<div class="fp-done">${stampOf(f, fresh === idOf(f))}<div>${f.state === "filed" ? `<b>${f.task ? "Done" : "Filed"} ${esc(N.fmtDate(f.filedOn, "short"))}</b><span>${f.task ? "" : f.ack ? `SRN or acknowledgement: ${esc(f.ack)}` : "No SRN or acknowledgement number entered"}</span>` : `<b>Not applicable</b><span>${esc(f.reason || "")}</span>`}</div></div>
-        <div class="fp-acts">${f.state === "filed" ? `<button class="btn btn-quiet btn-small" data-act="form" data-form="filed">${f.task ? "Change date" : "Change date or number"}</button>` : ""}<button class="btn btn-quiet btn-small" data-act="reopen">Mark as not done</button></div>`
-      : `<div class="fp-main"><button class="btn" data-act="file">${verb(f)}</button>${f.portal ? `<button class="btn btn-quiet" data-act="portal">Open the portal</button>` : ""}</div>`}
+        <div class="fp-acts">${f.jobId ? `<button class="btn btn-quiet btn-small" data-act="reply">Open the notice</button>` : ""}${f.state === "filed" ? `<button class="btn btn-quiet btn-small" data-act="form" data-form="filed">${f.task ? "Change date" : "Change date or number"}</button>` : ""}<button class="btn btn-quiet btn-small" data-act="reopen">Mark as not done</button></div>`
+      : `<div class="fp-main">${isNotice(f) ? `<button class="btn" data-act="reply">${f.jobId ? "Continue the reply" : "Set up the reply"}</button>` : ""}<button class="btn${isNotice(f) ? " btn-quiet" : ""}" data-act="file">${verb(f)}</button>${f.portal ? `<button class="btn btn-quiet" data-act="portal">Open the portal</button>` : ""}</div>`}
       ${form === "na" || form === "due" ? FORMS[form](f) + formEnd(form === "na" ? "Mark not applicable" : "Save new date")
         : done ? "" : `<div class="fp-acts fp-more">${f.manual ? "" : `<button class="linkish" data-act="form" data-form="na">Doesn't apply</button>`}<button class="linkish" data-act="form" data-form="due">Change date</button>${f.manual ? `<button class="linkish" data-act="drop">Delete</button>` : ""}${f.moved ? `<button class="linkish" data-act="undue">Put back ${esc(N.fmtDate(f.origDue, "short"))}</button>` : ""}</div>`}
       ${(f.steps || []).length ? `<section><h3>Steps</h3><ul class="fp-steps">${f.steps.map((s, i) => `<li><label><input type="checkbox" data-act="step" data-i="${i}" ${ticks.has(i) ? "checked" : ""}><span>${esc(s)}</span></label></li>`).join("")}</ul>${stored(f) ? "" : `<p class="hint">Ticks last until you close Notified. To keep your place, write it in the note.</p>`}</section>` : ""}
@@ -222,6 +224,7 @@ window.Filings = (() => {
       try { const ev = (await N.call("client", f.clientId)).events.find((x) => x.id === f.eventRowId); window.Events.open({ clientId: f.clientId, edit: ev }); } catch (err) { N.toast(`The event couldn't be opened. ${err.message}`, { bad: true }); }
     }
     else if (act === "client") { close({ focus: false }); N.go("clients", { id: f.clientId }); }
+    else if (act === "reply") { close({ focus: false }); N.go("work", f.jobId ? { id: f.jobId } : { from: f }); }
     else if (act === "portal") N.api.open_url(f.portal);
     else if (act === "source") N.api.open_url(f.source);
     else if (act === "form") showForm(b.dataset.form);
@@ -284,13 +287,13 @@ window.Filings = (() => {
   });
   const isOpen = () => !!cur, current = () => cur?.f || null;
   const justAdded = (list) => (added = new Set(list.map(idOf)));
-  return { row, verb, stampOf, areaAt, byDue, justAdded, open, custom, close, refresh, change, file, setFact, options, question, answerButtons, color, isClosed, asks, days, idOf, find, keepPlace, closeBtn, isOpen, current };
+  return { row, verb, stampOf, areaAt, byDue, justAdded, open, custom, close, refresh, change, file, setFact, options, question, answerButtons, color, isClosed, asks, days, idOf, find, keepPlace, closeBtn, isOpen, current, isNotice };
 })();
 
 /* ================ clients ================ */
 window.Clients = (() => {
   const F = window.Filings;
-  let mode = "list", list = [], page = null, opts = null, q = "", no = 0, added = null, moreDue = false, moreUps = false, showDone = false, earlier = false;
+  let mode = "list", list = [], page = null, opts = null, q = "", no = 0, added = null, moreDue = false, moreUps = false, showDone = false, earlier = false, showIds = false;
   let importing = null, freshUid = "";  // importing: {token, rows, picked:Set}
   const root = () => $("#view-clients");
   const fail = (what, e) => N.toast(`${what} ${e.message}`, { bad: true });
@@ -310,7 +313,7 @@ window.Clients = (() => {
     if (o?.add) return form(null);
     if (o?.import) return paintImport();
     if (o?.id != null && o.edit) return form(o.id);
-    if (o?.id != null) { mode = "client"; moreDue = moreUps = showDone = earlier = false; page = null; await load(); }
+    if (o?.id != null) { mode = "client"; moreDue = moreUps = showDone = earlier = showIds = false; page = null; await load(); }
     else { mode = "list"; page = null; await load(); }
     if (o?.event) Events.open({ clientId: o.id ?? null, eventId: typeof o.event === "string" ? o.event : null });
     if (o?.added && page) { moreDue = true; paintClient(); $(".fl-new", root())?.closest(".row").scrollIntoView({ block: "center" }); }
@@ -376,6 +379,7 @@ window.Clients = (() => {
       <header class="head"><div class="cl-who">${N.monogram(c, true)}<div><h1 tabindex="-1" data-home>${esc(c.name)}</h1><p class="head-sub">${esc([typeName(c.type), c.industry].filter(Boolean).join(", "))}</p></div></div>
         <div class="head-tools">${btn("edit", "Edit")}${btn("digest", "Create digest")}${btn("event", "Something happened", false)}</div></header>
       <div class="scroll" data-keep="client">${welcome}<div class="two"><div>
+        ${notices(page.work || [], c)}
         ${late.length ? sec("Overdue", late.length > 1 ? `<button class="linkish" data-act="late-file">Mark several done</button>` : late.length, rows(late), true) : ""}
         ${asks.length && !late.length && !soon.length ? askSec : ""}
         ${sec("Due in the next 30 days", asks.length && (late.length || soon.length) ? `<button class="linkish" data-act="to-asks">${plural(asks.length, "question")} below may add more</button>` : soon.length || "", rows(soon) || `<p class="note">${asks.length ? `${late.length ? "Nothing else is" : "Nothing"} confirmed yet for the next 30 days: answer the questions ${late.length ? "below" : "above"}.` : `${late.length ? "Nothing else is due" : "Nothing is due"} in the next 30 days.`}</p>`)}
@@ -390,11 +394,22 @@ window.Clients = (() => {
     freshUid = "";
     F.refresh(page.filings);
   }
+  /** Open notices, and the last few that are finished. */
+  function notices(jobs, c) {
+    if (!jobs.length) return "";
+    const live = jobs.filter((j) => j.state === "open"), rest = jobs.filter((j) => j.state !== "open").slice(0, live.length ? 2 : 4);
+    return sec("Notices", `<button class="linkish" data-work="new" data-client="${esc(c.id)}">Add a notice</button>`, [...live, ...rest].map((j) => Work.row(j, { who: false })).join(""));
+  }
+  /** PAN and GSTIN stay covered until asked for: the page may be open in front of others. */
+  function idRows(c) {
+    const cover = (v) => (showIds ? v : `ends ${v.slice(-4)}`), rows = [["PAN", c.pan && cover(c.pan)], ["GSTIN", (c.gstin || []).map(cover).join(", ")]].filter(([, v]) => v);
+    return rows.map(([k, v], i) => `<dt>${k}</dt><dd>${esc(v)}${i === rows.length - 1 ? ` <button class="linkish" data-act="ids" aria-pressed="${showIds}">${showIds ? "Hide" : "Show"}</button>` : ""}</dd>`).join("");
+  }
   function profile(c) {
     const say = (f) => (c.facts[f.key] === "yes" ? "Yes" : "No") + (f.key === "gst" && c.facts.gst === "yes" && c.gst_scheme ? `. ${options.v.schemes.find((s) => s.key === c.gst_scheme)?.label}` : "");
     const dl = [["Owner", c.owner], [c.type === "llp" ? "LLPIN" : "CIN", c.cin], ["Incorporated", c.incorporated && N.fmtDate(c.incorporated)], ["Watch terms", (c.watch || []).join(", ")],
-      ...factsFor(c.type).filter((f) => c.facts[f.key]).map((f) => [f.label, say(f)]), ["Notes", c.notes]].filter(([, v]) => v);
-    return sec("Profile", "", dl.length ? `<dl class="facts">${dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="note">Nothing entered beyond the name and type.</p>`);
+      ...factsFor(c.type).filter((f) => c.facts[f.key]).map((f) => [f.label, say(f)]), ["Address", c.address], ["Notes", c.notes]].filter(([, v]) => v), ids = idRows(c);
+    return sec("Profile", "", dl.length || ids ? `<dl class="facts">${ids}${dl.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : `<p class="note">Nothing entered beyond the name and type.</p>`);
   }
   function agm() {
     if (!page.agm?.length) return "";
@@ -410,7 +425,7 @@ window.Clients = (() => {
   async function form(id) {
     mode = "form"; F.close({ focus: false });
     try { editing = id == null ? { type: "", facts: {} } : (await N.call("client", id)).client; } catch (e) { return paintError(e); }
-    const c = editing, extra = c.industry || c.owner || c.cin || c.incorporated || c.notes || (c.watch || []).length;
+    const c = editing, extra = c.industry || c.owner || c.cin || c.incorporated || c.notes || c.pan || c.address || (c.gstin || []).length || (c.watch || []).length;
     root().innerHTML = `<button class="linkish cl-back" data-act="cancel">${id == null ? "All clients" : esc(c.name)}</button>${head(id == null ? "Add a client" : "Edit client", "")}
     <div class="scroll"><form class="cl-form" id="clForm" novalidate>
       <label class="field"><span>Name</span><input id="cfName" value="${esc(c.name || "")}" autocomplete="off" maxlength="200"></label>
@@ -421,6 +436,9 @@ window.Clients = (() => {
         <label class="field"><span>Owner <em>who looks after them</em></span><input id="cfOwner" list="ownerList" value="${esc(c.owner || "")}" autocomplete="off"></label></div>
         <div class="row2"><label class="field"><span>CIN or LLPIN</span><input id="cfCin" value="${esc(c.cin || "")}" autocomplete="off"></label>
         <label class="field"><span>Date of incorporation</span><input id="cfInc" type="date" value="${esc(c.incorporated || "")}"></label></div>
+        <div class="row2"><label class="field"><span>GSTIN <em>separate several with commas</em></span><input id="cfGstin" value="${esc((c.gstin || []).join(", "))}" autocomplete="off" spellcheck="false"></label>
+        <label class="field"><span>PAN <em>filled from the GSTIN if blank</em></span><input id="cfPan" value="${esc(c.pan || "")}" maxlength="10" autocomplete="off" spellcheck="false"></label></div>
+        <label class="field"><span>Address <em>printed at the top of their letters</em></span><textarea id="cfAddress" rows="2" maxlength="400">${esc(c.address || "")}</textarea></label>
         <label class="field"><span>Words to watch for in updates <em>separate with commas</em></span><input id="cfWatch" value="${esc((c.watch || []).join(", "))}" placeholder="e.g. related party, export, RoDTEP" autocomplete="off"></label>
         <label class="field"><span>Notes</span><textarea id="cfNotes" rows="2">${esc(c.notes || "")}</textarea></label></details>
       <div class="form-actions cl-save"><p class="form-error" id="cfError" role="alert" hidden></p><button class="btn" id="cfSave">${id == null ? "Add client" : "Save"}</button><button type="button" class="btn btn-quiet" data-act="cancel">Cancel</button>${id == null ? "" : `<button type="button" class="linkish cl-delete" data-act="delete">Delete this client</button>`}</div>
@@ -452,7 +470,8 @@ window.Clients = (() => {
     const { gst_scheme = "", ...facts } = answers(), isNew = editing.id == null;
     try {
       const { client, undo } = await N.call("save_client", { ...editing, name, type, facts, gst_scheme: facts.gst === "yes" ? gst_scheme : "", industry: $("#cfIndustry").value.trim(), owner: $("#cfOwner").value.trim(),
-        cin: $("#cfCin").value.trim(), incorporated: inc.value, watch: splitWatch($("#cfWatch").value), notes: $("#cfNotes").value.trim() });
+        cin: $("#cfCin").value.trim(), incorporated: inc.value, watch: splitWatch($("#cfWatch").value), notes: $("#cfNotes").value.trim(),
+        gstin: splitWatch($("#cfGstin").value.toUpperCase()), pan: $("#cfPan").value.trim().toUpperCase(), address: $("#cfAddress").value.trim() });
       N.changed();
       await show({ id: client.id });
       if (isNew) { added = client.id; paintClient(); } else N.toast("Client saved.", { undo });
@@ -501,9 +520,9 @@ window.Clients = (() => {
     const c = editing, dlg = $("#delDlg"), err = $("#delError"), go = $("#delGo");
     let r;
     try { r = await N.call("client_record", c.id); } catch (e) { return fail("The client's record couldn't be read.", e); }
-    const parts = [r.filed && plural(r.filed, "filing marked done or filed", "filings marked done or filed"), r.events && plural(r.events, "recorded event"), r.dates && plural(r.dates, "date you added", "dates you added")].filter(Boolean);
+    const parts = [r.filed && plural(r.filed, "filing marked done or filed", "filings marked done or filed"), r.events && plural(r.events, "recorded event"), r.jobs && plural(r.jobs, "notice"), r.dates && plural(r.dates, "date you added", "dates you added")].filter(Boolean);
     $("#delHead").textContent = `Delete ${c.name}?`;
-    $("#delText").textContent = `This also deletes ${parts.length ? `${parts.join(", ").replace(/, ([^,]*)$/, " and $1")}, with their dates, numbers and notes` : "their answers and notes"}. You can undo it from the message that follows.`;
+    $("#delText").textContent = `This also deletes ${parts.length ? `${parts.join(", ").replace(/, ([^,]*)$/, " and $1")}, with their dates, numbers and notes` : "their answers and notes"}. You can undo it from the message that follows.${r.jobs ? " Their papers stay in the Papers folder." : ""}`;
     err.hidden = true; go.disabled = false;
     $("#delNo").onclick = () => dlg.close();
     go.onclick = async () => {
@@ -557,6 +576,7 @@ window.Clients = (() => {
     else if (act === "digest") N.go("digest", { clientId: page.client.id });
     else if (act === "more") { moreDue = true; paintClient(); }
     else if (act === "done") { showDone = true; paintClient(); }
+    else if (act === "ids") { showIds = !showIds; paintClient(); }
     else if (act === "to-asks") { const el = $("#clAsks"); el.scrollIntoView({ block: "start" }); $("button", el).focus({ preventScroll: true }); }
     else if (act === "earlier") showEarlier();
     else if (act === "more-ups") { moreUps = true; paintClient(); }
@@ -726,7 +746,9 @@ window.Events = (() => {
       N.toast(st.edit ? `Changed. Open filings are worked out again; filed ones stay as they are.${then}` : `${plural(res.filings.length, res.filings.some((f) => f.task) ? "item" : "filing")} added for ${name}.${then}`, { undo: res.undo });
       if (!st.edit) F.justAdded([...res.filings, ...(res.follows || [])]);
       N.changed();
-      if (N.view !== "calendar" && !st.edit) N.go("clients", { id, added: true });
+      const notice = !st.edit && res.filings.find(F.isNotice);  // its panel opens, with "Set up the reply"
+      if (notice && N.view !== "calendar") N.go("clients", { id, added: true, key: notice.key });
+      else if (N.view !== "calendar" && !st.edit) N.go("clients", { id, added: true });
       else if (!st.edit && res.filings[0]) N.go("calendar", { clientId: id, key: res.filings[0].key, date: res.filings[0].due });
     } catch (e) { const p = $("#evError"); p.textContent = `Not saved. ${e.message}`; p.hidden = false; go.disabled = false; }
   }

@@ -29,6 +29,10 @@ try {
   if ($p.ExitCode -or -not (Select-String -Quiet "sebi_circulars" smoke/list.txt)) { throw "--list printed no sources" }
   "sources listed"
 
+  $p = Start-Process $Exe "--self-test" -Wait -PassThru -RedirectStandardOutput smoke/selftest.txt -RedirectStandardError smoke/selftest-errors.txt
+  if ($p.ExitCode -or -not (Select-String -Quiet "self-test passed" smoke/selftest.txt)) { Get-Content smoke/selftest-errors.txt; throw "self-test failed" }
+  "self-test passed"
+
   Start-Process $Exe
   $w = Wait-Until 90 { Window }
   if (-not $w) { throw "no window after 90 seconds" }

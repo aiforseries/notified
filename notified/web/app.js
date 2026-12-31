@@ -1,5 +1,5 @@
 /* Notified UI: shell, register, dates from updates, the reading pane and Ctrl+K. Sources, Digest and Settings live in
-   panels.js, Today in today.js, and the client views in clients.js and calendar.js, which use window.N (at the end).
+   panels.js, Today in today.js, the client views in clients.js and calendar.js, and notices in work.js. They use window.N (at the end).
    Talks to Python through window.pywebview.api; Python pushes events via RW.emit(). */
 "use strict";
 
@@ -105,11 +105,13 @@ function applyTheme(choice) {
   if (S.cur) $("#drawer").style.setProperty("--tab-text", tabColor(S.cur.regulator));
   window.Panels?.refresh?.();
   window.Today?.refresh?.();
+  window.Work?.refresh?.();
 }
 mq.addEventListener("change", () => S.boot && S.boot.settings.theme === "system" && applyTheme("system"));
 
 /* ---------------- views ---------------- */
 function showView(name, opts) {
+  window.Work?.flush?.();
   if (name !== S.view) { closeDrawer(); select(null); }
   S.view = name;
   const nav = name === "deadlines" ? "register" : name;
@@ -128,6 +130,7 @@ function showView(name, opts) {
   else if (name === "today") window.Today?.show?.(opts);
   else if (name === "clients") window.Clients?.show?.(opts);
   else if (name === "calendar") window.Calendar?.show?.(opts);
+  else if (name === "work") window.Work?.show?.(opts);
   else window.Panels?.show?.(name, opts);
 }
 
@@ -230,7 +233,7 @@ RW.on("fetch:done", async (p) => {
   const show = async () => { S.scope = "run"; S.tab = "open"; S.stale = false; syncScope(); showView("register"); await loadRegister(); };
   loadDeadlinesSoon();
   // Do not pull the page away from someone at work: what they go on typing would run as shortcuts in the register.
-  const at = document.activeElement, typing = /INPUT|TEXTAREA|SELECT/.test(at?.tagName) && !at.closest("#drawer");
+  const at = document.activeElement, typing = (/INPUT|TEXTAREA|SELECT/.test(at?.tagName) || at?.isContentEditable) && !at.closest("#drawer");
   if ((p.auto && document.hasFocus()) || S.view !== "register" || typing) { S.stale = true; toast(msg, 15000, p.new ? { label: "Show", fn: show } : null); return; }
   toast(msg, p.trackerBackup ? 20000 : 9000);
   await show();
@@ -817,14 +820,17 @@ function edit(change) {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(flushDraft, 600);
 }
+/** Save what is being typed, here and in Work. Python calls it too, before the window closes. */
 async function flushDraft() {
+  const work = window.Work?.flush?.();
   clearTimeout(draftTimer);
-  if (!draft) return;
+  if (!draft) return work;
   const { uid, changes } = draft;
   draft = null;
   if ("owner" in changes) changes.owner = changes.owner.trim();
   const ok = await commit([uid], changes);
   if (S.cur?.uid === uid && !draft) paintSaved(ok === "joined" ? "This note was also changed in Excel. Both texts are kept." : ok ? "Saved. The Excel tracker picks this up next time you open it." : "Not saved. Edit the text to try again.", !ok);
+  await work;
 }
 function paintSaved(text, bad = false) { $("#dSaved").textContent = text; $("#dSaved").classList.toggle("is-bad", bad); }
 
@@ -1030,7 +1036,7 @@ async function refreshMatches() {
 
 /* ---------------- Ctrl+K ---------------- */
 const JUMPS = [
-  ["Today", "", () => showView("today")], ["Register", "", () => showView("register")], ["Clients", "", () => showView("clients")],
+  ["Today", "", () => showView("today")], ["Work", "notices replies jobs", () => showView("work")], ["Add a notice", "new reply pdf gst income tax", () => showView("work", { add: true })], ["Register", "", () => showView("register")], ["Clients", "", () => showView("clients")],
   ["Calendar", "", () => showView("calendar")], ["Dates from updates", "deadlines due register", () => showView("deadlines")],
   ["Digest", "pdf report", () => showView("digest")], ["Sources", "", () => showView("sources")], ["Settings", "", () => showView("settings")],
   ["Add client", "new", () => N.clientForm()], ["Import clients", "excel csv", () => showView("clients", { import: true })],
@@ -1042,7 +1048,7 @@ const JUMPS = [
   ["Your practice", "settings practice CA CS chartered accountant company secretary areas", () => { showView("settings"); $("#practiceSeg [aria-checked=true]").focus(); }],
   ["Back up or restore", "settings copy zip backup", () => { showView("settings"); $("#backupBtn").focus(); }],
 ];
-const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened" };
+const HIT_SUB = { client: "Client", filing: "Filing", update: "Update", event: "Something happened", job: "Notice" };
 let hits = [], hitAt = 0, palNo = 0;
 async function findAll() {
   const q = $("#palQ").value.trim(), ql = q.toLowerCase(), no = ++palNo;
@@ -1064,6 +1070,7 @@ async function findAll() {
 function jump(h) {
   if (h.kind === "client") showView("clients", { id: h.clientId ?? h.id });
   else if (h.kind === "update") openUpdate(h.id);
+  else if (h.kind === "job") showView("work", { id: h.jobId ?? h.id });
   else if (h.kind === "event") showView("clients", { event: h.id });
   else if (h.kind === "filing") {
     const at = String(h.id).indexOf("|"), split = h.clientId === undefined && at > 0;  // "clientId|key" when not given apart
@@ -1145,7 +1152,7 @@ function bindDrawer() {
 /* ---------------- keyboard ---------------- */
 function onKey(e) {
   if (e.defaultPrevented || $("dialog[open]")) return;
-  const at = document.activeElement, typing = /INPUT|TEXTAREA|SELECT/.test(at?.tagName);
+  const at = document.activeElement, typing = /INPUT|TEXTAREA|SELECT/.test(at?.tagName) || !!at?.isContentEditable;
   if (e.key === "Escape") {
     if (at?.id === "q" || at?.closest?.(".view#view-sources, #view-digest, #view-settings")) return;
     if (typing && at.closest("#drawer")) { flushDraft(); activeList().focus({ preventScroll: true }); return; }  // out of the field first
@@ -1313,6 +1320,7 @@ async function init() {
   bind();
   window.Panels?.init?.();
   window.Today?.init?.();
+  window.Work?.init?.();
   showView("today");
   if (!S.boot.lastRun) S.scope = "all";
   syncScope();
@@ -1323,7 +1331,8 @@ async function init() {
 /* ---------------- shared with today.js, clients.js and calendar.js ---------------- */
 /* N.api            the Python API. N.call("name", ...args) does the same but throws an Error with the plain sentence when the
                     answer is {ok: false} or the call fails, so one catch covers both.
-   N.go(view, opts) "today" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
+   N.go(view, opts) "today" "work" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
+                    work:     Work.show({id, step, add, from})   from: a notice filing without a job yet
                     clients:  Clients.show({id, add, import, event})   event: open "Something happened"
                     calendar: Calendar.show({key, clientId, date, list, group})  key: a filing to select; group: one filing of several clients
                     digest:   {clientId}   register: {q, tab}   sources: {failing}
@@ -1332,7 +1341,7 @@ async function init() {
    N.relDay(days)   "Tomorrow", "In 5 days", "3 days late".
    N.withPeriod(filing)            "GSTR-3B, December 2026", without saying a period twice.
    N.monogram({id, name}, big)     html, coloured by id.
-   N.stamp(kind, fresh)            html. kind: filed, done, na, action, noted, new, check, late, moved. fresh: with the thump.
+   N.stamp(kind, fresh)            html. kind: filed, done, na, action, noted, new, check, late, moved, replied, closed, estimate. fresh: with the thump.
    N.clientForm(client?)           set by clients.js: opens the add/edit form. Until then it goes to Clients.
    N.markFiled(filings, {ticked})  ticked: false leaves every client unticked at first. Asks for the date and SRN, saves; resolves to {filings, undo} or null if cancelled.
    N.openUpdate(uid)               the reading pane, on top of any view.
@@ -1340,7 +1349,8 @@ async function init() {
    N.changed()      call after saving anything about clients or filings: counts are brought up to date.
    N.on("changed", fn)             someone else saved something. Refresh if your view is showing (N.view). */
 const STAMPS = { filed: ["Filed", "is-noted"], done: ["Done", "is-noted"], na: ["Not applicable", "is-irrelevant"], action: ["Affects them", "is-action"],
-  noted: ["Noted", "is-noted"], new: ["New", ""], check: ["Confirm this date", "is-late"], late: ["Overdue", "is-action"], moved: ["Date changed", "is-late"] };
+  noted: ["Noted", "is-noted"], new: ["New", ""], check: ["Confirm this date", "is-late"], late: ["Overdue", "is-action"], moved: ["Date changed", "is-late"],
+  replied: ["Replied", "is-noted"], closed: ["Closed", "is-irrelevant"], estimate: ["Estimate", "is-late"] };
 window.N = {
   get api() { return S.api; },
   get view() { return S.view; },

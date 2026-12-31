@@ -450,12 +450,19 @@ window.Panels = (() => {
 
   /* backup and restore */
   const restoreSays = (i) => `${i.made ? `Made on ${N.fmtDate(i.made)}` : "This backup"}${i.clients !== undefined ? `, with ${plural(i.clients, "client")} and ${plural(i.updates || 0, "update")}` : ""}. `;
+  const mb = (n) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024)).toLocaleString("en-IN")} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
+  async function loadBackupSize() {
+    try {
+      const r = await N.call("backup_size");
+      $("#backupSize").textContent = r.files ? `${plural(r.files, "file")}, ${mb(r.papers)}. The rest is about ${mb(r.data)}.` : `None kept yet. The rest is about ${mb(r.data)}.`;
+    } catch (e) { $("#backupSize").textContent = ""; console.warn(e); }
+  }
   function bindBackup() {
-    const say = (t) => ($("#backupStatus").textContent = t);
+    const say = (t) => ($("#backupStatus").textContent = t), papers = $("#backupPapers");
     $("#backupBtn").onclick = async (e) => {
       const b = e.currentTarget;
       b.disabled = true; say("Backing up…");
-      try { await flushDraft(); await queue; const res = await N.call("backup"); say(res.path ? `Saved ${res.path}` : ""); }
+      try { await flushDraft(); await queue; const res = await N.call("backup", papers.checked); say(res.path ? `Saved ${res.path}` : ""); }
       catch (x) { say(`Not backed up. ${x.message}`); }
       b.disabled = false;
     };
@@ -465,7 +472,7 @@ window.Panels = (() => {
       try { res = await N.call("restore_pick"); } catch (x) { N.toast(x.message, { bad: true }); return; }
       if (!res?.token) return;
       token = res.token;
-      $("#restoreText").textContent = `${restoreSays(res.info || res)}Your clients, filings, notes, register and settings go back to how they were then. What you have now is kept as a copy.`;
+      $("#restoreText").textContent = `${restoreSays(res.info || res)}Your clients, filings, notes, register and settings go back to how they were then. What you have now is kept as a copy.${(res.info || res).papers ? ` ${plural(res.info.papers, "file")} of papers come${res.info.papers === 1 ? "s" : ""} back too, and none that you have now is deleted.` : ""}`;
       $("#restoreError").hidden = true;
       $("#restoreDlg").showModal();
     };
@@ -632,7 +639,7 @@ window.Panels = (() => {
   function show(name, opts) {
     if (name === "digest") prepDigest(opts);
     else if (name === "sources") { loadHealth().then(() => opts?.failing && filterFailing(true)); }
-    else if (name === "settings") { renderSettings(); loadFirm(); }
+    else if (name === "settings") { renderSettings(); loadFirm(); loadBackupSize(); }
   }
   function refresh() {
     if (!S.boot) return;

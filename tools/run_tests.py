@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,14 +22,22 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
+def one(f: Path, env: dict) -> tuple[Path, bool, str]:
+    r = subprocess.run([sys.executable, "-u", "-c", RUN, str(f)], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return f, r.returncode == 0, r.stdout.decode("utf-8", "replace")
+
+
 def main() -> int:
     env = {**os.environ, "PYTHONUTF8": "1"}   # Windows consoles default to a code page without the characters we print
     files = sorted((ROOT / "tests").glob("test_*.py"))
     failed = []
-    for f in files:
-        print(f"== {f.name}", flush=True)
-        if subprocess.run([sys.executable, "-u", "-c", RUN, str(f)], cwd=ROOT, env=env).returncode:
-            failed.append(f.name)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    with ThreadPoolExecutor(min(4, os.cpu_count() or 1)) as pool:   # each file is a process with folders of its own
+        for f, ok, out in pool.map(lambda f: one(f, env), files):
+            print(f"== {f.name}\n{out}", flush=True)
+            if not ok:
+                failed.append(f.name)
     print(f"\n{len(files) - len(failed)}/{len(files)} test files passed" + (f"; failed: {', '.join(failed)}" if failed else ""))
     return 1 if failed or not files else 0
 

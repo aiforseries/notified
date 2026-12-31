@@ -116,9 +116,33 @@ def _search(query: str, out_dir: Path, limit: int) -> int:
     return 0
 
 
+def _self_test() -> int:
+    """Everything a build could have left out: the rules, the notice kinds, Word, PDF and reading a PDF. For the build."""
+    import tempfile
+    from . import compliance, jobs, letters, noticeread
+    assert compliance.book().rules and compliance.book().events and len(jobs.kinds()) > 5, "rules are missing"
+    today, kind = date.today(), jobs.kind_of("gst_asmt_10")
+    due = today + timedelta(days=20)
+    ctx = {"job": {"ref": "TEST/1", "dated": today.isoformat(), "to": "The Superintendent", "points": [], "area": "GST"}, "due": due.isoformat(),
+           "client": {"name": "Self Test \u20b9 \u092e\u0940\u0930\u093e LLP", "type": "llp"}, "firm": {}, "kind": kind, "papers": [], "sums": {}, "today": today}
+    model = letters.build("reply", ctx, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        word, pdf = letters.write_docx(model, Path(tmp) / "a.docx"), letters.write_pdf(model, Path(tmp) / "a.pdf")
+        assert word.stat().st_size > 5000, "Word file"
+        got = noticeread.read(pdf.read_bytes(), [], jobs.kinds(), today)
+        assert "TEST/1" in got["text"], "PDF text"
+    import cryptography  # noqa: F401 - opens protected PDFs
+    import uharfbuzz  # noqa: F401 - sets Hindi
+    print("self-test passed")
+    return 0
+
+
 def main() -> int:
     _setup_logging()
     args = sys.argv[1:]
+    if args == ["--self-test"]:
+        _console()
+        return _self_test()
     if args and args != ["--tray"]:
         _console()
         return cli(args)

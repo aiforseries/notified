@@ -7,6 +7,7 @@
   --violet: #5B3E96;
   --violet-wash: #ECE6F6;
   --amber: #8A5A12;
+  --amber-wash: #FBEBCB;
   --danger: #A33A2C;
   --on-accent: #FFFFFF;
   --on-fill: #FFFFFF;    /* on monograms and calendar entries, which are dark in both */
@@ -36,12 +37,16 @@
   --violet: #B49AE6;
   --violet-wash: #2A2340;
   --amber: #E0B064;
+  --amber-wash: #3A2D14;
   --danger: #EE8A7C;
   --on-accent: #14161D;
   --edge: rgba(255, 255, 255, .1);
   --shadow: 0 16px 40px rgba(0, 0, 0, .45), 0 2px 8px rgba(0, 0, 0, .3);
   color-scheme: dark;
 }
+
+/* white paper keeps its light inks in a dark window */
+[data-theme="light"] { --violet: #5B3E96; --violet-wash: #ECE6F6; --amber: #8A5A12; --amber-wash: #FBEBCB; --danger: #A33A2C; --on-accent: #FFFFFF; color-scheme: light; }
 
 /* ---------- the themes ---------- */
 /* field: the cover (rail, Today's head, digest cover). mark: the mark on it. accent: the accent on paper.
@@ -519,7 +524,7 @@ button.cl:hover { color: var(--ink); text-decoration: underline; text-underline-
 .mg.big { width: 58px; height: 58px; border-radius: 13px; font: 400 30px/1 var(--serif); }
 .facts { margin: 0; font-size: 13px; }
 .facts dt { margin-top: 11px; font-size: 12px; color: var(--ink-2); }
-.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.facts dd { margin: 2px 0 0; overflow-wrap: anywhere; white-space: pre-line; }
 .note { margin: 12px 4px; color: var(--ink-2); max-width: 62ch; }
 .note .linkish { font-size: inherit; }
 

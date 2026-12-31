@@ -20,6 +20,8 @@ from .tagger import NOISE_TAGS
 MAX_ROWS = 5000
 CIN = re.compile(r"[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}")
 LLPIN = re.compile(r"[A-Z]{3}-?\d{4}")
+PAN = re.compile(r"[A-Z]{5}\d{4}[A-Z]")
+GSTIN = re.compile(r"\d{2}(?:[A-Z]{5}\d{4}|[A-Z]{4}\d{5})[A-Z][0-9A-Z]{3}")   # the second form is that of one who only deducts TDS
 CIN_HELP = "A CIN has 21 characters and starts with L or U, for example U + 5 digits + state + year + 3 letters + 6 digits."
 LLPIN_HELP = "An LLPIN is three letters and four digits, with a hyphen between them."
 
@@ -53,6 +55,16 @@ def to_date(v, what: str) -> date:
     return d
 
 
+def gstin_ok(s: str) -> bool:
+    """The pattern, and the last character, which is worked out from the others: a slip in typing shows."""
+    if not GSTIN.fullmatch(s):
+        return False
+    chars, total = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", 0
+    for n, c in enumerate(s[:14]):
+        total += sum(divmod(chars.index(c) * (1 + n % 2), 36))
+    return s[14] == chars[-total % 36]
+
+
 # ---------------------------------------------------------------- profile
 
 def clean(data: dict, old: dict | None = None) -> dict:
@@ -60,8 +72,8 @@ def clean(data: dict, old: dict | None = None) -> dict:
     if not isinstance(data, dict):
         raise Problem("There is nothing to save.")
     old = old or {}
-    out = {k: old.get(k, "") for k in ("name", "type", "industry", "owner", "notes", "cin", "gst_scheme", "incorporated")}
-    out.update(watch=old.get("watch", []), facts=dict(old.get("facts") or {}))
+    out = {k: old.get(k, "") for k in ("name", "type", "industry", "owner", "notes", "cin", "gst_scheme", "incorporated", "pan", "address")}
+    out.update(watch=old.get("watch", []), gstin=list(old.get("gstin") or []), facts=dict(old.get("facts") or {}))
     for k in ("name", "type", "industry", "owner", "gst_scheme", "incorporated"):
         if k in data:
             out[k] = squash(data[k])
@@ -79,6 +91,24 @@ def clean(data: dict, old: dict | None = None) -> dict:
         raise Problem("Choose monthly or quarterly GST returns.")
     if "notes" in data:
         out["notes"] = str(data["notes"] or "").replace("\r\n", "\n").strip()
+    if "address" in data:
+        out["address"] = str(data["address"] or "").replace("\r\n", "\n").strip()[:600]
+    if "gstin" in data:
+        got = data["gstin"] or []
+        got = [re.sub(r"\s", "", str(g)).upper() for g in (re.split(r"[,;\n]", got) if isinstance(got, str) else got)]
+        out["gstin"] = list(dict.fromkeys(g for g in got if g))
+        wrong = next((g for g in out["gstin"] if not gstin_ok(g)), None)
+        if wrong:
+            raise Problem(f"Check the GSTIN {wrong[:20]}: it has 15 characters, and one of these is wrong or missing.")
+    if "pan" in data:
+        out["pan"] = re.sub(r"\s", "", str(data["pan"] or "")).upper()
+    if out["pan"] and not PAN.fullmatch(out["pan"]):
+        raise Problem("Check the PAN. It has five letters, four digits and a letter.")
+    if {"gstin", "pan"} & set(data):
+        pans = [g[2:12] for g in out["gstin"] if PAN.fullmatch(g[2:12])]
+        out["pan"] = out["pan"] or next(iter(pans), "")
+        if any(p != out["pan"] for p in pans):
+            raise Problem("The GSTIN and the PAN don't belong together: characters 3 to 12 of a GSTIN are the PAN.")
     if "cin" in data:
         out["cin"] = squash(data["cin"]).upper().replace(" ", "")
     if out["cin"] and out["type"] in COMPANIES and not CIN.fullmatch(out["cin"]):
@@ -100,6 +130,8 @@ def clean(data: dict, old: dict | None = None) -> dict:
             if v not in ANSWERS:
                 raise Problem(f"{QUESTIONS[k]} Answer yes, no or not sure.")
             out["facts"][k] = ANSWERS[v]
+    if out["gstin"] and "gstin" in data and out["facts"].get("gst") is None:
+        out["facts"]["gst"] = True
     if out["facts"].get("gst") is False:
         out["gst_scheme"] = ""
     out["facts"] = {k: out["facts"].get(k) for k in FACT_KEYS}
@@ -108,7 +140,7 @@ def clean(data: dict, old: dict | None = None) -> dict:
 
 def from_row(row: dict, agm: dict[str, str] | None = None) -> dict:
     d = json.loads(row["data"] or "{}")
-    return {"id": row["id"], **d, "name": row["name"], "type": row["type"] or "", "typeLabel": TYPES.get(row["type"], ""),
+    return {"id": row["id"], "gstin": [], "pan": "", "address": "", **d, "name": row["name"], "type": row["type"] or "", "typeLabel": TYPES.get(row["type"], ""),
             "facts": {k: (d.get("facts") or {}).get(k) for k in FACT_KEYS}, "agm": agm or {},
             "fy_end": "31 March", "created": (row["created"] or "")[:10], "updated": row["updated"]}
 

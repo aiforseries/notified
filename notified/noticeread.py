@@ -1,0 +1,815 @@
+"""Reads a notice PDF on this PC: which client, what kind, the reference, the dates and the amounts.
+
+It never guesses. A field that could be read two ways stays blank, because a blank is seen and typed in, and a wrong reply
+date is not noticed until it is late. The user confirms everything before it is used."""
+from __future__ import annotations
+
+import io
+import logging
+import re
+import time
+import unicodedata
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from .clients import Problem, same_name, squash
+
+log = logging.getLogger("notified")
+
+MAX_TEXT = 20000
+MAX_PAGES = 15       # an order can run to hundreds; the first pages say what it is, the last who signed it and by when
+TAIL_PAGES = 3
+MAX_SECONDS = 20
+
+# ---------------------------------------------------------------- numbers of the law
+
+GSTIN = re.compile(r"(?<![0-9A-Za-z])\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z][A-Z][0-9A-Z](?![0-9A-Za-z])")
+PAN = re.compile(r"(?<![0-9A-Za-z])[A-Z]{3}[ABCFGHJLPT][A-Z]\d{4}[A-Z](?![0-9A-Za-z])")
+_DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def gstin_ok(s: str) -> bool:
+    """Whether the last character is the right check digit for the other fourteen."""
+    if not GSTIN.fullmatch(s):
+        return False
+    total = 0
+    for i, ch in enumerate(s[:14]):
+        n = _DIGITS.index(ch) * (i % 2 + 1)
+        total += n // 36 + n % 36
+    return s[14] == _DIGITS[-total % 36]
+
+
+# ---------------------------------------------------------------- dates and amounts
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+_FULL = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+_MON = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+# day first, always: 12/28/2026 is not turned round, it is no date
+DATE = (r"(?<![\d/.\-])(?:\d{1,2}\s?[-/.]\s?\d{1,2}\s?[-/.]\s?(?:\d{4}|\d{2})(?![\d/]|[-.]\d)"
+        r"|\d{4}-\d{2}-\d{2}(?!\d)"
+        rf"|\d{{1,2}}\s?(?:st|nd|rd|th)?[\s\-.,/]*(?:day\s+of\s+|of\s+)?{_MON}\b[\s\-.,/']*(?:\d{{4}}|\d{{2}})(?!\d))"
+        rf"|\b{_MON}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}(?!\d)")
+
+
+def to_day(s: str) -> date | None:
+    s = " ".join(s.split())
+    try:
+        if m := re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)", s):
+            return date(int(m[1]), int(m[2]), int(m[3]))
+        if m := re.fullmatch(r"(\d{1,2})\s?[-/.]\s?(\d{1,2})\s?[-/.]\s?(\d{2,4})", s):
+            d, mon, y = int(m[1]), int(m[2]), int(m[3])
+        elif m := re.fullmatch(rf"({_MON})\s+(\d{{1,2}})\D*(\d{{4}})", s, re.I):
+            d, mon, y = int(m[2]), _MONTHS.index(m[1][:3].lower()) + 1, int(m[3])
+        elif m := re.fullmatch(rf"(\d{{1,2}}).*?({_MON})\D*(\d{{2,4}})", s, re.I):
+            d, mon, y = int(m[1]), _MONTHS.index(m[2][:3].lower()) + 1, int(m[3])
+        else:
+            return None
+        return date(y + 2000 if y < 100 else y, mon, d)
+    except ValueError:
+        return None
+
+
+_CUR = r"(?:Rs\.?|₹|INR|`|Rupees)"
+_NUM = r"\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?"
+_SUM = rf"{_CUR}\s*:?\s*({_NUM})(?![\d,]*\d)\s*(?:/-|/=)?\s*(lakhs?|lacs?|crores?|cr\b)?"
+_NIL = {"-", "--", "nil", "nil."}
+
+
+def _amount(num: str, unit: str = "") -> Decimal:
+    k = {"l": 100_000, "c": 10_000_000}.get((unit or "")[:1].lower(), 1)
+    return Decimal(num.replace(",", "")) * k
+
+
+def _out(d: Decimal | None):
+    return None if d is None else int(d) if d == d.to_integral_value() else float(round(d, 2))
+
+
+# ---------------------------------------------------------------- the PDF
+
+def _tidy(s: str) -> str:
+    s = unicodedata.normalize("NFKC", s).replace("\r\n", "\n").replace("\r", "\n").replace("\u200b", "").replace("\t", "  ")
+    # the page counts a character beyond U+FFFF as two, which would shift the highlights
+    s = re.sub("[\U00010000-\U0010ffff\ud800-\udfff]", "?", re.sub("[\x00-\x09\x0b-\x1f\x7f]", "", s))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(line.rstrip() for line in s.split("\n"))).strip()
+
+
+def _extract(raw: bytes) -> dict:
+    """{pages, locked, texts: [plain], rows: [as laid out], tail: index of the first page read from the end}."""
+    from pypdf import PdfReader
+    from pypdf.errors import DependencyError
+    out = {"pages": 0, "locked": False, "texts": [], "rows": [], "tail": 0}
+    noise = logging.getLogger("pypdf")
+    level = noise.level
+    noise.setLevel(logging.CRITICAL)
+    try:
+        try:
+            r = PdfReader(io.BytesIO(raw), strict=False)
+            if r.is_encrypted and not r.decrypt(""):   # many are only locked against changes, and open without a password
+                return {**out, "locked": True}
+            out["pages"] = len(r.pages)
+        except DependencyError:   # AES, which pypdf only opens with the cryptography package
+            return {**out, "locked": True}
+        n, stop = out["pages"], time.monotonic() + MAX_SECONDS
+        size, first = 0, []
+        for i in range(min(n, MAX_PAGES)):
+            if size > MAX_TEXT or time.monotonic() > stop:
+                break
+            first.append(i)
+            size += _page(r, i, out, stop)
+        out["tail"] = len(first)
+        for i in range(max(len(first), n - TAIL_PAGES), n):
+            if time.monotonic() > stop:
+                break
+            _page(r, i, out, stop)
+    except Exception as e:  # noqa: BLE001 - a damaged PDF: whatever was read so far still helps
+        log.info("notice: the PDF could not be read to the end (%s)", type(e).__name__)
+    finally:
+        noise.setLevel(level)
+    return out
+
+
+def _page(r, i: int, out: dict, stop: float) -> int:
+    texts = []
+    for mode in ("plain", "layout"):
+        try:
+            # by the layout, a table's label and its figure are on one line whatever order the file has them in
+            t = r.pages[i].extract_text() if mode == "plain" else r.pages[i].extract_text(extraction_mode="layout", layout_mode_space_vertically=False)
+        except Exception:  # noqa: BLE001 - one bad page, or a font the layout mode can't measure
+            t = ""
+        texts.append(_tidy(t or ""))
+        if time.monotonic() > stop:
+            break
+    out["texts"].append(texts[0])
+    out["rows"].append(texts[1] if len(texts) > 1 else "")
+    return len(texts[0])
+
+
+def _readable(s: str) -> bool:
+    """False for a scan, also one that carries only a signature stamp, and for a font whose letters come out as nonsense."""
+    s = re.sub(r"(?i)digitally signed.*|signature (?:not )?(?:verified|valid).*|^\W*(?:date|reason|location)\s*:.*", "", s, flags=re.M)
+    words = re.findall(r"[A-Za-z]{2,}", s)
+    known = sum(w.lower() in ("the", "of", "to", "and", "date", "no", "under", "section", "for", "in", "is", "you", "notice", "tax") for w in words)
+    return len(re.findall(r"\w", s)) >= 60 and known >= 3
+
+
+def read(path_or_bytes, clients: list[dict], kinds: list[dict], today: date) -> dict:
+    """What the notice says, for the user to confirm. A damaged, locked or scanned PDF gives an answer without finds."""
+    if isinstance(path_or_bytes, (bytes, bytearray, memoryview)):
+        raw = bytes(path_or_bytes)
+    else:
+        try:
+            raw = Path(path_or_bytes).read_bytes()
+        except OSError:
+            raise Problem("That file could not be opened. Check that it is still there.") from None
+    if b"%PDF-" not in raw[:1024]:
+        raise Problem("That file isn't a PDF.")
+    pdf = _extract(raw)
+    head, tail = pdf["texts"][:pdf["tail"]], pdf["texts"][pdf["tail"]:]
+    text = "\n\n".join(head)[:MAX_TEXT].rstrip()
+    out = {"text": text, "pages": pdf["pages"], "scanned": False, "locked": pdf["locked"], "days": None,
+           "found": {"kind": "", "clientId": None, "ref": "", "dated": "", "reply_by": "", "period": "", "to": "", "asked": "",
+                     "amounts": {"shown": None, "paid": None, "claimed": None}, "gstin": "", "pan": "", "tan": "", "din": "", "name": ""},
+           "spans": [], "because": {"client": "", "reply_by": ""}}
+    if pdf["locked"] or not _readable("\n".join(pdf["texts"])):
+        out.update(text="", scanned=not pdf["locked"])
+        return out
+    n = _Notice(text, "\n\n".join(tail), "\n".join(pdf["rows"]), today)
+    for step in (n.kind, n.client, n.reference, n.dates, n.period, n.officer, n.asked, n.amounts):
+        try:
+            step(out, clients, kinds)
+        except Exception as e:  # noqa: BLE001 - one field that trips over an odd notice must not cost the others
+            log.warning("notice: %s failed (%s)", step.__name__, type(e).__name__)
+    out["spans"] = sorted(n.spans, key=lambda s: s["start"])
+    return out
+
+
+# ---------------------------------------------------------------- what it says
+
+# words that make a GSTIN or a PAN somebody else's
+_OTHERS = re.compile(r"supplier|vendor|counter\s?part|customer|buyer|seller|consign|deductor|payee|transporter|e-?commerce|office of|department|commissionerate"
+                     r"|third part|received from|purchase[sd]?|sold to|invoice", re.I)
+_ASKS = r"(?:repl(?:y|ies)|respon[ds]e?|explain|explanation|submi(?:t|ssions?)|furnish|compl(?:y|iance)|produce|show\s+cause|clarif\w+|represent\w*|attend|rectify|objections?)"
+_PAST = re.compile(r"\b(?:failed to|did not|had|(?:was|were) (?:\w+ )?(?:asked|required|requested|given|directed|issued|granted)|earlier|previous(?:ly)?|already|reminder|vide)\b", re.I)
+_OFFICER = (r"(?:(?:Principal|Chief|Additional|Addl\.?|Joint|Jt\.?|Deputy|Dy\.?|Assistant|Asstt?\.?)\s+)*"
+            r"(?:Commissioner|Director)(?:\s+of\s+(?:Income[\s-]*Tax|Central\s+Tax|State\s+Tax|(?:Central\s+)?GST|CGST|Commercial\s+Taxes))?"
+            r"|(?:Inspecting\s+)?(?:Superintendent|Appraiser)(?:\s+of\s+(?:Central\s+Tax|(?:Central\s+)?GST|CGST))?"
+            r"|(?:Assistant\s+|Deputy\s+)?(?:State\s+Tax|Commercial\s+Tax|Sales\s+Tax|GST|Goods\s+and\s+Services\s+Tax)\s+Officer"
+            r"|Income[\s-]*Tax\s+Officer|Assessing\s+Officer|Proper\s+Officer|Assessment\s+Unit|National\s+Faceless\s+(?:Assessment|Penalty|Appeal)\s+Centre"
+            r"|ITO|ACIT|DCIT|JCIT")
+_PLACE = re.compile(r"\b(?:Range|Division|Ward|Circle|Zone|Commissionerate|Charge|Unit|Audit|Sector|Section|Centre|Nodal|Office|Floor|Road|Building|Bhavan|Bhawan|Income[\s-]*Tax"
+                    r"|Department|Central\s+Tax|State\s+Tax|CGST|GST)\b", re.I)
+
+_ABOUT = {"GST": r"GST|(?i:goods and services tax)", "Income tax": r"(?i)income[\s-]*tax|assessment year", "TDS": r"\bTDS\b|\bTCS\b|\bTAN\b|TRACES|(?i:deducted at source)"}
+
+
+class _Notice:
+    def __init__(self, text: str, tail: str, rows: str, today: date):
+        self.text, self.today = text, today
+        self.all = text + ("\n\n" + tail if tail else "")
+        self.rows = rows
+        self.wrap = min(70, max(map(len, self.all.split("\n")), default=0) * 0.6)
+        self.spans: list[dict] = []
+        self.dated: date | None = None
+        self.area = ""
+
+    # ---------- helpers ----------
+    def mark(self, field: str, start: int, end: int):
+        if 0 <= start < end <= len(self.text) and not any(s["field"] == field and s["start"] == start for s in self.spans):
+            self.spans.append({"field": field, "start": start, "end": end})
+
+    def mark_words(self, field: str, words: str):
+        """For something found by its place in a table: where the same words are in the page's text."""
+        parts = [re.escape(w) for w in words.split()]
+        m = re.search(r"(?<!\w)" + r"\s+".join(parts) + r"(?!\w)", self.text) if parts else None
+        if m:
+            self.mark(field, *m.span())
+
+    def before(self, at: int, n: int) -> str:
+        return self.all[max(0, at - n):at]
+
+    def below(self, label: str, value: str) -> str:
+        """In a table with its headings on top: what stands under a heading, by the layout."""
+        lines, got = [x for x in self.rows.split("\n") if x.strip()], set()
+        for a, b in zip(lines, lines[1:]):
+            for m in re.finditer(rf"(?i)(?:^|(?<=\s\s))\s*({label})[\s:.\-]*(?=\s\s|$)", a):
+                lo, hi = m.span(1)
+                for v in re.finditer(r"\S+(?: \S+)*", b):
+                    if v.start() < hi and v.end() > lo and re.fullmatch(value, v[0], re.I):
+                        got.add(v[0])
+        return got.pop() if len(got) == 1 else ""
+
+    def sentence(self, at: int, end: int, reach: int = 350) -> tuple[int, int]:
+        """Where the sentence around a find starts and stops. "No. 5" and "Rs. 5" don't end one."""
+        lo, hi = max(0, at - reach), min(len(self.all), end + reach)
+        stop = re.compile(r"(?<!\bNo)(?<!\bRs)(?<!\bSl)(?<!\bM/s)(?<!\bu/s)(?<!\bSr)(?<!\bRef)(?<!\bDt)(?<!\bvs)[.;?!]\)?\s+(?=[A-Z(\"'\d])|\n\s*\n|\n(?=\s*(?:\(?[a-z0-9]{1,3}[.)]\s))")
+        for m in stop.finditer(self.all, lo, at + 1):   # one more, to see the capital the next sentence starts with
+            lo = min(m.end(), at)
+        m = stop.search(self.all, end, hi)
+        hi = m.start() + (self.all[m.start()] in ".;?!") if m else hi
+        # a line that stops well before the margin is a heading, a label or a table, not a sentence that runs on
+        ends = [m.start() for m in re.finditer(r"\n", self.all[:hi]) if m.start() >= lo and m.start() - self.all.rfind("\n", 0, m.start()) <= self.wrap]
+        lo = max((e + 1 for e in ends if e < at), default=lo)
+        hi = min((e for e in ends if e >= end), default=hi)
+        return lo, hi
+
+    # ---------- which notice ----------
+    def kind(self, out, clients, kinds):
+        """By the form's number in the heading, then the section in the heading, then the words. Two kinds that fit
+        equally well: blank."""
+        top = re.compile(r"^[^\n]*$", re.M)
+        best: list[tuple[int, int, int, str, tuple[int, int]]] = []   # rank, position, -length, id, span
+        early = len(self.text[:1800])
+        for k in kinds:
+            for f in k.get("forms") or []:
+                rx = re.compile(_form_rx(f), re.I)
+                for m in rx.finditer(self.text):
+                    line = next(top.finditer(self.text, self.text.rfind("\n", 0, m.start()) + 1))[0]
+                    alone = len(re.sub(r"(?i)form|gst|notice|\W", "", line.replace(m[0], ""))) <= 12
+                    said = re.search(r"(?i)\b(?:reply|response|furnish|file|submit\w*|using|refer\w*|earlier|issued|intimation|vide|in)\b[^.\n]{0,60}$", self.text[:m.start()])
+                    rank = 0 if alone and m.start() < early else 1 if m.start() < 500 and not said else 9
+                    if rank < 9:
+                        best.append((rank, m.start(), -len(f), k["id"], m.span()))
+                        break
+            about = _ABOUT.get(k.get("area") or "")   # section 73 of another Act, or "short payment" of another tax, says nothing
+            if about and not re.search(about, self.text):
+                continue
+            for s in k.get("sections") or []:
+                for m in _section_rx(s).finditer(self.text[:early]):
+                    lead = self.text[max(0, m.start() - 110):m.start()]
+                    if re.search(r"(?i)(?:\bissued|\bdated|\bearlier|\bpassed|\bcompleted|\bfiled|\bin response to|\breturn(?:ed)? (?:of income )?)[^.\n]{0,40}$", lead):
+                        continue
+                    # "Notice under section 143(2)": the heading or the subject, not a mention on the way
+                    titled = re.search(r"(?i)(?:notice|order|intimation|summons|penalty|proceedings?|letter|communication|information|adjustment)\b[^.]{0,90}$", lead)
+                    if titled:
+                        best.append((2, m.start(), -len(s), k["id"], m.span()))
+                        break
+            for w in k.get("words") or []:
+                parts = re.findall(r"\w+", w)
+                if not parts:
+                    continue
+                m = re.search(r"(?<!\w)" + r"\W+".join(map(re.escape, parts)) + r"(?!\w)", self.text[:early], re.I)
+                if m:
+                    best.append((3, 0, 0, k["id"], m.span()))
+        if not best:
+            return
+        # two forms in one heading ("FORM GST DRC-01" over "[See rule 100(2)]"): the first is the title. The same for sections.
+        rank = min(b[0] for b in best)
+        same = sorted(b for b in best if b[0] == rank)
+        if rank == 3 and len({b[3] for b in same}) > 1:   # words are weaker: the kind most of its words fit, if there is one
+            votes = {i: sum(b[3] == i for b in same) for i in {b[3] for b in same}}
+            most = [i for i, v in votes.items() if v == max(votes.values())]
+            if len(most) > 1:
+                return
+            same = [b for b in same if b[3] == most[0]]
+        first = same[0]
+        if any(b[:3] == first[:3] and b[3] != first[3] for b in same):
+            return
+        out["found"]["kind"] = first[3]
+        self.area = next((k.get("area") or "" for k in kinds if k["id"] == first[3]), "")
+        self.mark("kind", *first[4])
+
+    # ---------- whose it is ----------
+    def _own(self, rx: re.Pattern, label: str, valid=lambda s: True) -> tuple[str, list[str]]:
+        """The one number that is the taxpayer's own, or "", and every number that may be."""
+        to = re.search(r"^\s*To\b[\s,:.]*", self.text, re.M)
+        seen: dict[str, int] = {}
+        for m in rx.finditer(self.text):
+            if not valid(m[0]):
+                continue
+            line = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
+            lead = self.before(m.start(), 70)
+            labelled = re.search(rf"(?i){label}[^\n\w]*(?:\n\s*)?(?:(?:no|number|of the (?:taxpayer|assessee|registered person)|/\s?\w+(?:\s\w+)?|\(\w+\))[\W]*)*$", lead)
+            others = _OTHERS.search(line) or labelled and _OTHERS.search(re.sub(r"\s+", " ", lead[-45:]))
+            points = -5 if others else 3 if labelled else 0
+            if points > 0 and to and 0 <= m.start() - to.end() < 450:
+                points = 5   # in the address
+            seen[m[0]] = max(seen.get(m[0], -9), points)
+        good = [k for k, v in seen.items() if v >= 0]
+        if len(good) == 1:
+            return good[0], good
+        top = [k for k in good if seen[k] == max(seen[x] for x in good)]
+        return (top[0] if len(top) == 1 and seen[top[0]] > 0 else ""), good
+
+    def client(self, out, clients, kinds):
+        found = out["found"]
+        gstin, gstins = self._own(GSTIN, r"GSTIN(?:\s*/\s*(?:UIN|ID|Temporary ID))*", gstin_ok)
+        pan, pans = self._own(PAN, r"\bPAN\b")
+        named = self._named(clients)
+        if not gstin and len(gstins) > 1:   # several, and nothing says whose: only with the name to go by
+            sure = [g for g in gstins if any(g in _gstins(c) for c in named)]
+            gstin = sure[0] if len(sure) == 1 else ""
+        if not pan and gstin:
+            pan = gstin[2:12]
+        found["gstin"], found["pan"] = gstin, pan
+        tans = {m[0] for m in re.finditer(r"(?<![0-9A-Za-z])[A-Z]{4}\d{5}[A-Z](?![0-9A-Za-z])", self.text)}
+        found["tan"] = tans.pop() if len(tans) == 1 else ""
+
+        def pick(got: list[dict], because: str) -> bool:
+            if len(got) > 1:   # two clients on one PAN, say two trades of one person: the name decides, or nobody
+                got = [c for c in got if c in named]
+            if len(got) != 1:
+                return False
+            found["clientId"], out["because"]["client"] = got[0]["id"], because
+            return True
+        by_gstin = [c for c in clients if gstin and gstin in _gstins(c)]
+        by_pan = [c for c in clients if pan and pan in _pans(c)]
+        if by_gstin:
+            ok = pick(by_gstin, "GSTIN matches")
+        elif by_pan:
+            ok = pick(by_pan, "PAN matches")
+        else:
+            # a client whose own numbers are known and differ is another one with the same name
+            ok = pick([c for c in named if not (pan and _pans(c)) and not (gstin and _gstins(c))], "Name matches")
+        if not ok:
+            found["name"] = self._addressed()
+        for field, v in (("gstin", gstin), ("pan", pan)):
+            if v:
+                at = self.text.find(v)
+                self.mark(field, at, at + len(v))
+        if ok:
+            why = out["because"]["client"]
+            if why == "Name matches":
+                self.mark("client", *self._name_at[found["clientId"]])
+            else:
+                v = gstin if why == "GSTIN matches" or pan not in self.text.replace(gstin or " ", "") else pan
+                at = self.text.find(v)
+                self.mark("client", at, at + len(v))
+
+    def _addressed(self) -> str:
+        """Whom the notice is for, as it prints the name: for a client who isn't on the list yet."""
+        top, got = self.text[:3000], set()
+        for m in re.finditer(r"(?im)^[ \t]*(?:(?:Legal|Trade)[ \t]+)?Name(?:[ \t]+of[ \t]+(?:the[ \t]+)?(?:taxpayer|assessee|registered person|deductor|applicant))?[ \t]*[:\-–][ \t]*(\S[^\n]*)$", top):
+            if not re.search(r"(?i)\bsignature\b[^\n]*\s*$", top[:m.start()]) and not re.match(r"\s*(?:Designation|Jurisdiction)", top[m.end():]):   # the officer's
+                got.add(m[1])
+        if not got and (m := re.search(r"(?im)^[ \t]*To\b[ \t,:.]*\n?[ \t]*(?:The[ \t]+)?([^\n]+)$", top)):
+            got.add(m[1])
+        name = re.sub(r"(?i)^M/s\.?\s*", "", squash(re.split(r"\s{3,}|\t", got.pop().strip())[0])).strip(" ,.;") if len(got) == 1 else ""
+        return name if 3 <= len(name) <= 120 and not re.search(rf"[:@]|\d{{3}}|(?i:\b(?:GSTIN|PAN|sir|madam|taxpayer|assessee|principal officer|{_OFFICER})\b)", name) else ""
+
+    def _named(self, clients: list[dict]) -> list[dict]:
+        """The clients whose full name stands where the notice says whom it is for."""
+        self._name_at: dict[int, tuple[int, int]] = {}
+        got = []
+        for c in clients:
+            words = same_name(c.get("name") or "").split()
+            if len(words) < 2:   # "Astra" alone is in too many names
+                continue
+            spelt = {"pvt": r"(?:pvt|private|\(?p\)?)", "ltd": r"(?:ltd|limited)", "and": r"(?:and|&)"}
+            rx = r"(?<!\w)" + r"[\W_]+".join(spelt.get(w, re.escape(w)) for w in words) + r"(?!\w)"
+            for m in re.finditer(rx, self.text[:3000], re.I):
+                line = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
+                rest = self.text[m.end():m.end() + 25]
+                # "Meera Textiles" is not "Meera Textiles LLP"
+                if _OTHERS.search(line) or re.match(r"[\s.,]*(?:&|and\b|\(?p\)|pvt|private|ltd|limited|llp|opc)", rest, re.I):
+                    continue
+                lead = self.before(m.start(), 60)
+                if re.search(r"(?im)(?:^\s*To\b[\s,.:]*(?:The\s+)?(?:M/s\.?\s*)?|(?:name|assessee|taxpayer|deductor|person|M/s)[^\n]{0,30}\s*|GSTIN[^\n]*\n\s*|PAN[^\n]*\n\s*)$", lead):
+                    got.append(c)
+                    self._name_at[c["id"]] = m.span()
+                    break
+        return got
+
+    # ---------- reference ----------
+    def reference(self, out, clients, kinds):
+        value = r"([A-Za-z0-9][A-Za-z0-9/()\-_.&:]{3,70}(?:(?<=[/\-])\n\s*[A-Za-z0-9/()\-_.]+)?)"
+        gap = r"[ \t]*(?:\([^)\n]{0,20}\)[ \t]*)?[:\-.–]*[ \t]*(?:\n[ \t]*)?[:\-]?[ \t]*"
+        labels = {"din": r"\bDIN\b(?:[ \t]*(?:&|and|/)[ \t]*(?:Notice|Letter|Order|Document)[ \t]*(?:No|Number))?(?:[ \t]*(?:No|Number))?",
+                  "ref": r"\b(?:(?:Notice|SCN|Show Cause Notice|Letter|Communication|Intimation)[ \t]*(?:Reference[ \t]*|Ref\.?[ \t]*)?(?:No|Number|ID)"
+                         r"|(?:Reference|Ref)\.?[ \t]*(?:No|Number|ID)|Ref|F\.?[ \t]*No|File[ \t]*No|C\.?[ \t]*No|Document[ \t]*(?:No|Number|Identification Number))\b"}
+        got: dict[str, tuple[str, int, int]] = {}
+        for key, label in labels.items():
+            hits = []
+            for m in re.finditer(rf"{label}{gap}{value}", self.text[:6000], re.I):
+                v = re.sub(r"\s+", "", m[1]).rstrip(".,:-(&")
+                lead = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
+                if v.endswith(")") and v.count(")") > v.count("("):
+                    v = v[:-1]
+                digits = sum(ch.isdigit() for ch in v)
+                if digits < 2 or to_day(v) or GSTIN.fullmatch(v) or PAN.fullmatch(v) or re.fullmatch(r"\d{4}-\d{2,4}", v):
+                    continue
+                if re.search(r"(?i)\b(?:your|previous|earlier|return|reply|challan|application|refund|invoice|bill|appeal|against|with|in|acknowledge?ment|vide|this|quote|of)\b[^\n]*$", lead):
+                    continue
+                if re.search(r"(?i)\bphone|mobile|\btel", lead):
+                    continue
+                hits.append((v, m.start(1), m.end(1)))
+            if hits:
+                got[key] = hits[0]   # the notice's own is in its heading; the ones further down are of other papers
+        for key, label in labels.items():   # headings on top, values under them
+            if key not in got and (v := self.below(label, r"(?=(?:\D*\d){4})[A-Z0-9][A-Z0-9/()\-_.]{5,70}")) and not (to_day(v) or GSTIN.fullmatch(v) or PAN.fullmatch(v)):
+                at = self.text.find(v)
+                got[key] = (v, at, at + len(v))
+        if "din" in got:
+            out["found"]["din"] = got["din"][0]
+            self.mark("din", got["din"][1], got["din"][2])
+        ref = got.get("ref") or got.get("din")
+        if ref:
+            out["found"]["ref"] = ref[0]
+            self.mark("ref", ref[1], ref[2])
+            self._ref_end = ref[2]
+
+    # ---------- dates ----------
+    def dates(self, out, clients, kinds):
+        self._dated(out)
+        self._reply_by(out)
+
+    def _dated(self, out):
+        got = []
+        for m in re.finditer(rf"({DATE})", self.text[:6000], re.I):
+            lead = self.text[self.text.rfind("\n", 0, m.start()) + 1:m.start()]
+            before = self.before(m.start(), 60)
+            d = to_day(m[1])
+            if re.search(r"(?i)(?:^|\s{2,}|[|])[\s(]*(?:notice\s+|issue\s+)?date[d]?(?:\s+of\s+(?:the\s+)?(?:notice|issue|order|letter|intimation|communication))?\s*[:\-–.]*\s*$", lead) \
+                    or re.search(r"(?im)^\s*(?:notice\s+|issue\s+)?dated?(?:\s+of\s+(?:notice|issue))?\s*[:\-–]*\s*\n\s*$", before):
+                rank = 0
+            elif getattr(self, "_ref_end", None) is not None and 0 <= m.start() - self._ref_end < 40 \
+                    and re.fullmatch(r"(?i)[\s,|]*(?:(?:notice\s+)?dat(?:ed?|e of (?:issue|notice))\b|dt\b)[\s:.\-–]*", self.text[self._ref_end:m.start()]):
+                rank = 0
+            elif m.start() < 900 and re.fullmatch(r"\s*(?:[A-Z][a-z]+(?: [A-Z][a-z]+)?\s*,\s*)?(?:the\s+)?", lead) and re.match(r"[ \t]*(?:\n|$)", self.text[m.end():]):
+                rank = 1   # "Mumbai, 28 December 2026" on a line of its own
+            else:
+                continue
+            got.append((rank, m.start(), d, m.span(1)))
+        if not any(g[0] == 0 for g in got) and (v := self.below(r"(?:Notice\s+)?Dated?(?:\s+of\s+(?:notice|issue))?", DATE)):
+            at = self.text.find(v)
+            got.append((0, at, to_day(v), (at, at + len(v))))
+        if not got:
+            return
+        got.sort(key=lambda g: g[:2])
+        rank, _, d, span = got[0]
+        if rank == 1 and len({g[2] for g in got}) > 1:
+            return
+        # after today, or years back: a slip on the notice or in the reading
+        if d is None or not date(self.today.year - 8, 1, 1) <= d <= self.today:
+            return
+        self.dated = d
+        out["found"]["dated"] = d.isoformat()
+        self.mark("dated", *span)
+
+    def _reply_by(self, out):
+        found: dict[int, dict[date | None, tuple[int, int]]] = {0: {}, 1: {}}
+        label = (r"(?:(?:due|last|final|target)\s+date\s+(?:for|to|of|by which)\s+(?:the\s+|file\s+|filing\s+|submi\w+\s+|furnish\w*\s+|of\s+)*(?:reply|response|submission|compliance|explanation|submitting|responding|has to be)[^\n:]{0,40}"
+                 r"|(?:reply|response|compliance|submission)\s+(?:due\s+)?(?:date|by|due(?:\s+on)?|before)|date\s+(?:and\s+time\s+)?(?:of|for)\s+compliance"
+                 r"|date\s+by\s+which\s+(?:the\s+)?(?:reply|response|explanation)[^\n:]{0,40}|due\s+date)")
+        for src in (self.all, self.rows):   # in a table the date may only sit beside its label by the layout
+            for m in re.finditer(rf"(?<!\w)({label})[ \t]*[:\-–]*[ \t]*(?:\n[ \t]*)?({DATE})", src, re.I):
+                lead = src[src.rfind("\n", 0, m.start()) + 1:m.start()]
+                near = lead + " " + m[1]
+                bare = re.fullmatch(r"(?i)due\s+date", m[1])
+                if re.match(r"(?i)repl|resp|subm|compl", m[1]) and not re.search(r"[:\-–\n]|\s\s", src[m.end(1):m.start(2)]):
+                    continue   # "your reply by 15-11-2026" in a sentence, which is looked at below
+                if re.search(r"(?i)payment|return|hearing|original|earlier|previous|demand|challan|filing of|instal", near) or bare and squash(lead):
+                    continue
+                d = to_day(m[2])
+                span = m.span(2) if src is self.all else (-1, -1)
+                if found[0].get(d, (-1, -1)) == (-1, -1):
+                    found[0][d] = span
+        for m in re.finditer(rf"\b(on\s+or\s+before|latest\s+by|(?:not|no)\s+later\s+than|before|by|till|up\s?to|until)\s+(?:the\s+|\d{{1,2}}[:.]\d\d\s*(?:[AP]\.?M\.?|hrs|hours)?\s*(?:on|of)?\s+)?({DATE})", self.all, re.I):
+            lo, hi = self.sentence(*m.span())
+            lead, rest = self.all[lo:m.start()], self.all[m.end():hi]
+            asks = list(re.finditer(rf"(?i)\b{_ASKS}\b", lead)) or re.match(rf"(?i)[\s,)]*(?:[^.;]{{0,60}}\b)?(?:to\s+)?(?:show\s+cause|explain|submit|furnish|file)\b", rest)
+            if not asks or _PAST.search(lead):
+                continue
+            # "furnish the returns filed on or before", "transactions up to"
+            if re.search(r"(?i)\b(?:filed|paid|deposited|issued|made|incurred|received|availed|entered|ending|ended|due|period|transactions?|passed|completed|held|raised|purchased|outstanding|pay|payment|dated)\s*(?:thereof|on)?\s*$", lead):
+                continue
+            weak = not re.match(r"(?i)on|latest|not?\b", m[1])
+            if weak and (re.match(r"(?i)till|up|until", m[1]) and not re.search(r"(?i)extended|time", lead) or isinstance(asks, list) and m.start() - lo - asks[-1].end() > 90):
+                continue
+            if re.search(r"(?i)\bhearing\b", lead) and not re.search(r"(?i)\b(?:reply|explanation|response)\b", lead) \
+                    or re.search(r"(?i)\bpay(?:ment)?\b[^,;]*$", lead) and not re.search(rf"(?i)\bpay(?:ment)?\b[^,;]*\b{_ASKS}\b[^,;]*$", lead):
+                continue
+            found[1].setdefault(to_day(m[2]), m.span(2))
+        for rank in (0, 1):
+            if not found[rank]:
+                continue
+            if len(found[rank]) > 1 or rank == 0 and found[1] and set(found[1]) != set(found[0]):
+                return   # the notice gives two dates, or the reading does: the user has to look
+            (d, span), = found[rank].items()
+            floor = self.dated or date(self.today.year - 2, self.today.month, 1)
+            if d is None or d < floor or (d - floor).days > (366 if self.dated else 1100):
+                return
+            out["found"]["reply_by"], out["because"]["reply_by"] = d.isoformat(), "Printed on the notice"
+            if span[0] >= 0:
+                self.mark("reply_by", *span)
+            else:
+                rx = re.compile(rf"({DATE})", re.I)
+                same = [m.span(1) for m in rx.finditer(self.text) if to_day(m[1]) == d]
+                if same:
+                    self.mark("reply_by", *same[0])
+            return
+        self._days(out)
+
+    def _days(self, out):
+        words = {w: n for n, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split())}
+        words.update({"twenty": 20, "twenty one": 21, "thirty": 30, "forty five": 45, "sixty": 60, "ninety": 90})
+        spelt = "|".join(re.escape(w).replace("\\ ", r"[\s-]") for w in sorted(words, key=len, reverse=True))
+        got = {}
+        for m in re.finditer(rf"\bwithin\s+(?:a\s+(?:period|time)\s+of\s+|a\s+maximum\s+of\s+)?(\d{{1,3}}|{spelt})\s*(?:\([^)]{{1,25}}\)\s*)?(working\s+)?days?\b"
+                             rf"((?:\s+(?:of|from|after)\s+(?:the\s+)?(?:date\s+of\s+)?(?:the\s+)?(?:receipt|service|issue|communication|date)(?:\s+of\s+(?:the|this)\s+\w+)?)?)", self.all, re.I):
+            lo, hi = self.sentence(*m.span())
+            s = self.all[lo:hi]
+            lead = self.all[lo:m.start()]
+            if not re.search(rf"(?i)\b{_ASKS}\b", s) or _PAST.search(lead) or re.search(r"(?i)\bappeal\b", lead) \
+                    or re.search(r"(?i)\bpay(?:ment)?\b[^,;]*$", lead) and not re.search(rf"(?i)\bpay(?:ment)?\b[^,;]*\b{_ASKS}\b[^,;]*$", lead):
+                continue
+            n = int(m[1]) if m[1].isdigit() else words[" ".join(re.split(r"[\s-]+", m[1].lower()))]
+            got.setdefault((n, bool(m[2])), (squash(m[3]), m.span()))
+        if len(got) != 1:
+            return
+        ((n, working), (since, span)), = got.items()
+        out["days"] = n
+        since = re.sub(r"(?i)\bthis\b", "the", since) or "of the notice"
+        out["because"]["reply_by"] = f"The notice says within {n} {'working ' if working else ''}day{'s' if n != 1 else ''} {since[0].lower() + since[1:]}."
+        self.mark("reply_by", *span)
+
+    # ---------- period ----------
+    def period(self, out, clients, kinds):
+        month = rf"(?:({_MON})[\s,\-'.]*(20\d\d|\d\d)|(0[1-9]|1[0-2])\s?[/\-]\s?(20\d\d))(?!\d)"
+        year = r"(20\d\d)\s*[-–/]\s*(20\d\d|\d\d)(?!\d)"
+
+        def name(g) -> str:
+            if g[0]:
+                y = int(g[1])
+                return f"{_FULL[_MONTHS.index(g[0][:3].lower())]} {y + 2000 if y < 100 else y}"
+            return f"{_FULL[int(g[2]) - 1]} {g[3]}"
+
+        def years(rx: str, prefix: str) -> list:
+            got = []
+            for m in re.finditer(rf"(?:{rx})\)?[\s:\-–.]*(?:\([^)\n]{{1,15}}\)[\s:\-]*)?{year}", self.text, re.I):
+                if int(m[2]) % 100 != (int(m[1]) + 1) % 100:
+                    continue
+                v, end = f"{prefix} {m[1]}-{int(m[2]) % 100:02d}", m.end()
+                more = re.match(rf"\s*(to|,|and|&|/)\s*(?:{rx})?\s*{year}", self.text[end:], re.I)
+                if more:   # "2022-23 to 2023-24" is one period; "2022-23, 2023-24" is two
+                    second = f"{more[2]}-{int(more[3]) % 100:02d}"
+                    if more[1].lower() == "to":
+                        v += f" to {second}"
+                    else:
+                        got.append((f"{prefix} {second}", m.start(1), m.start(1)))
+                    end += more.end()
+                got.append((v, m.start(1), end))
+            top = self.below(rf"(?:{rx})", year)   # the heading of a table is about the notice itself
+            if top:
+                y = re.match(year, top)
+                at = max(self.text.find(top), 0)
+                got.insert(0, (f"{prefix} {y[1]}-{int(y[2]) % 100:02d}", at, at + len(top)))
+                return got[:1]
+            return got
+
+        def one(got: list, top: int = 1500):
+            """The only one, or the only one in the heading and the subject."""
+            for part in (got, [g for g in got if g[1] < top]):
+                if part and len({g[0] for g in part}) == 1:
+                    return part[0]
+            return None
+        fy, ay = years(r"Financial\s+Year|\bF\.?\s?Y\.?", "FY"), years(r"Assessment\s+Year|\bA\.?\s?Y\.?", "AY")
+        ty = years(r"Tax\s+Year|\bT\.?\s?Y\.?", "Tax year")
+        months = []
+        label = r"(?:Tax\s+Period|Return\s+Period|Period\s+of\s+Return|for\s+the\s+(?:tax\s+)?(?:period|month|months|quarter)(?:\s+of)?|\bPeriod|\bMonth)"
+        for m in re.finditer(rf"{label}\)?(?:\s*(?:\(s\)|from|involved|of))?[\s:\-–.]*{month}(?:\s*(?:to|till|-|–)\s*{month})?", self.text, re.I):
+            g = m.groups()
+            a = name(g[:4])
+            b = name(g[4:]) if g[4] or g[6] else ""
+            start = next(m.start(i) for i in (1, 3) if m[i])
+            months.append((f"{a} to {b}" if b and b != a else a, start, m.end()))
+        quarter = []
+        for m in re.finditer(rf"\b(?:Quarter\s*[:\-]?\s*)?Q\s?-?([1-4])\b(?:[\s,:\-/()]*(?:of\s+)?(?:the\s+)?(?:F\.?\s?Y\.?|Financial\s+Year|Tax\s+Year)?[\s:\-]*{year})?", self.text, re.I):
+            y = f"{m[2]}-{int(m[3]) % 100:02d}" if m[2] and int(m[3]) % 100 == (int(m[2]) + 1) % 100 else ""
+            quarter.append((f"Q{m[1]}" + (f" FY {y}" if y else ""), m.start(), m.end()))
+        income = self.area == "Income tax" or not self.area and ay
+        order = [ay, ty, fy] if income else [quarter, fy, ty, ay] if self.area == "TDS" else [months, fy, ty]
+        for got in order:
+            if not got:
+                continue
+            hit = one(got)
+            if not hit:
+                return   # several periods: the user says which, or types them all
+            v = hit[0]
+            if got is quarter and " " not in v and (y := one(fy) or one(ty)):
+                v += f" {y[0]}"
+            out["found"]["period"] = v
+            self.mark("period", hit[1], hit[2])
+            return
+
+    # ---------- the officer ----------
+    def officer(self, out, clients, kinds):
+        """The office the reply goes to: the one that signed, else the one in the heading."""
+        got = []
+        for m in re.finditer(rf"^[ \t]*(?:(?:Designation|Issued\s+by|From)[ \t]*[:\-]?[ \t]*)?(?:(?:Office\s+of\s+)?the\s+)?((?:{_OFFICER})\b[^\n]{{0,110}})$", self.all, re.I | re.M):
+            line = m[1]
+            if not m[1][0].isupper() or re.search(r"(?i)\b(?:has|have|is|was|may|shall|will|the undersigned|hereby|under|within|before|that|to)\b", line) or line.rstrip().endswith((".", ";")) and len(line) > 60:
+                continue
+            end, parts = m.end(1), [squash(line).strip(" ,.")]
+            for n, nxt in enumerate(re.finditer(r"\n([^\n]*)", self.all[m.end():m.end() + 400])):
+                raw = nxt[1]
+                said = re.sub(r"(?i)^\s*(?:Jurisdiction|Office|Address|Place)\s*[:\-]\s*", "", raw)
+                if n >= 3 or not said.strip() or len(said) > 100 or not (_PLACE.search(said) or said is not raw and said != raw) \
+                        or re.search(r"(?i)\b(?:to|date|gstin|pan|din|ref|subject|sub|notice|form|name|sir|madam|m/s|section \d+)\b", said) or re.search(r"[.;]\s*$", said) and len(said) > 60:
+                    break
+                parts.append(squash(said).strip(" ,."))
+                end = m.end() + nxt.end()
+            got.append((", ".join(dict.fromkeys(parts)), m.start(1), end))
+        if not got:
+            return
+        # the heading and the signature often name one office in more and fewer words
+        last = got[-1]
+        same = [g for g in got if _core(g[0]) == _core(last[0])]
+        if len(same) != len(got) and last[1] < len(self.all) * 0.4:
+            return   # two offices, neither of them signing
+        hit = max(same, key=lambda g: len(g[0]))
+        out["found"]["to"] = hit[0][:250]
+        self.mark("to", hit[1], hit[2])
+
+    # ---------- what they ask ----------
+    def asked(self, out, clients, kinds):
+        rx = (r"\byou\s+are\s+(?:therefore\s+|also\s+|hereby\s+|requested\s+and\s+)*(?:directed|required|requested|asked|called\s+upon|advised|given\s+an\s+opportunity)\s+(?:to|\w+\s+to)\b|\bgive\s+you\s+an\s+opportunity\s+(?:to|of)\b"
+              r"|\b(?:please|kindly)\s+(?:explain|furnish|submit|show\s+cause|clarify|provide)\b|\bshow\s+cause\s+(?:as\s+to\s+)?why\b")
+        got = []
+        for m in re.finditer(rx, self.text, re.I):
+            lo, hi = self.sentence(*m.span())
+            s = squash(re.sub(r"^\s*\(?[a-z0-9]{1,3}[.)]\s+", "", self.all[lo:hi]))
+            if 25 <= len(s) <= 320 and hi <= len(self.text) and not re.search(r"(?i)\b(?:appear|log ?in|visit|quote|ignore|website|help ?desk)\b", s):
+                part = self.all[lo:hi]
+                got.append((not re.search(rf"(?i)\bwithin\b|{DATE}", s), lo + len(part) - len(part.lstrip()), lo + len(part.rstrip()), s))
+        if got:   # the sentence with the time limit is the one that asks
+            _, start, end, out["found"]["asked"] = min(got)
+            self.mark("asked", start, end)
+
+    # ---------- amounts ----------
+    def amounts(self, out, clients, kinds):
+        """From the rows of the tables and from "Rs." in the text. Shown and paid are only given when they are sure: one
+        figure in the row, or several that add up, and a difference that agrees."""
+        if re.search(r"(?i)(?:₹|Rs\.?|INR|amounts?|figures)\s*\)?\s*in\s+(?:lakh|lac|crore|thousand|million)", self.all):
+            return
+        kind = next((k for k in kinds if k["id"] == out["found"]["kind"]), {})
+        rows = self.rows or self.all
+        taxes = max((len(re.findall(r"(?i)\b(?:IGST|CGST|SGST(?:/UTGST)?|UTGST|Cess|Integrated tax|Central tax|State tax|Tax|Interest|Penalty|Fee|Others?)\b", x)) for x in _heads(rows)), default=0)
+        totalled = any(re.search(r"(?i)\btotal\s*(?:\([^)]*\))?\s*$", x) and len(re.findall(r"(?i)\b(?:IGST|CGST|SGST|Cess|Tax|Interest|Penalty)\b", x)) >= 2 for x in _heads(rows))
+        got: dict[str, set[Decimal]] = {}
+        raw: dict[Decimal, str] = {}
+        for line in rows.split("\n"):
+            label, cells = _cells(line)
+            if not cells:
+                continue
+            what = _row_kind(label)
+            if not what:
+                continue
+            v = _row_sum([c[0] for c in cells], taxes, totalled)
+            if v is None:
+                got.setdefault(what, set()).update({Decimal(-1), Decimal(-2)})   # there, but not clear
+                continue
+            got.setdefault(what, set()).add(v)
+            if hit := next((c[1] for c in cells if c[0] == v), ""):
+                raw[v] = hit
+        one = {k: next(iter(v)) for k, v in got.items() if len(v) == 1}
+        unsure = {k for k, v in got.items() if len(v) > 1}
+        shown, paid = (one.get("3b"), one.get("2b")) if "2b" in got else (one.get("1"), one.get("3b"))
+        diff = one.get("diff")
+        said = set()
+        for m in re.finditer(_SUM, self.all, re.I):
+            lo, _ = self.sentence(m.start(), m.end(), 160)
+            lead = self.all[max(lo, m.start() - 130):m.start()]
+            if re.search(r"(?i)(?:difference|discrepancy|short\s*(?:fall|payment|paid|deduction)|excess|demand|payable|liability|tax\s+due|default|outstanding)\b[^.;]{0,60}$", lead) \
+                    and not re.search(r"(?i)\b(?:penalty|fee|threshold|exceed\w*|turnover|not\s+less|limit|per\s+day)\b[^.;]{0,40}$", lead):
+                v = _amount(m[1], m[2])
+                said.add(v)
+                raw.setdefault(v, m[0].strip())
+        if shown is not None and paid is not None:
+            if "diff" in unsure or diff is not None and shown - paid != diff or diff is None and said and shown - paid not in said:
+                shown = paid = None
+            elif diff is None:
+                diff = shown - paid if shown - paid in said else None
+        if shown is None or paid is None or kind.get("figures") == "demand":
+            shown = paid = None
+        claimed = diff if diff is not None else one.get("total") if "diff" not in unsure else None
+        if claimed is None and "diff" not in unsure and "total" not in unsure and len(said) == 1:
+            claimed, = said
+        for key, v in (("shown", shown), ("paid", paid), ("claimed", claimed)):
+            if v is not None and v >= 0:
+                out["found"]["amounts"][key] = _out(v)
+                if raw.get(v):
+                    self.mark_words(key, raw[v])
+
+
+def _core(office: str) -> str:
+    return re.sub(r"\W+", "", office.split(",")[0]).lower()
+
+
+def _gstins(c: dict) -> list[str]:
+    g = c.get("gstin") or []
+    return [str(x).strip().upper() for x in ([g] if isinstance(g, str) else g) if x]
+
+
+def _pans(c: dict) -> set[str]:
+    return {str(c.get("pan") or "").strip().upper(), *(g[2:12] for g in _gstins(c))} - {""}
+
+
+def _form_rx(code: str) -> str:
+    """"ASMT-10" also as "ASMT - 10" and "ASMT 10", but "DRC-01" never in "DRC-01A"."""
+    parts = re.findall(r"[A-Za-z]+|\d+", code)
+    joined = r"[\s\-–]*".join(map(re.escape, parts))
+    after = r"(?![A-Za-z]|\s?\d|[\-–]\d|\s[A-C]\b)" if parts and parts[-1].isdigit() else r"(?![A-Za-z0-9])"
+    return r"(?<![A-Za-z0-9])" + joined + after
+
+
+def _section_rx(s: str) -> re.Pattern:
+    """"143(2)" as the notices write it: "section 143(2)", "u/s 143 (2)", "sub-section (2) of section 143"."""
+    num, *subs = re.findall(r"^\w+|\(\w+\)", s) or [s]
+    tail = r"\s*".join(map(re.escape, subs))
+    whole = r"(?:sections?|sec\.?|u/s\.?|s\.)\s*" + re.escape(num) + (r"\s*" + tail if subs else r"(?![A-Za-z0-9])")
+    if len(subs) == 1:
+        whole += rf"|sub-?\s?section\s*{tail}\s*of\s*section\s*{re.escape(num)}(?![A-Za-z0-9])"
+    return re.compile(rf"(?<!\w)(?:{whole})", re.I)
+
+
+def _heads(rows: str) -> list[str]:
+    """The lines that could be the heading of a table: words in columns, no amounts."""
+    return [x for x in rows.split("\n") if len(re.split(r"\s{2,}", x.strip())) > 2 and not re.search(r"\d,\d|\d\.\d\d\b", x)]
+
+
+def _cells(line: str) -> tuple[str, list[tuple[Decimal, str]]]:
+    """A row as its label and the amounts at its end, each with the way it is printed."""
+    # "9,96,400.00  Table 4A": where the figure comes from, beside it
+    parts, cells = re.sub(r"(?i)(?<=\d)\s+\(?table[\s\-]*(?:no\.?\s*)?\d+(?:\.\d+)*\s?[A-Z]?(?:\s?\([a-z]+\))*\)?$", "", line.strip()).split(), []
+    while parts:
+        w = parts[-1]
+        bare = re.sub(rf"(?i)^{_CUR}|(?:/-|/=)$", "", w)
+        if w.lower() in _NIL:
+            cells.append((Decimal(0), ""))
+        elif bare and re.fullmatch(_NUM, bare) and (re.search(r"[,.]\d", bare) or len(bare) > 3 or bare != w or bare == "0" or len(parts) > 1 and re.fullmatch(_CUR, parts[-2], re.I)):
+            cells.append((_amount(bare), bare))
+        elif re.fullmatch(_CUR, w, re.I):
+            pass
+        else:
+            break
+        parts.pop()
+    # a year or a table number at the end of the label is no amount: "Difference for 2026", "Table 3.1"
+    if len(cells) == 1 and re.fullmatch(r"20\d\d|\d\.\d", cells[0][1] or ""):
+        return line, []
+    return " ".join(parts), cells[::-1] if any(c[1] for c in cells) else []
+
+
+def _row_kind(label: str) -> str:
+    s = label.lower()
+    if re.search(r"difference|discrepancy|short\s?(?:fall|payment|paid)|excess", s):
+        return "diff"
+    forms = {k for k, rx in (("1", r"gstr[\s\-–]*1(?![\d])"), ("3b", r"gstr[\s\-–]*3\s?b"), ("2b", r"gstr[\s\-–]*2\s?[ab]\b")) if re.search(rx, s)}
+    if len(forms) == 1:
+        return forms.pop()
+    if not forms and re.search(r"^\W*(?:grand\s+)?total\b(?!.*\b(?:turnover|income|value|supplies|paid)\b)|(?:total|net|aggregate)\s+(?:demand|payable|default|amount\s+payable|sum\s+payable)|demand\s+payable", s):
+        return "total"
+    return ""
+
+
+def _row_sum(v: list[Decimal], taxes: int, totalled: bool) -> Decimal | None:
+    """What a row comes to: its only figure, its total, or the sum of its tax columns. None when it could be either."""
+    if len(v) == 1:
+        return v[0]
+    if len(v) > 2 and sum(v[:-1]) == v[-1]:
+        return v[-1]
+    if len(v) == 2 and totalled and v[0] == v[1]:
+        return v[1]
+    if not totalled and taxes == len(v):
+        return sum(v)
+    return None

@@ -1,5 +1,44 @@
 # Changelog
 
+## 2.0.0 (in progress)
+
+**Notices, from the day they arrive to the reply.**
+
+**New**
+- **Work:** a new screen with every notice of the practice: open, replied and closed, with the next step and the reply date
+- **Drop the PDF:** the app reads the client, the kind of notice, the reference, the dates and the amounts on your PC, and shows where each one came from. You confirm before anything is saved
+- **19 kinds of notice** for GST, income tax and TDS, each with the papers it needs, the form to reply in and the law behind it. Any other notice works too
+- **Papers:** tick off what is in, drop files on the list, and get a letter that asks the client for the rest. Files are copied into one folder per notice
+- **Figures:** the difference, what explains it, what is left, and an estimate of GST interest with the working and the source
+- **Reply:** the letter fills itself in from the notice and your figures. Change any words you like, then save it as Word or PDF
+- **Check and send:** a list of what is still open, a reply pack with the papers numbered in order, and a place for the acknowledgement number
+- **More time granted?** Set the new date. The old one stays on record
+- Clients can hold their GSTINs, PAN and address
+- Ctrl+K finds a notice by its title, reference, client or papers
+
+**Changed**
+- A notice recorded under Something happened now offers "Set up the reply"
+- A backup includes the papers. You can leave them out, and you see the size first
+- Moving to another output folder can take the papers along
+
+**Decisions made while building this**
+- A detail the app is not sure of stays blank. It never guesses a reply date
+- The reply date is kept in one place, so Work, Today and the Calendar always agree
+- Your files are copied, never moved. Removing a paper puts it in a Removed folder, and deleting a notice leaves its papers
+- No paper goes with the reply until you tick it
+- The letter says an amount is accepted only when you enter a payment date or tick that part
+- If a figure changes after you edit a paragraph, the app asks which text to keep
+- PAN and GSTIN are covered on the client's page, and left out of file names and client digests
+- No AI, and nothing about a notice leaves your PC
+
+**Good to know**
+- The reader was tested on sample notices, not yet on real ones. Check every detail against the PDF
+- Scans and PDFs with a password can't be read. You type the details, and a scan is kept with the work
+- Interest is an estimate. It leaves out cash that was already in the ledger on the due date
+- The app doesn't file for you. You file on the portal and note the acknowledgement
+- Version 1.0 can't restore a backup made by 2.0
+- If you edit a client in 1.0 after using 2.0, its GSTIN, PAN and address are lost
+
 ## 1.0.0
 
 **What to file, for which client, by when.**

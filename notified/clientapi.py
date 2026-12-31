@@ -19,7 +19,7 @@ from pathlib import Path
 
 import webview
 
-from . import backup, clientdigest, clients as cl, duedates, filings as fl
+from . import backup, clientdigest, clients as cl, duedates, filings as fl, jobs, papers
 from .clients import Problem, one, public
 from .compliance import area_order, book, fy_end, is_agm, parse_fy
 from .excel import STATUS_CHOICES
@@ -33,7 +33,7 @@ log = logging.getLogger("notified.web")
 ACTION, IRRELEVANT = STATUS_CHOICES[1], STATUS_CHOICES[3]
 STRIP_DAYS = 23
 KEEP_UNDO = 100
-SCREENS = ("Today", "Register", "Clients", "Calendar", "Digest", "Sources", "Settings")
+SCREENS = ("Today", "Work", "Register", "Clients", "Calendar", "Digest", "Sources", "Settings")
 
 
 def _call(writes: bool = False):
@@ -101,6 +101,7 @@ class ClientApi:
             self._undos.clear()
             self._imports.clear()
             self._matches.clear()
+            self._notices.clear()
             self._cat = None
 
     # ---------- plumbing ----------
@@ -129,7 +130,12 @@ class ClientApi:
             for table, key, before, after in got[0]:   # the name may have been given to another client meanwhile
                 if table == "clients" and before and (after is None or after["name"] != before["name"]):
                     cl.check_unused(before["name"], cl.load(st), key["id"])
-            st.undo_rows(got[0], got[1], got[2])
+            moved = papers.take_back(self._out(), got[3]) if len(got) > 3 else []   # files that were added or removed
+            try:
+                st.undo_rows(got[0], got[1], got[2])
+            except BaseException:
+                papers.put_back(self._out(), moved)
+                raise
         except Stale:
             self._undos.pop(token, None)
             raise
@@ -183,6 +189,7 @@ class ClientApi:
             cat, user, why, states = self._client_updates(st, clients)
             dismissed = st.dismissed_due()
             skipped, last = st.kv_get("welcome_done"), st.kv_get("last_run")
+            work, owner = [o for o in jobs.Desk(st, eng).all() if o["state"] == "open"], jobs.by_filing(st)
         finally:
             st.close()
         late, check, _ = eng.overdue()
@@ -193,6 +200,7 @@ class ClientApi:
         if not nxt:
             nxt = [f for f in eng.window(now + timedelta(days=8), now + timedelta(days=400), include_done=False) if not f["maybe"]]
         dates = sorted({f["due"] for f in nxt})[:3]
+        jobs.tag(owner, late, check, ahead, nxt)
         by_day: dict[str, list] = {}
         for f in ahead:
             if not f["maybe"]:
@@ -224,7 +232,7 @@ class ClientApi:
             "strip": [{"date": d, "filings": _brief(by_day.get(d, []))} for d in ((now + timedelta(days=n)).isoformat() for n in range(STRIP_DAYS))],
             "updates": [{**self._update_row(r, cat, user, dismissed), "clients": sorted(hits.get(r["uid"], []), key=lambda c: c["name"].casefold())}
                         for r in shown[:60]],
-            "sources": {"bad": bad, "on": len(enabled)}, "lastFetch": last, "firstRun": not clients and not skipped}
+            "work": work[:6], "workCount": len(work), "sources": {"bad": bad, "on": len(enabled)}, "lastFetch": last, "firstRun": not clients and not skipped}
 
     @_call(writes=True)
     def skip_welcome(self):
@@ -281,6 +289,7 @@ class ClientApi:
         try:
             eng = Engine(st, book())
             cat, user, why, states = self._client_updates(st, list(eng.clients.values()))
+            owner = jobs.by_filing(st)
         finally:
             st.close()
         now = date.today()
@@ -295,6 +304,7 @@ class ClientApi:
                 else:
                     nxt.setdefault(f["clientId"], _brief([f])[0])
             waiting -= nxt.keys()
+        jobs.tag(owner, nxt.values())
         rows = {r["uid"]: r for r in cat.rows}
         return {"clients": [{**public(c), "toConfirm": len(self._to_confirm(why.get(i, {}), states[i], rows, user)), "next": nxt.get(i),
                              "overdue": late[i], "toAsk": list(asks[i])} for i, c in eng.clients.items()]}
@@ -308,7 +318,7 @@ class ClientApi:
             everyone = cl.load(st)
             eng = Engine(st, book(), client_id)
             cat, user, why, states = self._client_updates(st, everyone)
-            dismissed = st.dismissed_due()
+            dismissed, work, owner = st.dismissed_due(), jobs.Desk(st, eng, client_id).all(), jobs.by_filing(st)
         finally:
             st.close()
         c, now = eng.clients[client_id], date.today()
@@ -323,9 +333,11 @@ class ClientApi:
         years = opt["agmYears"] if c["type"] in opt["agmTypes"] and any(
             f["fy"] for f in every) or c["agm"] else []
         years = sorted({*years[:2], *c["agm"]}, reverse=True)
-        return {"client": public(c), "filings": shown, "hiddenEarlier": len(every) - len(shown), "agm": [{"fy": y, "date": c["agm"].get(y, "")} for y in years],
+        events = sorted((eng.event_info(e) for e in eng.events[client_id]), key=lambda e: e["date"], reverse=True)
+        jobs.tag(owner, shown, *(e["filings"] for e in events))
+        return {"client": public(c), "work": work, "filings": shown, "hiddenEarlier": len(every) - len(shown), "agm": [{"fy": y, "date": c["agm"].get(y, "")} for y in years],
                 "updates": [{**self._update_row(r, cat, user, dismissed), "why": mine.get(r["uid"]) or "Added by you", "state": said.get(r["uid"], "")} for r in ups],
-                "events": sorted((eng.event_info(e) for e in eng.events[client_id]), key=lambda e: e["date"], reverse=True)}
+                "events": events}
 
     @_call(writes=True)
     def save_client(self, data: dict):
@@ -358,7 +370,8 @@ class ClientApi:
         try:
             one(st, client_id)
             return {"filed": sum(s["state"] == FILED for s in st.rows("filings_state", client_id=client_id)),
-                    **{k: len(st.rows(t, client_id=client_id)) for k, t in (("events", "client_events"), ("dates", "client_manual"))}}
+                    **{k: len(st.rows(t, client_id=client_id)) for k, t in (("events", "client_events"), ("dates", "client_manual"), ("jobs", "jobs"))},
+                    "papers": sum(bool(p["file"]) for p in st.rows("job_papers", client_id=client_id))}
         finally:
             st.close()
 
@@ -441,9 +454,13 @@ class ClientApi:
 
     # ---------- filings ----------
     def _engine(self, client_id: int | None = None) -> Engine:
+        return self._engine_owner(client_id)[0]
+
+    def _engine_owner(self, client_id: int | None = None) -> tuple[Engine, dict]:
+        """With which job each filing belongs to."""
         st = self._data()
         try:
-            return Engine(st, book(), client_id)
+            return Engine(st, book(), client_id), jobs.by_filing(st)
         finally:
             st.close()
 
@@ -456,12 +473,13 @@ class ClientApi:
             raise Problem("The start date is after the end date.")
         if (hi - lo).days > 1100:
             raise Problem("Choose a period of up to three years.")
-        eng = self._engine(client_id)
+        eng, owner = self._engine_owner(client_id)
         if client_id is not None:
             eng._client(client_id)
         every = eng.window(lo, hi, None, area or None, include_done)
         shown = [f for f in every if earlier or not eng.hidden(f)]
         late, check, hidden = eng.overdue(None, area or None, earlier)
+        jobs.tag(owner, shown, late, check)
         return {"filings": shown, "overdue": late, "check": check, "hiddenEarlier": max(hidden, len(every) - len(shown))}
 
     @staticmethod
@@ -494,6 +512,12 @@ class ClientApi:
         was = eng.one(cid, at["filing_key"])
         return [cl.clean_agm(c, fy, "")] if was["state"] == FILED and c["agm"].get(fy) == was["filedOn"] else []
 
+    @staticmethod
+    def _one(st: Store, client_id: int, key: str) -> dict:
+        f = Engine(st, book(), client_id).one(client_id, key)
+        jobs.tag(jobs.by_filing(st), [f])
+        return f
+
     @_call(writes=True)
     def set_filing(self, client_id: int, key: str, change: dict):
         """change: any of state (open, filed, na), filedOn, ack, note, reason, due ("" puts the worked-out date back),
@@ -502,8 +526,8 @@ class ClientApi:
         try:
             eng = Engine(st, book(), client_id)
             row = eng.changes(client_id, key, change)
-            undo = self._write(st, [row, *self._agm_follow(eng, row, change)])
-            return {"filing": Engine(st, book(), client_id).one(client_id, key), "undo": undo}
+            undo = self._write(st, [row, *self._agm_follow(eng, row, change), *jobs.follow(st, eng, [row])])
+            return {"filing": self._one(st, client_id, key), "undo": undo}
         finally:
             st.close()
 
@@ -519,7 +543,7 @@ class ClientApi:
             eng = Engine(st, book())
             changes = [eng.changes(c, k, change) for c, k in dict.fromkeys((i["clientId"], i["key"]) for i in items)]
             more = [x for c in changes for x in self._agm_follow(eng, c, change)]
-            return {"changed": len(changes), "undo": self._write(st, [*changes, *more], but=("ack",))}
+            return {"changed": len(changes), "undo": self._write(st, [*changes, *more, *jobs.follow(st, eng, changes)], but=("ack",))}
         finally:
             st.close()
 
@@ -542,7 +566,7 @@ class ClientApi:
             else:
                 guard = [("SELECT 1 FROM filings_state WHERE client_id=? AND filing_key=?", (client_id, key))]
             self._undos[undo] = (done, guard, ())
-            return {"filing": Engine(st, book(), client_id).one(client_id, key), "undo": undo}
+            return {"filing": self._one(st, client_id, key), "undo": undo}
         finally:
             st.close()
 
@@ -554,7 +578,8 @@ class ClientApi:
             row = next((r for r in st.rows("client_manual", client_id=client_id) if f"manual:{r['id']}" == key), None)
             if not row:
                 raise Problem("That date is no longer in the calendar.")
-            return {"undo": self._write(st, [("client_manual", {"id": row["id"]}, None), ("filings_state", {"client_id": client_id, "filing_key": key}, None)])}
+            return {"undo": self._write(st, [("client_manual", {"id": row["id"]}, None), ("filings_state", {"client_id": client_id, "filing_key": key}, None),
+                                             *jobs.gone_with(st, client_id, key)])}
         finally:
             st.close()
 
@@ -642,6 +667,7 @@ class ClientApi:
         eng = Engine(st, book(), client_id)
         row = next(e for e in eng.events[client_id] if e["id"] == rid)
         info = eng.event_info(row)
+        jobs.tag(jobs.by_filing(st), info["filings"])
         follows = ClientApi._follows(eng, client_id, fl.event_agm_year(row), row["date"]) if fl.is_agm_event(row["event_id"]) else []
         return {"eventRow": info, "filings": info["filings"], "follows": follows, "undo": undo}
 
@@ -669,19 +695,22 @@ class ClientApi:
             if fl.is_agm_event(old["event_id"]) and was != now:
                 gone = self._agm_without(eng, cid, old) if eng.clients[cid]["agm"].get(was[0]) == was[1] else {}
                 changes += self._agm_rows(eng, cid, {**gone, now[0]: now[1]})
+            changes += jobs.follow_event(st, eng, old, new)
             return self._event_answer(st, cid, row_id, self._write(st, changes))
         finally:
             st.close()
 
     @_call(writes=True)
     def delete_event(self, row_id: int):
-        """Removes the event with all its filings; `filed` is how many of those had been marked filed."""
+        """Removes the event with all its filings, and the notice in Work that belongs to it (its files stay). `filed` is how
+        many of the filings had been marked filed."""
         st = self._data()
         try:
             row = self._event(st, row_id)
             cid = row["client_id"]
             states = [s for s in st.rows("filings_state", client_id=cid) if s["filing_key"].startswith(f"event:{row_id}|")]
-            changes = [("client_events", {"id": row_id}, None), *(("filings_state", {"client_id": cid, "filing_key": s["filing_key"]}, None) for s in states)]
+            changes = [("client_events", {"id": row_id}, None), *(("filings_state", {"client_id": cid, "filing_key": s["filing_key"]}, None) for s in states),
+                       *jobs.gone_with(st, cid, f"event:{row_id}")]
             if fl.is_agm_event(row["event_id"]):
                 eng, fy = Engine(st, book(), cid), fl.event_agm_year(row)
                 if eng.clients[cid]["agm"].get(fy) == row["date"]:
@@ -855,12 +884,18 @@ class ClientApi:
         return {"path": str(new), "old": str(old)}
 
     @_call()
-    def backup(self):
+    def backup_size(self):
+        """What a backup would hold: {data, papers} in bytes before packing, and the number of files under Papers."""
+        return backup.sizes(self._out())
+
+    @_call()
+    def backup(self, include_papers: bool = True):
         path = self._ask_file(webview.FileDialog.SAVE, backup.default_name(), ("Notified backup (*.zip)",))
         if not path:
             return {"cancelled": True}
         with self._writing():
-            return backup.make(self._out(), self._s, Path(path) if path.lower().endswith(".zip") else Path(path + ".zip"))
+            return backup.make(self._out(), self._s, Path(path) if path.lower().endswith(".zip") else Path(path + ".zip"),
+                               papers=bool(include_papers))
 
     @_call()
     def restore_pick(self):
@@ -904,6 +939,7 @@ class ClientApi:
         st = self._data()
         try:
             eng, cat = Engine(st, book()), self._catalog(st)
+            desk = jobs.Desk(st, eng)
         finally:
             st.close()
         now = date.today()
@@ -927,6 +963,17 @@ class ClientApi:
         events = [e for e in book().events.values() if fl.word_match(q, e["name"], e.get("keywords", ""), *(f["form"] for f in e["forms"]))]
         events.sort(key=lambda e: fl.search_rank(q, e["name"]))
         works.sort(key=lambda f: fl.search_rank(q, f["name"]))
+        notices = []
+        for o in desk.all():
+            if fl.text_match(q, o["title"], o["ref"], o["clientName"], o["kindName"]):
+                notices.append((fl.search_rank(q, o["title"]), o, ""))
+            else:   # a paper is found by its own name, and leads to its notice
+                name = next((p["name"] for p in desk.papers[o["id"]] if len(q) >= 3 and fl.text_match(q, p["name"])), "")
+                if name:
+                    notices.append((4, o, name))
+        notices.sort(key=lambda n: n[0])
+        out += [{"kind": "job", "id": o["id"], "clientId": o["clientId"], "title": paper or o["title"],
+                 "sub": f"{o['clientName']}, {o['title'] if paper else 'due ' + day(date.fromisoformat(o['due'])) if o['state'] == 'open' and o['due'] else o['state']}"} for _, o, paper in notices[:6]]
         out += [{"kind": "event", "id": e["id"], "title": e["name"], "sub": "Something happened"} for e in events[:4]]
         out += [{"kind": "filing", "id": f"{f['clientId']}|{f['key']}", "clientId": f["clientId"], "key": f["key"], "due": f["due"],
                  "title": f"{f['name']}{', ' + f['period'] if f['period'] else ''}", "sub": f"{f['clientName']}, due {day(date.fromisoformat(f['due']))}"} for f in works[:8]]

@@ -36,6 +36,7 @@ window.Today = (() => {
     if (!home) return;
     const dueToday = list(home.today).filter((f) => f.key && f.state === "open" && !unsure(f)).length;
     const late = list(home.overdue).filter((f) => f.state === "open").length + (S.lateDates || 0);
+    $("#navWork").textContent = home.workCount ? `${num(home.workCount)} open` : "";
     $("#navToday").textContent = dueToday ? `${num(dueToday)} due` : "";
     $("#navClients").textContent = home.counts?.clients ? num(home.counts.clients) : "";
     $("#navCalendar").textContent = late ? `${num(late)} overdue` : "";
@@ -78,7 +79,7 @@ window.Today = (() => {
         ${tags(f) ? `<div class="s">${tags(f)}</div>` : ""}
         <div class="s">${shown.map((x) => `<button class="cl${isFiled(x) && !done ? " is-filed" : ""}" data-act="client" data-id="${esc(x.clientId)}">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>`).join("")}${
           all ? "" : `<button class="linkish" data-act="more">and ${g.filings.length - CHIPS} more</button>`}</div></div>
-      <div class="r">${done ? Filings.stampOf({ ...f, state: "filed" }, fresh) : unsure(f) ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : `<button class="btn btn-quiet btn-small" data-act="file">${Filings.verb(f)}</button>`}</div></div>`;
+      <div class="r">${done ? Filings.stampOf({ ...f, state: "filed" }, fresh) : unsure(f) ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : g.filings.length === 1 && f.jobId ? Work.goBtn(f.jobId) : `<button class="btn btn-quiet btn-small" data-act="file">${Filings.verb(f)}</button>`}</div></div>`;
   }
   const sec = (head, note, body, late = false) => `<section class="sec"><div class="sec-h${late ? " is-late" : ""}"><h2>${head}</h2><span>${note}</span></div>${body}</section>`;
   const countOf = (gs) => { const n = gs.reduce((sum, g) => sum + g.filings.filter((f) => !isFiled(f)).length, 0); return n ? plural(n, "filing") : "All done"; };
@@ -167,7 +168,8 @@ window.Today = (() => {
   }
   function body() {
     const late = grouped(section("overdue")), now = grouped(section("today")), week = grouped(section("week")), check = grouped(toCheck()), fc = forClients(), other = others(), none = !late.length && !now.length && !week.length;
-    let html = "";
+    const jobs = home.work || [], open = home.workCount || jobs.length;
+    let html = jobs.length ? sec("Open notices", open > jobs.length ? `<button class="linkish" data-work="list">Show all ${num(open)}</button>` : plural(open, "notice"), jobs.map((j) => Work.row(j)).join("")) : "";
     if (!home.counts?.clients) {
       html += sec("Filings", "", `<p class="note">Add a client to see what they must file and by when. <button class="linkish" data-act="add">Add a client</button> or <button class="linkish" data-act="import">import a list from Excel</button>.</p>`);
     } else {
@@ -193,7 +195,7 @@ window.Today = (() => {
       el.innerHTML = failed ? `<header class="hero"><h1>Today couldn't be read</h1><p>${esc(failed)}</p></header><div class="scroll"><button class="btn" data-act="retry">Try again</button></div>` : "";
       return;
     }
-    el.innerHTML = welcoming() ? welcome() : `${hero()}<div class="scroll"><div class="two"><div>${body()}</div>${side()}</div></div>`;
+    el.innerHTML = welcoming() ? welcome() : `${hero()}<div class="scroll">${Work.tray(!!home.workCount)}<div class="two"><div>${body()}</div>${side()}</div></div>`;
     if (failed) N.toast(`Today couldn't be brought up to date. ${failed}`, { bad: true });
     $(".scroll", el).scrollTop = top;
     if (mark) $$("[data-act]", el).find((b) => b.dataset.act === mark[2] && b.dataset.id === mark[3] && b.closest("[data-g]")?.dataset.g === mark[1] && b.closest("[data-uid]")?.id === mark[0])?.focus({ preventScroll: true });
