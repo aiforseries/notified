@@ -48,7 +48,7 @@ class _DgftListing(Source):
             raise RuntimeError(f"DGFT {self.opt}: listing table not found (page layout changed?)")
         ix = {name: cols.index(name) for name in ("number", "year", "description", "date") if name in cols}
 
-        items, seen = [], set()
+        items, seen, rows = [], set(), 0
         for tr in table.find_all("tr"):
             tds = tr.find_all("td")
             if len(tds) < len(ix) or "description" not in ix:
@@ -61,6 +61,7 @@ class _DgftListing(Source):
             title = col("description")
             if not title:
                 continue
+            rows += 1
             d = parse_date(col("date"))
             if d and d < since:
                 continue
@@ -76,6 +77,8 @@ class _DgftListing(Source):
             seen.add(key)
             items.append(self.item(title=title.rstrip(" ."), date=d, url=link, doc_type=self.doc_type,
                                    ref_no=f"{self.label} {num}".strip() if num else "", pdf_url=pdf))
+        if not rows:
+            raise RuntimeError(f"DGFT {self.opt}: listing table is empty")
         return items
 
 

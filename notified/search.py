@@ -120,6 +120,13 @@ class PdfIndex:
         if body:
             self.db.execute("INSERT INTO pdf_fts(rowid, body) VALUES (?, ?)", (cur.lastrowid, body))
 
+    def forget(self, uids: list[str]):
+        """Drop the indexed text of these items (it came from another item's PDF)."""
+        for uid in uids:
+            self._store(uid, "", "", 0, 0, "")
+            self.db.execute("DELETE FROM pdf_text WHERE uid=?", (uid,))
+        self.db.commit()
+
     def pending(self, rows: list[dict]) -> list[tuple[dict, Path, int]]:
         done = {u: (p, s) for u, p, s in self.db.execute("SELECT uid, path, size FROM pdf_text")}
         out = []
@@ -162,9 +169,9 @@ class PdfIndex:
                 log.warning("index store failed %s: %s", p, e)
                 status = "error"
                 self._store(r["uid"], "", str(p), size, pages, status)
+            self.db.commit()  # each time: reading the next PDF can take long, and stamps must be saveable meanwhile
             ok += status == "ok"
             if n % 10 == 0 or n == len(todo):
-                self.db.commit()
                 say(f"  Indexing PDFs {n}/{len(todo)}")
         self.db.commit()
         return ok
@@ -177,7 +184,11 @@ class PdfIndex:
         tiers = _query_tiers(query)
         if not tiers:
             return []
-        self._sync_titles()
+        try:
+            self._sync_titles()
+        except sqlite3.OperationalError as e:  # someone is writing: search what is indexed already
+            log.info("titles not synced: %s", e)
+            self.db.rollback()
         hits: dict[str, dict] = {}
         for tier, q in enumerate(tiers):
             try:

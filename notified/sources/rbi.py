@@ -89,12 +89,21 @@ class _MonthlyListing(Source):
         s, r = http.soup(url)
         form = {i["name"]: i.get("value", "") for i in s.select("form input[name]")
                 if i.get("type") not in ("submit", "button", "image")}
+        read, last = 0, None
         for y, m in _months_back(since):
             data = dict(form, hdnYear=str(y), hdnMonth=str(m))
             data["UsrFontCntr$btn"] = ""
-            resp = http.post(url, data=data)
-            resp.raise_for_status()
+            try:
+                resp = http.post(url, data=data)
+                resp.raise_for_status()
+            except Exception as e:  # noqa: BLE001 - keep the months that could be read
+                self.problem(f"{m:02d}/{y}", e)
+                last = e
+                continue
+            read += 1
             yield resp.text, url
+        if not read:
+            raise last
 
     def _rss_refs(self) -> dict[str, tuple[str, str]]:
         """Map item page URL -> (ref_no, pdf_url) from the RSS feed (best effort)."""
@@ -120,9 +129,11 @@ class _MonthlyListing(Source):
 
     def fetch(self, since: date):
         refs = self._rss_refs()
-        items, seen = [], set()
+        items, seen, months, rows = [], set(), 0, 0
         for html, page_url in self._month_pages(since):
+            months += 1
             for d, title, url, pdf in _parse_listing(html, page_url):
+                rows += 1
                 if d and d < since:
                     continue
                 k = _key(url)
@@ -132,6 +143,8 @@ class _MonthlyListing(Source):
                 ref, rss_pdf = refs.get(k, ("", ""))
                 items.append(self.item(title=title, date=d, url=url, doc_type=self.doc_type,
                                        ref_no=ref, pdf_url=pdf or rss_pdf))
+        if not rows and months > 1:   # on the 1st the current month alone can be empty; two months never are
+            raise RuntimeError(f"RBI {self.page}: no entries in {months} months (layout changed?)")
         return items
 
 
@@ -210,8 +223,14 @@ class RBIMaster(Source):
                 r.raise_for_status()
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
+                self.problem(dtype + "s", e)
                 continue
-            for d, title, link, pdf in _parse_listing(r.text, url):
+            rows = list(_parse_listing(r.text, url))
+            if not rows:
+                errors.append(RuntimeError(f"RBI {dtype}s: listing has no entries (layout changed?)"))
+                self.problem(f"{dtype}s: listing has no entries")
+                continue
+            for d, title, link, pdf in rows:
                 m = _UPDATED.search(title)
                 upd = find_date(m.group(1)) if m else None
                 if upd and (d is None or upd > d):

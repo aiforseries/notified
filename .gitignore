@@ -17,3 +17,4 @@ history.db
 /tag_rules.json
 /.tag_rules.shipped
 health.md
+health.json

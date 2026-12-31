@@ -28,9 +28,15 @@ class IcaiAnnouncements(Source):
         items, seen = [], set()
         for page in range(1, self.max_pages + 1):
             url = self.homepage if page == 1 else f"{self.homepage}/{page}"
-            b, _ = http.soup(url)
-            lis = b.select("ul.list-group li.list-group-item")
-            if not lis:
+            try:
+                b, _ = http.soup(url)
+                lis = b.select("ul.list-group li.list-group-item")
+                if not lis:   # the archive goes back years, so this is never simply the end
+                    raise RuntimeError(f"ICAI listing has no entries: {url}")
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"page {page}", e)
                 break
             oldest = None
             for li in lis:
@@ -56,6 +62,8 @@ class IcaiAnnouncements(Source):
                                        pdf_url=link if link.lower().endswith(".pdf") else ""))
             if oldest and oldest < since:
                 break
+        else:
+            self.problem(f"more than {self.max_pages} pages; the oldest were not read")
         return items
 
     def resolve_pdf(self, item):
@@ -67,42 +75,107 @@ class IcaiAnnouncements(Source):
 
 
 class IcaiOpenExposureDrafts(Source):
-    """Board-wise pages listing exposure drafts currently open for comment (undated; title carries the deadline)."""
+    """Exposure drafts currently open for comment (undated; the title carries the deadline where ICAI gives one).
+
+    The directory page links to one page per board. A board page lists its drafts either in a table (title | last
+    date) or as plain links, sometimes one page further down ("Exposure Drafts of Indian Accounting Standards").
+    ICAI comments out drafts whose period is over, so with nothing open these pages are properly empty."""
     id = "icai_exposure_drafts"
     regulator = "ICAI"
     name = "ICAI - Exposure Drafts open for comment"
     group = "ICAI & Audit"
     homepage = f"{ICAI}/category/list-of-exposure-drafts"
+    max_depth = 4
+
+    _DEADLINE_RX = re.compile(r"\(?\s*(?:comments?\s+(?:to be \w+\s+)?by|last date (?:for|of) comments?\s*:?)\s*([^)]+)\)?\s*$",
+                              re.I)
+    # Links that may lead to a further list rather than to a draft; only reading the page tells them apart...
+    _MAYBE_LIST_RX = re.compile(r"exposure\s+drafts\b|documents\b|/post/\d+$", re.I)
+    # ...except these, which are never the title of one draft.
+    _LIST_RX = re.compile(r"^exposure\s+drafts\b|\bdocuments\s+issued\s+for\s+comments?\b", re.I)
+    _COMMENT_FORM_RX = re.compile(r"^(?:#|mailto:|javascript:)|/comments/|forms\.gle|docs\.google\.com/forms", re.I)
+    _GENERIC_RX = re.compile(r"^(?:click|here|download|view|read|pdf|link)\b", re.I)
+
+    @staticmethod
+    def _url(base: str, href: str) -> str:
+        # post.html?post_id=N only redirects to /post/N, over plain http
+        return re.sub(r"/post\.html\?post_id=(\d+)", r"/post/\1", http.absolute(base, href))
+
+    def _read(self, b, url: str) -> tuple[list, list, bool]:
+        """(drafts, links to look behind, is this page a list?) of one page. Both are (title, deadline text, link)."""
+        drafts, further, is_list = [], [], False
+        for a in b.select("table a[href]"):
+            if self._COMMENT_FORM_RX.search(a["href"]):   # every draft's own page links to these
+                continue
+            title, link = _clean(a.get_text(" ")), self._url(url, a["href"])
+            if re.match(r"archives?\b", title, re.I):
+                is_list = True
+                continue
+            cell, tr = a.find_parent("td"), a.find_parent("tr")
+            others = [td for td in (tr.find_all("td", recursive=False) if tr else []) if td is not cell]
+            if not title or self._GENERIC_RX.match(title):   # "Click here": the words around it name the draft
+                title = _clean((a.find_parent("li") or tr or a).get_text(" ")) or link
+            texts = [_clean(td.get_text(" ")) for td in others]
+            deadline = next((t for t in reversed(texts) if parse_date(t)), "")
+            m = None if deadline else self._DEADLINE_RX.search(title)
+            if m:
+                title, deadline = title[: m.start()].rstrip(" ,-"), _clean(m.group(1))
+            is_list = is_list or bool(deadline or a.find_parent("li"))
+            entry = (title, deadline, link)
+            page = link.startswith(f"{ICAI}/post/") or link.startswith(f"{ICAI}/category/")
+            if page and not others and (self._MAYBE_LIST_RX.search(title) or self._MAYBE_LIST_RX.search(link)):
+                further.append(entry)
+            else:
+                drafts.append(entry)
+        return drafts, further, is_list
 
     def fetch(self, since: date):
         b, _ = http.soup(self.homepage)
-        boards = {}
-        for a in b.find_all("a", href=re.compile(r"/post/.*exposure", re.I)):
-            boards[http.absolute(ICAI + "/", a["href"])] = _clean(a.get_text(" "))
-        items = []
-        for url, board_title in boards.items():
-            board = re.sub(r"^Exposure Drafts?\s+(of .*?\s+)?issued by\s+(the\s+)?", "", board_title, flags=re.I)
-            try:
-                pb, _ = http.soup(url)
-            except Exception:  # noqa: BLE001 - one bad board page shouldn't drop the rest
-                continue
-            for tr in pb.find_all("tr"):
-                tds = tr.find_all("td")
-                a = tr.find("a", href=True)
-                if len(tds) < 2 or not a:
+        level = {}
+        for a in b.find_all("a", href=re.compile(r"/post/.*(exposure|exp-draft|-ed-)", re.I)):
+            level[self._url(ICAI + "/", a["href"])] = (_clean(a.get_text(" ")), "", "")
+        if not level and "exposure draft" not in _clean(b.get_text(" ")).lower():
+            raise RuntimeError("ICAI exposure draft directory not found (layout changed?)")
+        items, seen, visited, last = [], set(), set(), None
+
+        def add(title, deadline_txt, link, board):
+            deadline = parse_date(deadline_txt)
+            if link in seen or (deadline and deadline < date.today()):
+                return
+            seen.add(link)
+            items.append(self.item(
+                title=f"{title} (comments by {deadline_txt})" if deadline_txt else title,
+                date=None, url=link, doc_type="Exposure Draft", ref_no=board,
+                pdf_url=link if link.lower().endswith(".pdf") else ""))
+
+        asked = read = 0
+        for _ in range(self.max_depth):
+            queue, level = level, {}
+            for url, (title, deadline, board) in queue.items():
+                if url in visited:
                     continue
-                title = _clean(a.get_text(" "))
-                deadline_txt = _clean(tds[-1].get_text(" "))
-                if not title or title.lower().startswith("exposure draft"):
+                visited.add(url)
+                name = re.sub(r"^Exposure Drafts?\s+(of .*?\s+)?issued by\s+(the\s+)?", "", title, flags=re.I)
+                asked += 1
+                try:
+                    pb, _ = http.soup(url)
+                except Exception as e:  # noqa: BLE001 - one bad page shouldn't drop the rest
+                    self.problem(name, e)
+                    last = e
                     continue
-                link = http.absolute(url, a["href"])
-                deadline = parse_date(deadline_txt)
-                if deadline and deadline < date.today():
-                    continue
-                items.append(self.item(
-                    title=f"{title} (comments by {deadline_txt})" if deadline_txt else title,
-                    date=None, url=link, doc_type="Exposure Draft", ref_no=board,
-                    pdf_url=link if link.lower().endswith(".pdf") else ""))
+                read += 1
+                drafts, further, is_list = self._read(pb, url)
+                if not is_list and not self._LIST_RX.search(title):
+                    add(title, deadline, url, board)   # not a list after all: the page is the draft
+                for d in drafts:
+                    add(*d, board or name)
+                for t, d, link in further:
+                    level.setdefault(link, (t, d, board or name))
+        for url, (title, _, _) in level.items():
+            if url not in visited:
+                self.problem(f"{title}: listed too deep to be read")
+        if asked and not read:
+            raise last or RuntimeError("no ICAI exposure draft page could be read")
         return items
 
 
@@ -110,6 +183,7 @@ class _NfraCategory(Source):
     regulator = "NFRA"
     group = "ICAI & Audit"
     slug = ""
+    also: tuple[tuple[str, str], ...] = ()   # (slug, doc_type) of further categories read into the same source
     doc_type = ""
     max_pages = 5
 
@@ -118,17 +192,27 @@ class _NfraCategory(Source):
         return f"{NFRA}/document-category/{self.slug}/"
 
     def fetch(self, since: date):
+        items = self._listing(self.homepage, since, self.doc_type)
+        for slug, doc_type in self.also:
+            try:
+                items += self._listing(f"{NFRA}/document-category/{slug}/", since, doc_type)
+            except Exception as e:  # noqa: BLE001 - keep what the other categories gave
+                self.problem(f"{doc_type}s", e)
+        return items
+
+    def _listing(self, base: str, since: date, doc_type: str) -> list:
         items, seen = [], set()
         for page in range(1, self.max_pages + 1):
-            url = self.homepage if page == 1 else f"{self.homepage}page/{page}/"
+            url = base if page == 1 else f"{base}page/{page}/"   # page N is only asked for when page N-1 links to it
             try:
                 b, _ = http.soup(url)
-            except Exception:
+                rows = [tr for tr in b.find_all("tr") if tr.find("td")]
+                if not rows:
+                    raise RuntimeError(f"NFRA listing has no table rows: {url}")
+            except Exception as e:  # noqa: BLE001
                 if page == 1:
                     raise
-                break
-            rows = [tr for tr in b.find_all("tr") if tr.find("td")]
-            if not rows:
+                self.problem(f"{doc_type}s page {page}", e)
                 break
             oldest = None
             for tr in rows:
@@ -149,10 +233,12 @@ class _NfraCategory(Source):
                     oldest = d if oldest is None else min(oldest, d)
                 if d and d < since:
                     continue
-                items.append(self.item(title=title, date=d, url=link, doc_type=self.doc_type,
+                items.append(self.item(title=title, date=d, url=link, doc_type=doc_type,
                                        pdf_url=link if pdf else ""))
             if (oldest and oldest < since) or not b.find("a", href=re.compile(rf"/page/{page + 1}/?$")):
                 break
+        else:
+            self.problem(f"more than {self.max_pages} pages of {doc_type}s; the oldest were not read")
         return items
 
 
@@ -170,6 +256,9 @@ class NfraConsultation(_NfraCategory):
 
 class NfraInspection(_NfraCategory):
     id, name, slug, doc_type = "nfra_inspection", "NFRA - Inspection / AQR Reports", "inspection-reports", "Inspection Report"
+    also = (("audit-quality-review-aqr-report", "AQR Report"),
+            ("financial-reporting-quality-review-frqr-report", "FRQR Report"),
+            ("inspection-guidelines", "Guidelines"))
 
 
 class NfraPress(_NfraCategory):
@@ -206,7 +295,8 @@ class IcaiCommittees(Source):
         for listing in ("standing", "non-standing"):
             try:
                 b, _ = http.soup(f"{ICAI}/category/{listing}")
-            except Exception:  # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
+                self.problem(f"{listing} committees", e)
                 continue
             for a in b.find_all("a", href=re.compile(r"/category/[a-z0-9-]+(committee|board|group)[a-z0-9-]*/?$")):
                 slug = a["href"].rstrip("/").rsplit("/", 1)[-1]
@@ -217,15 +307,18 @@ class IcaiCommittees(Source):
         return out
 
     def fetch(self, since: date):
-        items, seen = [], set()
+        items, seen, boxes, last = [], set(), 0, None
         for slug, committee in self._committees().items():
             try:
                 b, _ = http.soup(f"{ICAI}/category/{slug}")
-            except Exception:  # noqa: BLE001 - one committee page down shouldn't drop the rest
+            except Exception as e:  # noqa: BLE001 - one committee page down shouldn't drop the rest
+                self.problem(committee, e)
+                last = e
                 continue
             box = b.select_one("ul.announcement_member")  # the committee's "What's New" list
             if not box:
                 continue
+            boxes += 1
             for a in box.find_all("a", href=True):
                 text = _clean(a.get_text(" "))
                 if len(text) < 15:
@@ -246,6 +339,8 @@ class IcaiCommittees(Source):
                 seen.add(key)
                 items.append(self.item(title=title, date=d, url=link, doc_type="Announcement", ref_no=committee,
                                        pdf_url=link if link.lower().endswith(".pdf") else ""))
+        if not boxes:
+            raise last or RuntimeError("no What's New list on any ICAI committee page (layout changed?)")
         return items
 
     def resolve_pdf(self, item):

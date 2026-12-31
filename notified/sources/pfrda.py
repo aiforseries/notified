@@ -33,14 +33,21 @@ class _PfrdaListing(Source):
         return f"{PFRDA}/regulatory-framework/{self.path}"
 
     def fetch(self, since: date):
-        items, seen = [], set()
+        items, seen, full = [], set(), True
         for page in range(1, MAX_PAGES + 1):
-            b, _ = http.soup(self.homepage, params={"delta": str(DELTA), "start": str(page)})
-            cards = b.select("div.basic-card")
-            if not cards:
-                if page == 1:
+            try:
+                b, _ = http.soup(self.homepage, params={"delta": str(DELTA), "start": str(page)})
+                cards = b.select("div.basic-card")
+                if not cards and full:   # after a short page an empty one is just the end
                     raise RuntimeError(f"PFRDA {self.path}: no listing cards found (page layout changed?)")
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"page {page}", e)
                 break
+            if not cards:
+                break
+            full = len(cards) >= DELTA
             new, oldest = 0, None
             for c in cards:
                 a = c.find("a", href=True)
@@ -68,6 +75,8 @@ class _PfrdaListing(Source):
                                        pdf_url=link if link.lower().endswith(".pdf") else ""))
             if not new or (oldest and oldest < since):
                 break
+        else:
+            self.problem(f"more than {MAX_PAGES} pages; the oldest were not read")
         return items
 
     def resolve_pdf(self, item):

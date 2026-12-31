@@ -15,6 +15,8 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 
+from .tagger import NOISE_TAGS
+
 REF_DAYS = 10
 TITLE_DAYS = 5
 TITLE_MIN_RATIO = 92.0
@@ -263,6 +265,9 @@ def merge_duplicates(rows: list[dict]) -> list[dict]:
             for f in ("ref_no", "pdf_url", "local_pdf"):
                 if not prim.get(f) and r.get(f):
                     prim[f] = r[f]
+        # A noise tag hides the row, so a press release about a conference must not hide the notification it cites.
+        if any(not set(r.get("tags") or []) & set(NOISE_TAGS) for r in ranked):
+            tags = [t for t in tags if t not in NOISE_TAGS]
         prim["tags"] = tags
         prim["also"] = [{k: r.get(k, "") for k in ("source_id", "regulator", "url", "pdf_url", "ref_no", "uid")}
                         for r in ranked[1:]]

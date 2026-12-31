@@ -48,10 +48,14 @@ class _IfscaListing(Source):
     def fetch(self, since: date):
         items, seen = [], set()
         for page in range(1, MAX_PAGES + 1):
-            rows = self._page(page)
-            if not rows:
-                if page == 1:
+            try:
+                rows = self._page(page)
+                if not rows:
                     raise RuntimeError("IFSCA listing returned no rows (EncryptedId may have changed)")
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"page {page}", e)
                 break
             oldest, new = None, 0
             for x in rows:
@@ -81,6 +85,8 @@ class _IfscaListing(Source):
             total_pages = ((rows[0].get("PaginationRequest") or {}).get("TotalPage") or 0)
             if total_pages and page >= total_pages:
                 break
+        else:
+            self.problem(f"more than {MAX_PAGES} pages; the oldest were not read")
         return items
 
 

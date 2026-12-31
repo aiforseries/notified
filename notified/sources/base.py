@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 from datetime import date
 
 from ..models import Item
+
+log = logging.getLogger(__name__)
 
 
 class Source:
@@ -12,7 +15,9 @@ class Source:
       * return Items dated on/after `since` (items with unknown date may be included),
       * stop paginating once it passes `since` (be polite to govt servers),
       * raise an exception on total failure (the runner records it per-source;
-        one broken site never stops the others).
+        one broken site never stops the others). An empty list means "I read the listing and nothing is in
+        range"; a page without its listing is a failure, never an empty result,
+      * call self.problem() when part of the source could not be read but the rest is worth keeping.
     """
     id: str = ""            # unique snake_case id, e.g. "sebi_circulars"
     regulator: str = ""     # short label shown in UI/Excel, e.g. "SEBI"
@@ -23,6 +28,15 @@ class Source:
     # True for "What's New"-style lists whose posts carry no date: the first run keeps only undated items that
     # mention the current year and remembers the rest; later runs show undated items that are new since then.
     undated_baseline: bool = False
+    note: str = ""          # a known limit of this source, shown beside it in the app
+
+    def __init__(self):
+        self.problems: list[str] = []   # parts the last fetch() could not read
+
+    def problem(self, what: str, error: Exception | str = "") -> None:
+        detail = f"{type(error).__name__}: {str(error)[:120]}" if isinstance(error, Exception) else error
+        self.problems.append(f"{what}: {detail}" if detail else what)
+        log.warning("%s incomplete: %s", self.id, self.problems[-1])
 
     def fetch(self, since: date) -> list[Item]:
         raise NotImplementedError

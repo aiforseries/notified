@@ -9,4 +9,5 @@ FILE_TABS = {
     "MeitY": ("#4B4F9A", "#9EA2E8"), "MoF": ("#6A6A6A", "#ABABAB"), "IBBI": ("#5E4B8A", "#AE9BDB"),
     "IFSCA": ("#2E7A7A", "#74C6C6"), "ICSI": ("#7A3B3B", "#D58888"), "CCI": ("#4F6A86", "#9CB6D2"),
     "IRDAI": ("#3F7A5A", "#86C9A4"), "PFRDA": ("#7A5A2E", "#CFA975"),
+    "CERT-In": ("#3E5C76", "#93B4D1"),
 }

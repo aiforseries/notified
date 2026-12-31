@@ -1,0 +1,78 @@
+/* Sources, Digest and Settings. Builds on the variables and controls in app.css. */
+
+/* ---------- sources: a ledger with one row per source ---------- */
+.src-filters { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; }
+.src-cols, .sources .src { display: grid; grid-template-columns: 4px minmax(0, 1fr) 104px 88px 62px 36px; gap: 0 14px; align-items: center; }
+.src-cols {
+  margin-right: 10px; padding: 4px 10px 5px 0; font-size: 12px; color: var(--ink-2); /* the list below has a 10px scrollbar */
+  border-bottom: 1px solid var(--rule-strong);
+}
+.src-cols span:last-child { text-align: center; }
+.sources .group-head { padding-right: 10px; }
+.sources .src { padding: 6px 10px 6px 0; }
+.sources .src .name { overflow: hidden; }
+.sources .src .name > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sources .src .name small { color: var(--ink-2); flex: 0 100 auto; min-width: 3em; }
+.sources .src .name i { font-style: normal; }
+.sources .src .hv { white-space: nowrap; }
+.sources .src .when { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sources .src .linkish { color: var(--ink-2); text-decoration-color: var(--rule-strong); }
+.sources .src:hover .linkish, .sources .src .linkish:focus-visible { color: var(--green); text-decoration-color: currentColor; }
+.sources .src.is-off .name > span:first-child, .sources .src.is-off .when { color: var(--ink-2); }
+.sources .src .tab { grid-row: 1 / span var(--lines); }
+.sources .src-err { grid-column: 2 / 5; margin: 2px 0 1px; font-size: 12.5px; color: var(--danger); }
+.sources .src.is-partial .src-err { color: var(--amber); }
+.sources .src-note { grid-column: 2 / 5; margin: 2px 0 1px; font-size: 12.5px; color: var(--ink-2); }
+.sources .src.is-failing .linkish { color: var(--green); text-decoration-color: currentColor; }
+.nav-item .nav-count.is-bad { color: var(--danger); font-weight: 600; }
+.src-empty { padding: 72px 20px; text-align: center; color: var(--ink-2); }
+.src-empty h3 { margin: 0 0 8px; font: 600 18px var(--display); color: var(--ink); }
+.src-empty p { margin: 0 auto; max-width: 46ch; }
+
+/* ---------- digest: the form, and beside it the contents page it will produce ---------- */
+.digest { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 560px) minmax(220px, 320px); gap: 44px; align-items: start; padding: 4px 24px 30px 4px; margin-left: -4px; }
+.digest-form { min-width: 0; }
+.digest-form legend { margin-bottom: 6px; }
+.digest .field .seg { align-self: flex-start; max-width: 100%; }
+.digest-preview { position: sticky; top: 0; border-left: 1px solid var(--rule-strong); padding: 0 0 8px 24px; min-height: 260px; color: var(--ink-2); font-size: 13px; }
+.digest-preview h2 { margin: 0; font: 400 21px/1.3 var(--serif); color: var(--ink); }
+.digest-preview p { margin: 4px 0 14px; }
+.toc { list-style: none; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--rule-strong); }
+.toc li { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; color: var(--ink); }
+.toc i { flex: 1; min-width: 12px; border-bottom: 1px dotted var(--ink-3); transform: translateY(-3px); }
+.toc b { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- settings ---------- */
+.set-group { margin-bottom: 26px; }
+.set-group h2 { margin: 0; padding-bottom: 8px; font: 600 15px var(--display); border-bottom: 1px solid var(--rule-strong); }
+.set-group .setting:last-child { border-bottom: 0; }
+.setting-ctl.wrap { flex-wrap: wrap; justify-content: flex-end; }
+.settings .setting p { max-width: 64ch; }
+.settings .linkish { font-size: inherit; }
+.watch { padding-top: 12px; }
+.watch p { margin: 0; font-size: 13px; color: var(--ink-2); max-width: 72ch; }
+.watch-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
+.terms { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 12px 0 0; padding: 2px; max-height: 232px; overflow-y: auto; } /* some seven rows, then it scrolls */
+.watch-head + .terms { margin-top: 8px; border-block: 1px solid var(--rule); padding-block: 8px; }
+.term { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--violet); border-radius: 5px; color: var(--violet); font-size: 13px; font-weight: 600; padding-left: 9px; }
+.term span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; background: none; border-radius: 4px; }
+.term button:hover { background: var(--violet-wash); }
+.term svg { width: 11px; height: 11px; stroke: currentColor; stroke-width: 1.6; fill: none; }
+.watch-add { display: flex; gap: 8px; margin-top: 12px; max-width: 460px; }
+.watch-add input { flex: 1; min-width: 0; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); background: var(--sheet); padding: 6px 10px; font-size: 14px; }
+.watch-add input:focus { outline: none; border-color: var(--green); box-shadow: 0 0 0 3px var(--green-wash); }
+.watch .watch-status.is-bad { color: var(--danger); }
+.watch .watch-status { min-height: 19px; margin-top: 6px; font-size: 12.5px; }
+
+@media (max-width: 1100px) {
+  .digest { grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; padding-right: 10px; }
+  .digest-preview { padding-left: 18px; }
+  .digest .seg button { padding-inline: 8px; }
+  .digest .field { margin-bottom: 12px; }
+  .sources .src .name i { display: none; }
+}
+
+.digest-notes { margin: 2px 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
+.digest-notes b { display: block; font-weight: 600; }
+.digest-notes small { color: var(--ink-2); font-size: 12px; }

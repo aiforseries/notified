@@ -79,17 +79,27 @@ class _MoLEBase(Source):
             q = {"per_page": self.per_page, "page": page, "orderby": "date", "order": "desc",
                  "_fields": "id,date,link,title,acf,documents_category,cd_category"}
             q.update(params or {})
-            r = http.get(_MOLE_API + ptype, params=q)
-            if r.status_code == 400 and page > 1:  # past the last page
+            try:
+                r = http.get(_MOLE_API + ptype, params=q)
+                if r.status_code == 400 and page > 1:  # past the last page
+                    break
+                r.raise_for_status()
+                rows = r.json()
+                if not isinstance(rows, list):
+                    raise RuntimeError(f"unexpected answer: {str(rows)[:80]}")
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"{ptype} page {page}", e)
                 break
-            r.raise_for_status()
-            rows = r.json()
-            if not isinstance(rows, list) or not rows:
+            if not rows:
                 break
             out.extend(rows)
             last = (rows[-1].get("date") or "")[:10]
             if len(rows) < self.per_page or (last and _ymd(last) and _ymd(last) < since):
                 break
+        else:
+            self.problem(f"{ptype}: more than {self.max_pages} pages; the oldest were not read")
         return out
 
     @staticmethod
@@ -182,7 +192,7 @@ class MoLENotifications(_MoLEBase):
                 rows += [(r, dtype) for r in self._collect(ptype, since, params)]
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
-                log.warning("MoLE %s failed: %s", ptype, e)
+                self.problem(ptype, e)
         if len(errors) == 3:
             raise errors[0]
         items = self._build(rows, since, skip_noise=True)
@@ -222,13 +232,21 @@ class EPFOCirculars(Source):
         items = []
         for page in range(1, 6):
             url = self.notices_feed + (f"&paged={page}" if page > 1 else "")
-            r = http.get(url)
-            if r.status_code == 404 and page > 1:
+            try:
+                r = http.get(url)
+                if r.status_code == 404 and page > 1:
+                    break
+                r.raise_for_status()
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"notices page {page}", e)
                 break
-            r.raise_for_status()
             x = BeautifulSoup(r.content, "xml")
             entries = x.find_all("item")
             if not entries:
+                if page == 1:
+                    raise RuntimeError("EPFO notices feed is empty (feed changed?)")
                 break
             oldest = None
             for it in entries:
@@ -256,7 +274,10 @@ class EPFOCirculars(Source):
     def _circulars(self, since: date) -> list:
         s, r = http.soup(self.homepage, timeout=90)
         items = []
-        for box in s.select("div.download-box"):
+        boxes = s.select("div.download-box")
+        if not boxes:
+            raise RuntimeError("EPFO circulars page has no entries (layout changed?)")
+        for box in boxes:
             h = box.select_one(".download-title") or box.find(["h3", "h4"])
             title = _clean(h.get_text(" ")) if h else ""
             if not title:
@@ -286,7 +307,7 @@ class EPFOCirculars(Source):
                 items += fn(since)
             except Exception as e:  # noqa: BLE001
                 errors.append(e)
-                log.warning("EPFO %s failed: %s", fn.__name__, e)
+                self.problem(fn.__name__.strip("_"), e)
         if len(errors) == 2:
             raise errors[0]
         seen, out = set(), []
@@ -325,9 +346,17 @@ class ESICCirculars(Source):
         items, seen = [], set()
         for page in range(1, self.max_pages + 1):
             url = self.homepage if page == 1 else f"{self.homepage}/index/page:{page}"
-            s, r = http.soup(url)
+            try:
+                s, r = http.soup(url)
+            except Exception as e:  # noqa: BLE001
+                if page == 1:
+                    raise
+                self.problem(f"page {page}", e)
+                break
             rows = [tr for tr in s.select("table tr") if len(tr.find_all("td")) >= 5]
             if not rows:
+                if page == 1:
+                    raise RuntimeError("ESIC circulars table not found (layout changed?)")
                 break
             oldest = None
             for tr in rows:

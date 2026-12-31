@@ -34,6 +34,7 @@ DEFAULT_EXCLUDE = ("Students / Exams", "Internal / Admin", "Enforcement news", "
 OTHER = "Other updates"
 DISCLAIMER = "Compiled from official regulator websites by Notified. Refer to the official document before acting."
 ACTION = "Relevant - action needed"
+NOT_RELEVANT = "Not relevant"
 
 # print palette: the app's ledger ink on white paper
 INK = (0x1D, 0x2A, 0x33)
@@ -91,6 +92,19 @@ def _in_period(r: dict, since: date, until: date) -> bool:
     return bool(fs) and since <= fs.date() <= until
 
 
+def _iso(s: str) -> date | None:
+    try:
+        return date.fromisoformat(s)
+    except ValueError:
+        return None
+
+
+def _user(r: dict, user_cols: dict) -> dict[str, str]:
+    """The team's columns for an entry; for a merged one, the first of its duplicates with a value in each column."""
+    found = [user_cols[u] for u in r.get("member_uids") or [r.get("uid")] if user_cols.get(u)]
+    return {c: next((v for f in found if (v := str(f.get(c) or "").strip())), "") for c in ("Status", "Owner", "Notes", "Due")}
+
+
 def _topic(tags: list[str]) -> str:
     pro = [t for t in tags if t not in FLAG_TAGS]
     for t in pro:
@@ -118,9 +132,10 @@ def _words(n: int) -> str:
 
 
 class _Doc(FPDF):
-    def __init__(self, running_head: str):
+    def __init__(self, running_head: str, total_pages: int = 0):
         super().__init__(format="A4", unit="mm")
         self.running_head = running_head
+        self.total_pages = total_pages
         self.set_margins(20, 18, 20)
         self.set_auto_page_break(False)
         self.c_margin = 0
@@ -213,7 +228,7 @@ class _Doc(FPDF):
         self.set_xy(self.l_margin, y)
         self.use("sans", 7, INK3)
         self.cell(self.epw - 24, 4, self.safe(DISCLAIMER))
-        self.cell(24, 4, f"Page {self.page_no()} of {{nb}}", align="R")
+        self.cell(24, 4, f"Page {self.page_no()} of {self.total_pages}", align="R")
 
     def hline(self, y: float, color=RULE, width: float = 0.2, x1: float | None = None, x2: float | None = None):
         self.set_draw_color(*color)
@@ -232,9 +247,35 @@ class _Doc(FPDF):
 # ---------------------------------------------------------------------------------------------------------
 def build_digest(rows: list[dict], since: date, until: date, out_path: Path, *, title: str = "Regulatory Update",
                  subtitle: str = "", exclude_tags=DEFAULT_EXCLUDE, include_regulators: list[str] | None = None,
-                 user_cols: dict | None = None, rules_file: Path | None = None) -> Path:
-    """Write the digest PDF. `rows` are Store.all_rows() dicts; `user_cols` maps uid -> {Status, Owner, Notes}
-    (team flags and notes); `rules_file` re-applies the user's current topic rules."""
+                 user_cols: dict | None = None, rules_file: Path | None = None, only: str = "all",
+                 notes: bool = False) -> Path:
+    """Write the digest PDF. `rows` are Store.all_rows() dicts; `user_cols` maps uid -> {Status, Owner, Notes, Due}
+    (team flags, notes and due dates); `rules_file` re-applies the user's current topic rules; `only` and `notes` see select()."""
+    ctx = select(rows, since, until, include_regulators, only, user_cols, rules_file, exclude_tags, notes)
+    ctx.update(title=title, subtitle=subtitle)
+    draft = _render(ctx, None)  # two passes: this one finds each section's page and the page count for the second
+    pdf = _render(ctx, draft.section_pages, draft.page_no())
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    pdf.output(str(out_path))
+    return out_path
+
+
+def preview(rows: list[dict], since: date, until: date, include_regulators: list[str] | None = None, only: str = "all",
+            user_cols: dict | None = None, rules_file: Path | None = None) -> dict:
+    """What build_digest would print for the same choices, as counts: {total, key, deadlines, topics: [{name, count}]}."""
+    c = select(rows, since, until, include_regulators, only, user_cols, rules_file)
+    return {"total": len(c["items"]), "key": len(c["key_changes"]), "deadlines": len(c["deadlines"]),
+            "topics": [{"name": t, "count": len(c["groups"][t])} for t in c["order"]]}
+
+
+def select(rows: list[dict], since: date, until: date, include_regulators: list[str] | None = None, only: str = "all",
+           user_cols: dict | None = None, rules_file: Path | None = None, exclude_tags=DEFAULT_EXCLUDE,
+           notes: bool = False) -> dict:
+    """Choose and group the entries of a digest; the PDF and its preview both use this, so they cannot disagree.
+    only: "all", "key" (key changes, deadline notices and entries with a due date) or "action" (stamped Action).
+    Entries stamped Not relevant are always left out. `notes`: also print the team's owners and notes; off by default
+    because the digest usually goes to a client."""
     rows = [dict(r) for r in rows]
     for r in rows:  # titles stored before v0.3.1 may still end in a file name
         r["title"] = re.sub(r"\.pdf\s*$", "", r.get("title") or "", flags=re.I).strip()
@@ -251,51 +292,47 @@ def build_digest(rows: list[dict], since: date, until: date, out_path: Path, *, 
     regs = set(include_regulators) if include_regulators else None
     items = [r for r in rows if _in_period(r, since, until) and not exclude.intersection(r.get("tags") or [])
              and (regs is None or r.get("regulator") in regs)]
+    user_cols = user_cols or {}
+    for r in items:
+        r["user"] = u = _user(r, user_cols)
+        r["due"] = _iso(u["Due"])
+        if not notes:
+            u["Owner"] = u["Notes"] = ""
+    items = [r for r in items if r["user"]["Status"] != NOT_RELEVANT]
+    if only == "key":
+        items = [r for r in items if r["due"] or {"Key change", DEADLINE_TAG}.intersection(r.get("tags") or [])]
+    elif only == "action":
+        items = [r for r in items if r["user"]["Status"] == ACTION]
 
     def key(r: dict):
         fs = r.get("first_seen")
         return r.get("date") or (fs.date() if isinstance(fs, datetime) else date.min)
     items.sort(key=key, reverse=True)
 
-    user_cols = user_cols or {}
-
-    def user(r: dict) -> dict:
-        for u in r.get("member_uids") or [r.get("uid")]:
-            if user_cols.get(u):
-                return user_cols[u]
-        return {}
-
     groups: dict[str, list[dict]] = defaultdict(list)
     for r in items:
         groups[_topic(r.get("tags") or [])].append(r)
     extra = sorted((t for t in groups if t not in TOPIC_ORDER and t != OTHER), key=lambda t: -len(groups[t]))
     order = [t for t in TOPIC_ORDER if t in groups] + extra + ([OTHER] if OTHER in groups else [])
-    deadlines = [r for r in items if DEADLINE_TAG in (r.get("tags") or [])]
+    # by due date first; notices that move a deadline but carry no due date follow, newest first
+    deadlines = sorted((r for r in items if r["due"]), key=lambda r: r["due"])
+    deadlines += [r for r in items if not r["due"] and DEADLINE_TAG in (r.get("tags") or [])]
     key_changes = [r for r in items if "Key change" in (r.get("tags") or [])]
-    flagged = [r for r in items if user(r).get("Status") == ACTION or (user(r).get("Notes") or "").strip()]
-    flagged.sort(key=lambda r: user(r).get("Status") != ACTION)
-
-    ctx = dict(items=items, groups=groups, order=order, deadlines=deadlines, flagged=flagged, user=user,
-               key_changes=key_changes,
-               since=since, until=until, title=title, subtitle=subtitle)
-    # two passes: the first finds the page each section starts on, the second prints the contents with them
-    pages = _render(ctx, None).section_pages
-    pdf = _render(ctx, pages)
-    out_path = Path(out_path)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    pdf.output(str(out_path))
-    return out_path
+    flagged = [r for r in items if r["user"]["Status"] == ACTION or r["user"]["Notes"]]
+    flagged.sort(key=lambda r: (r["user"]["Status"] != ACTION, r["due"] or date.max))
+    return dict(items=items, groups=groups, order=order, deadlines=deadlines, flagged=flagged, key_changes=key_changes,
+                since=since, until=until, only=only)
 
 
-def _render(c: dict, toc_pages: dict | None) -> _Doc:
+def _render(c: dict, toc_pages: dict | None, total_pages: int = 0) -> _Doc:
     items, groups, order = c["items"], c["groups"], c["order"]
+    only = c["only"]
     period = period_text(c["since"], c["until"])
-    pdf = _Doc(f"{c['title']}   {period}")
+    pdf = _Doc(f"{c['title']}, {period}", total_pages)
     pdf.section_pages = {}
     pdf.set_title(f"{c['title']} – {period}")
     pdf.set_author("Notified")
     pdf.set_creator("Notified")
-    pdf.alias_nb_pages()
     pdf.add_page()
     L, W = pdf.l_margin, pdf.epw
 
@@ -322,17 +359,21 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
     pdf.multi_cell(W, 11, pdf.safe(c["title"]), align="L", new_x="LMARGIN", new_y="NEXT")
     pdf.set_x(L)
     pdf.use("sans", 11, INK2)
-    pdf.cell(W, 6, pdf.safe(period + (f"   {c['subtitle']}" if c["subtitle"] else "")), new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(W, 6, pdf.safe(period), new_x="LMARGIN", new_y="NEXT")
+    if c["subtitle"]:
+        pdf.multi_cell(W, 6, pdf.safe(c["subtitle"]), align="L", new_x="LMARGIN", new_y="NEXT")
 
     # ---------- lead paragraph ----------
     n = len(items)
     by_reg = Counter(r.get("regulator") or "Other" for r in items)
     if n:
         top = [t for t in sorted(order, key=lambda t: -len(groups[t])) if t != OTHER][:2]
-        lead = (f"This digest covers {n:,} update{'s' if n != 1 else ''} from {len(by_reg)} "
+        what = {"key": "key change or deadline notice" if n == 1 else "key changes and deadline notices",
+                "action": f"update{'s' if n != 1 else ''} marked for action"}.get(only, f"update{'s' if n != 1 else ''}")
+        lead = (f"This digest covers {n:,} {what} from {len(by_reg)} "
                 f"regulator{'s' if len(by_reg) != 1 else ''}, published between {long_date(c['since'])} and "
                 f"{long_date(c['until'])}.")
-        if top:
+        if top and len(groups[top[0]]) > 2:  # "busiest" means nothing for one or two notices
             lead += " The busiest area" + (f"s were {prose(top[0])} ({len(groups[top[0]])}) and {prose(top[1])} "
                                             f"({len(groups[top[1]])})." if len(top) > 1
                                             else f" was {prose(top[0])} ({len(groups[top[0]])}).")
@@ -340,14 +381,18 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
         if nk:
             lead += (f" {_words(nk).capitalize()} {'is a key change' if nk == 1 else 'are key changes'}: new or "
                      f"amended rules, directions, frameworks or standards.")
-        nd = len(c["deadlines"])
+        nd = sum(DEADLINE_TAG in (r.get("tags") or []) for r in c["deadlines"])
         if nd:
             lead += f" {_words(nd).capitalize()} {'notice changes' if nd == 1 else 'notices change'} a deadline or timeline."
+        dated = [r["due"] for r in c["deadlines"] if r["due"] and r["due"] >= date.today()]
+        if dated:
+            lead += f" The next due date is {long_date(dated[0])}."
         nf = len(c["flagged"])
-        if nf:
+        if nf and only != "action":
             lead += f" Your team has flagged {_words(nf)} for attention."
     else:
-        lead = f"No regulatory updates were found between {long_date(c['since'])} and {long_date(c['until'])}."
+        none = {"key": "No key changes or deadlines", "action": "No updates marked for action"}.get(only, "No regulatory updates")
+        lead = f"{none} were found between {long_date(c['since'])} and {long_date(c['until'])}."
     pdf.set_xy(L, pdf.get_y() + 7)
     pdf.use("serif", 12.5, INK)
     pdf.multi_cell(min(W, 150), 6.4, pdf.safe(lead), align="L", new_x="LMARGIN", new_y="NEXT")
@@ -363,15 +408,26 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
     TX = L + DATE_W + GAP
     TW = W - DATE_W - GAP
 
-    def meta_line(r: dict) -> list[tuple[str, tuple, str]]:
-        """[(text, colour, link)] pieces for the quiet line under a title."""
+    def due_colour(r: dict) -> tuple:
+        return DANGER if r["due"] < date.today() else AMBER
+
+    def note_text(r: dict) -> str:
+        u = r["user"]
+        return f"Note{' from ' + u['Owner'] if u['Owner'] else ''}: {u['Notes']}" if u["Notes"] else ""
+
+    def meta_line(r: dict, by_due: bool = False) -> list[tuple[str, tuple, str]]:
+        """[(text, colour, link)] pieces for the quiet line under a title. `by_due`: the margin already shows the due date."""
         dt, ref = (r.get("doc_type") or "").strip(), (r.get("ref_no") or "").strip()
         if dt and ref.lower().startswith(dt.lower()):
             dt = ""
         parts = [(p, INK2, "") for p in (dt, ref) if p]
         if "Key change" in (r.get("tags") or []):
             parts.insert(0, ("Key change", GREEN, ""))
-        if DEADLINE_TAG in (r.get("tags") or []):
+        if by_due:
+            parts.insert(0, (f"Published {short_date(r['date'])}" if r.get("date") else "Undated", INK2, ""))
+        elif r["due"]:
+            parts.insert(0, (f"Due {long_date(r['due'])}", due_colour(r), ""))
+        if DEADLINE_TAG in (r.get("tags") or []) and not r["due"]:
             parts.append(("Deadline or extension", AMBER, ""))
         also = [a.get("regulator") or a.get("source_id", "") for a in r.get("also") or []]
         if also:
@@ -380,23 +436,23 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
             parts.append(("PDF", GREEN, r["pdf_url"]))
         return parts
 
-    def entry_height(r: dict, with_note: bool) -> float:
+    def entry_height(r: dict, with_note: bool, stamp: str = "") -> float:
         h = pdf.text_height("serif", 10.4, TW, 5.0, r.get("title", ""))
         h += 4.6  # meta line
-        note = (c["user"](r).get("Notes") or "").strip() if with_note else ""
+        note = note_text(r) if with_note else ""
         if note:
-            h += 1.2 + pdf.text_height("sans", 8.4, TW, 4.2, "Note: " + note)
-        return max(h, 9.5) + 5.0
+            h += 1.2 + pdf.text_height("sans", 8.4, TW, 4.2, note)
+        return max(h, 14.0 if stamp else 9.5) + 5.0
 
-    def entry(r: dict, with_note: bool = False, stamp: str = ""):
-        h = entry_height(r, with_note)
+    def entry(r: dict, with_note: bool = False, stamp: str = "", by_due: bool = False):
+        h = entry_height(r, with_note, stamp)
         y = ensure(h)
         col = reg_colour(r.get("regulator", ""))
         pdf.set_fill_color(*col)
         pdf.rect(L, y + 0.6, 0.9, h - 5.4, style="F")
         pdf.set_xy(L + 3.2, y)
-        pdf.use("sb", 8.6, INK)
-        pdf.cell(DATE_W - 3, 4.8, short_date(r.get("date")))
+        pdf.use("sb", 8.6, due_colour(r) if by_due else INK)
+        pdf.cell(DATE_W - 3, 4.8, f"{short_date(r['due'])} {r['due']:%Y}" if by_due else short_date(r.get("date")))
         pdf.set_xy(L + 3.2, y + 4.4)
         pdf.use("sb", 8, col)
         pdf.cell(DATE_W - 3, 4.4, pdf.safe(r.get("regulator", "")))
@@ -412,7 +468,7 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
         pdf.use("serif", 10.4, INK)
         pdf.multi_cell(TW, 5.0, pdf.safe(r.get("title", "")), link=r.get("url") or "", align="L", new_x="LEFT", new_y="NEXT")
         x, my = TX, pdf.get_y() + 0.6
-        for i, (text, colr, link) in enumerate(meta_line(r)):
+        for i, (text, colr, link) in enumerate(meta_line(r, by_due)):
             text = pdf.safe(text)
             pdf.use("sb" if link else "sans", 7.9, colr)
             w = pdf.get_string_width(text)
@@ -424,15 +480,13 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
                 pdf.hline(my + 3.6, colr, 0.2, x, x + w)
             x += w + 4.5
         y2 = my + 4.6
-        note = (c["user"](r).get("Notes") or "").strip() if with_note else ""
+        note = note_text(r) if with_note else ""
         if note:
-            owner = (c["user"](r).get("Owner") or "").strip()
             pdf.set_xy(TX, y2 + 1.0)
             pdf.use("sans", 8.4, VIOLET)
-            pdf.multi_cell(TW, 4.2, pdf.safe(f"Note{(' from ' + owner) if owner else ''}: {note}"),
-                           align="L", new_x="LEFT", new_y="NEXT")
+            pdf.multi_cell(TW, 4.2, pdf.safe(note), align="L", new_x="LEFT", new_y="NEXT")
             y2 = pdf.get_y()
-        y_end = max(y2, y + 9.5) + 2.4
+        y_end = max(y2, y + (14.0 if stamp else 9.5)) + 2.4
         pdf.hline(y_end, RULE, 0.15, TX, L + W)
         pdf.set_y(y_end + 2.6)
 
@@ -449,9 +503,10 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
                        new_x="LEFT", new_y="NEXT")
         pdf.set_y(pdf.get_y() + 2.6)
 
-    def heading(text: str, right: str = "", size: float = 15, before: float = 9):
-        y = ensure(before + 12 + 14)
-        pdf.set_y(y + before)
+    def heading(text: str, right: str = "", size: float = 15, before: float = 9, first: float = 14):
+        """`first` is the height of what must stay on the same page as the heading."""
+        y = ensure(before + 12.5 + first)
+        pdf.set_y(y + (before if y > 22 or pdf.page_no() == 1 else 0))
         pdf.set_x(L)
         pdf.use("serif", size, INK, bold=True)
         pdf.cell(W * 0.75, 8, pdf.safe(text))
@@ -461,8 +516,25 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
         pdf.hline(pdf.get_y() + 9.5, INK, 0.45)
         pdf.set_y(pdf.get_y() + 12.5)
 
+    def subheading(text: str):
+        ensure(26)  # never leave it alone at the foot of a page
+        pdf.set_x(L)
+        pdf.use("sb", 8.6, INK2)
+        pdf.cell(W, 4.6, pdf.safe(text))
+        pdf.set_y(pdf.get_y() + 7)
+
+    def more(n: int, where: str):
+        if n > 0:
+            pdf.set_xy(TX, ensure(6))
+            pdf.use("sans", 8.4, INK3)
+            pdf.cell(TW, 5, f"{n} more {where if n > 1 else where.replace('appear', 'appears').replace('are ', 'is ')}.")
+            pdf.set_y(pdf.get_y() + 6)
+
+    def stamp(r: dict) -> str:
+        return "Action" if r["user"]["Status"] == ACTION else ""
+
     # ---------- contents ----------
-    if items:
+    if only == "all" and items or n >= 8:  # a short list needs no contents page
         rows_h = 6.4 * len(order)
         ensure(8 + 12.5 + rows_h)
         heading("Contents", size=13, before=8)
@@ -496,53 +568,59 @@ def _render(c: dict, toc_pages: dict | None) -> _Doc:
             pdf.set_y(y + 6.4)
 
     # ---------- flagged by the team ----------
-    if c["flagged"]:
-        heading("Flagged by your team", f"{len(c['flagged'])}", size=13, before=8)
+    # not repeated when the whole digest is the flagged list; its sections carry the notes instead
+    if c["flagged"] and only != "action":
+        heading("Flagged by your team", f"{len(c['flagged'])}", size=13, before=8,
+                first=entry_height(c["flagged"][0], True, stamp(c["flagged"][0])))
         for r in c["flagged"][:12]:
-            entry(r, with_note=True, stamp="Action" if c["user"](r).get("Status") == ACTION else "")
+            entry(r, with_note=True, stamp=stamp(r))
+        more(len(c["flagged"]) - 12, "appear in the sections below")
 
     # ---------- key changes ----------
-    if c["key_changes"]:
-        heading("Key changes", f"{len(c['key_changes'])}", size=13, before=8)
+    if c["key_changes"] and only == "all":
+        heading("Key changes", f"{len(c['key_changes'])}", size=13, before=8, first=entry_height(c["key_changes"][0], False))
         for r in c["key_changes"][:12]:
             entry(r)
-        if len(c["key_changes"]) > 12:
-            pdf.set_x(TX)
-            pdf.use("sans", 8.4, INK3)
-            pdf.cell(TW, 5, f"{len(c['key_changes']) - 12} more are marked in the sections below.")
-            pdf.set_y(pdf.get_y() + 6)
+        more(len(c["key_changes"]) - 12, "are marked in the sections below")
 
     # ---------- deadlines ----------
     if c["deadlines"]:
-        heading("Deadlines and extensions", f"{len(c['deadlines'])}", size=13, before=8)
-        for r in c["deadlines"][:10]:
-            entry(r)
-        if len(c["deadlines"]) > 10:
-            pdf.set_x(TX)
-            pdf.use("sans", 8.4, INK3)
-            pdf.cell(TW, 5, f"{len(c['deadlines']) - 10} more appear in the sections below.")
-            pdf.set_y(pdf.get_y() + 6)
+        heading("Deadlines and extensions", f"{len(c['deadlines'])}", size=13, before=8,
+                first=24 + entry_height(c["deadlines"][0], False))
+        dated = [r for r in c["deadlines"] if r["due"]]
+        other = [r for r in c["deadlines"] if not r["due"]][:max(0, 10 - len(dated))]
+        if dated:
+            subheading("By due date")
+            for r in dated[:20]:
+                entry(r, by_due=True)
+        if other:
+            if dated:
+                subheading("Other notices that change a deadline")
+            for r in other:
+                entry(r)
+        more(len(c["deadlines"]) - len(dated[:20]) - len(other), "appear in the sections below")
 
     # ---------- body ----------
     for t in order:
         rs = groups[t]
         # start each topic on a fresh line block; keep heading with its first entry
-        need = 9 + 12.5 + entry_height(rs[0], False)
+        notes = only == "action"
+        need = 9 + 12.5 + entry_height(rs[0], notes, stamp(rs[0]) if notes else "")
         if pdf.get_y() + need > pdf.bottom:
             pdf.add_page()
             pdf.set_y(22)
         pdf.section_pages[t] = pdf.page_no()
         pdf.start_section(pdf.safe(t))
         heading(t, f"{len(rs)} update{'s' if len(rs) != 1 else ''}")
-        if t == OTHER:  # general news without a professional topic: keep it brief
+        if t == OTHER and only == "all":  # general news without a professional topic: keep it brief
             pdf.set_x(L)
             pdf.use("sans", 8.4, INK3)
             pdf.multi_cell(W, 4.4, "Government and regulator news that did not match a professional topic.", align="L",
                            new_x="LMARGIN", new_y="NEXT")
             pdf.set_y(pdf.get_y() + 2.5)
             for r in rs:
-                compact(r)
+                entry(r) if r["due"] else compact(r)
             continue
         for r in rs:
-            entry(r)
+            entry(r, with_note=notes)
     return pdf

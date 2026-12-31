@@ -25,7 +25,7 @@ from .base import Source
 HOME = "https://egazette.gov.in/"
 SEARCH_PAGE = "https://egazette.gov.in/SearchMenu.aspx"
 TIMEOUT = 120
-MAX_PAGES = 15                  # 15 rows/page; Finance (busiest) is ~7 pages for 60 days
+MAX_PAGES = 40                  # 15 rows/page; Finance (busiest) is ~7 pages for 60 days, and a run may look back 235
 SLACK_DAYS = 10                 # search on issue date; publish date can lag issue date by a few days
 REF_HEAD_BYTES = 393216         # bytes of each PDF read to find the G.S.R./S.O. number
 MAX_REF_LOOKUPS = 60            # cap PDF reads per fetch (only matters for long back-fills)
@@ -144,8 +144,16 @@ class _EgazetteMinistry(Source):
                 return
             d = _form(b)
             d.update(__EVENTTARGET="gvGazetteList", __EVENTARGUMENT=f"Page${page}")
-            b = self._post(url, d)
+            try:
+                b = self._post(url, d)
+                if not b.find(id="gvGazetteList"):
+                    raise RuntimeError("results table missing")
+            except Exception as e:  # noqa: BLE001 - keep the pages already read
+                self.problem(f"page {page}", e)
+                return
             yield b
+        if b.find("a", href=re.compile(rf"Page\${MAX_PAGES + 1}'")):
+            self.problem(f"more than {MAX_PAGES} pages of results; the oldest were not read")
 
     # --- parsing ---------------------------------------------------------------------------
     @staticmethod
