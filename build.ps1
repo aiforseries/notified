@@ -13,6 +13,8 @@ python -m PyInstaller --noconfirm --onefile --windowed --name Notified `
   --collect-data curl_cffi `
   --collect-data certifi `
   --collect-data fpdf `
+  --collect-data docx `
+  --add-data "notified/notices.json;notified" `
   --collect-all webview `
   --hidden-import pystray._win32 `
   run_notified.py
