@@ -53,6 +53,7 @@
 .fr-h .s { margin-top: 0; }
 .fr .meter { display: flex; margin-top: 5px; }
 .row .s.who-line { flex-wrap: nowrap; overflow: hidden; margin-top: 3px; }
+.row .s.is-notice { flex-wrap: nowrap; margin-top: 3px; } .is-notice .cl { flex: 0 1 auto; min-width: 0; } .is-notice > .one-line { flex: 0 1 auto; }
 .who-line .cl { flex: none; }
 .who-line .cl:only-of-type { flex: 0 1 auto; min-width: 0; }
 .who-line .linkish { flex: none; }
@@ -87,6 +88,8 @@
 .filed-top.has-find { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 14px; }
 .fl { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 12px; align-items: center; min-height: 42px; padding: 4px 8px; border-bottom: 1px solid var(--rule); }
 .fl:last-child { border-bottom: 0; }
+#filedNames { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); } #filedNames:empty { display: none; }
+#filedNames b { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
 .fl:not(.is-all):has(:checked) { background: var(--accent-wash); }
 .fl label { user-select: none; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: var(--t3); cursor: pointer; }
 .fl.is-all { position: sticky; top: 0; z-index: 1; font-weight: 600; background: var(--band); border-color: var(--rule-strong); }
@@ -103,3 +106,21 @@
 }
 @media (max-height: 700px) { .hero { padding-block: 20px 12px; } .strip { margin-top: 20px; } .strip > * { min-height: 70px; } .hero h1 { font-size: clamp(25px, 3.3cqi, 32px); } .hero p { margin-top: 4px; font-size: 14px; } }
 @container main (max-width: 900px) { #view-today aside { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; } }
+
+/* whose work, beside the one thing to press */
+.hero-r { display: flex; align-items: center; gap: 12px; flex: none; }
+.hero .whose { min-height: 40px; max-width: 150px; border-color: var(--field-line); background-color: var(--field-2); color: var(--field-ink); }
+.hero .whose:hover { border-color: var(--field-dim); }
+.hero .whose option { background: var(--sheet); color: var(--ink); }
+.sec-h > span .linkish { margin-left: 12px; }
+
+/* "Mark filed": which ones are ticked, those filed or those left open */
+#filed .seg { display: flex; margin: 0 0 14px; }
+#filed .seg button { flex: 1; min-height: 32px; }
+.fl-open { display: none; margin-left: auto; padding: 0 12px; text-align: right; font-size: 13px; font-weight: 600; color: var(--amber); }
+#filed.is-except .fl:not(.is-all):has(label :checked) > input { display: none; }
+#filed.is-except .fl:not(.is-all):has(label :checked) > .fl-open { display: block; }
+#filed.is-except .fl:not(.is-all):has(:checked) { background: var(--amber-wash); }
+#filed .sheet-actions { align-items: center; }
+.filed-count:not(:empty) { font-weight: 600; color: var(--ink); }
+@container main (max-width: 720px) { .hero-r { flex-direction: column-reverse; align-items: flex-end; gap: 8px; } }

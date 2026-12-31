@@ -57,8 +57,9 @@ window.Calendar = (() => {
   async function load(openSel = false) {
     const me = ++no, [from, to] = range();
     try {
-      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients"), F.options()]);
+      const [res, dl, cl] = await Promise.all([N.call("filings", iso(from), iso(to), clientId, area || null, true, earlier), S.api.deadlines(), N.call("clients"), F.options(), Whose.load()]);
       if (me !== no) return;
+      if (clientId == null && Whose.name) for (const n of ["filings", "overdue", "check"]) res[n] = (res[n] || []).filter((f) => Whose.is(f.owner));  // one person's work; updates stay everyone's
       data = res; updates = dl; clients = cl.clients;
       if (clientId != null && !clients.some((c) => c.id === clientId)) clientId = null;
       [...dl.rows, ...dl.suggested].forEach((r) => { const had = S.other.get(r.uid); S.other.set(r.uid, had ? Object.assign(had, r) : r); });
@@ -115,10 +116,10 @@ window.Calendar = (() => {
       else if (F.isOpen() && sel) reveal(false);
     } else F.refresh(data.filings.concat(overdue));
   }
-  const headHtml = (said, wait = false) => `<header class="head"><div><h1 tabindex="-1" data-home>Calendar</h1><p class="head-sub">${said}Dates are a guide; confirm on the official site.</p></div>
+  const headHtml = (said, wait = false) => `<header class="head"><div><h1 tabindex="-1" data-home>Calendar</h1><p class="head-sub">${Whose.name && clientId == null ? `<b>${esc(Whose.name)}'s work.</b> ${Whose.allBtn()} ` : ""}${said}Dates are a guide; confirm on the official site.</p></div>
         <div class="head-tools">${clients.length || wait ? `<button class="btn btn-quiet" data-act="manual">Add a date</button><button class="btn" data-act="event">Record an event</button>` : `<button class="btn btn-quiet" data-act="add">Add client</button>`}</div></header>`;
   const barHtml = () => `<div class="filters cal-bar">${view === "month" ? `<div class="cal-nav"><button class="icon-btn" data-act="prev" aria-label="Previous month" title="Previous month (Page Up)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button><h2 aria-live="polite">${MONTHS_LONG[month.getMonth()]} ${month.getFullYear()}</h2><button class="icon-btn" data-act="next" aria-label="Next month" title="Next month (Page Down)"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>${iso(month) === iso(monthStart(N.today)) ? "" : `<button class="linkish" data-act="today">Today</button>`}</div>` : `<h2 class="cal-h">What is due</h2>`}
-        <select id="calClient" aria-label="Client"><option value="">All clients</option>${clients.map((c) => `<option value="${esc(c.id)}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+        ${Whose.html("whoseCal")}<select id="calClient" aria-label="Client"><option value="">All clients</option>${clients.filter((c) => Whose.is(c.owner) || c.id === clientId).map((c) => `<option value="${esc(c.id)}" ${c.id === clientId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
         <select id="calArea" aria-label="Area"><option value="">All areas</option>${S.boot.areas.map((a) => `<option value="${esc(a)}" ${a === area ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
         <div class="seg" role="radiogroup" aria-label="Show as"><button role="radio" data-act="view" data-v="month" aria-checked="${view === "month"}">Month</button><button role="radio" data-act="view" data-v="list" aria-checked="${view === "list"}">List</button></div></div>`;
   const emptyHtml = () => `<div class="cal-none"><h2>Your clients' due dates will be here</h2><p>Add a client and Notified works out what they must file, and by when.</p><div class="cl-acts"><button class="btn" data-act="add">Add a client</button><button class="btn btn-quiet" data-act="import">Import from Excel</button></div></div>`;
@@ -145,8 +146,8 @@ window.Calendar = (() => {
   function chip(e) {
     const on = sel && (sel.id === e.id || (sel.key && groupOf([e], sel))), n = e.filings?.length || 0, filed = e.filings?.filter(F.isClosed).length;
     const ask = !e.update && !closed(e) && F.asks(e.filings[0]), cls = e.update ? `is-update${e.tip ? " is-tip" : ""}` : closed(e) ? "done" : ask ? "maybe" : e.date < N.today ? "late" : "";
-    const say = `${nameOf(e)}, ${N.fmtDate(e.date, "long")}${n > 1 ? `, ${filed} of ${n} clients done` : n ? `, ${e.filings[0].clientName}` : ", from an update"}`;
-    return `<button class="ev ${cls}${on ? " sel" : ""}" ${e.update ? "" : `style="--c:${F.color(e.filings[0])}"`} data-act="pick" data-id="${esc(e.id)}" title="${esc(say)}" data-say="${esc(nameOf(e))}" aria-label="${esc(ask ? `Check if it applies: ${say}` : say)}">${closed(e) ? `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7-8"/></svg>` : ask ? "<em>?</em>" : ""}<span>${esc(shortOf(e))}</span>${n > 1 ? `<small>${filed && filed < n ? `${filed}/${n}` : n}</small>` : ""}</button>`;
+    const say = `${nameOf(e)}, ${N.fmtDate(e.date, "long")}${n > 1 ? `, ${filed === n ? `done for all ${n} clients` : `${n - filed} of ${n} clients still open`}` : n ? `, ${e.filings[0].clientName}` : ", from an update"}`;
+    return `<button class="ev ${cls}${on ? " sel" : ""}" ${e.update ? "" : `style="--c:${F.color(e.filings[0])}"`} data-act="pick" data-id="${esc(e.id)}" title="${esc(say)}" data-say="${esc(nameOf(e))}" aria-label="${esc(ask ? `Check if it applies: ${say}` : say)}">${closed(e) ? `<svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7-8"/></svg>` : ask ? "<em>?</em>" : ""}<span>${esc(shortOf(e))}</span>${n > 1 ? `<small${filed && !closed(e) ? ` class="part"` : ""}>${closed(e) || !filed ? n : `${n - filed}<i> of ${n}</i>`}</small>` : ""}</button>`;
   }
 
   /* ---------------- the panel beside the month ---------------- */
@@ -183,15 +184,11 @@ window.Calendar = (() => {
     if (focus) $("[data-home]", host || $("#filingPane"))?.focus({ preventScroll: true });
   }
   const unselect = () => { sel = null; $$(".ev.sel", root()).forEach((b) => b.classList.remove("sel")); };
-  const dateHead = (date, done) => { const n = daysUntil(date), late = n < 0 && !done; return `<p class="fp-date${late ? " is-late" : ""}">${esc(N.fmtDate(date, "short"))}</p><p class="fp-rel${late ? " is-late" : ""}">${esc(done ? "Done" : N.relDay(n))}</p>`; };
+  const dateHead = F.dateHead;
+  /** One filing for several clients: the panel both Calendar and Today have. */
   function groupHtml(g) {
     if (F.asks(g.filings[0])) return askHtml(g);
-    const f = g.filings[0], open = g.filings.filter((x) => !F.isClosed(x));
-    return `<div class="fp" data-keep="panel" data-f="${esc(g.id)}">${dateHead(g.date, !open.length)}<h2 tabindex="-1" data-home>${esc(f.name)}</h2>
-      <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, `${g.filings.length} clients`].filter(Boolean).join(", "))}</p>
-      ${open.length ? `<div class="fp-main"><button class="btn" data-act="file-all">${open.length > 1 ? `Mark several ${f.task ? "done" : "filed"}` : F.verb(f)}</button></div>` : ""}
-      <ul class="cal-who">${g.filings.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${F.isClosed(x) ? F.stampOf(x) : `<button class="linkish" data-act="file-one">${F.verb(x)}</button>`}</li>`).join("")}</ul>
-      <p class="fp-meta">Pick a client for the steps, the portal and notes.</p></div>`;
+    return F.groupHtml(g.id, g.filings);
   }
   /** The same question for each client it is open for, answered here one after the other. */
   function askHtml(g) {
@@ -199,7 +196,7 @@ window.Calendar = (() => {
     g.filings.forEach((x) => { const k = x.maybe[0]; if (!by.has(k)) by.set(k, []); by.get(k).push(x); });
     return `<div class="fp" data-keep="panel" data-f="${esc(g.id)}">${dateHead(g.date, false)}<h2 tabindex="-1" data-home>${esc(f.name)}</h2>
       <p class="fp-meta">${esc([...N.unsaid(f, f.period, f.form), f.regulator || f.area, plural(g.filings.length, "client")].filter(Boolean).join(", "))}</p>
-      <p class="fp-meta">Answer for each client to see whether this applies.</p>${[...by].map(([k, xs]) => { const q = F.question(k);
+      <p class="fp-meta">Answer for each client to see whether this applies.</p>${g.filings.length > 2 && F.question(f.maybe[0]) ? `<div class="fp-main"><button class="btn btn-quiet" data-act="ask-many" data-k="${esc(f.maybe[0])}">Answer for all clients at once</button></div>` : ""}${[...by].map(([k, xs]) => { const q = F.question(k);
         return `<section><h3>${esc(q?.text || options(xs[0], k))}</h3>${q?.help ? `<p>${esc(q.help)}</p>` : ""}<ul class="cal-who">${xs.map((x) => `<li data-f="${esc(F.idOf(x))}"><button class="cl" data-act="one">${N.monogram({ id: x.clientId, name: x.clientName })}<span>${esc(x.clientName)}</span></button>${
           q ? `<span class="fp-acts cal-yn" role="group" aria-label="${esc(x.clientName)}">${F.answerButtons(k)}</span>` : `<button class="linkish" data-act="one">Check</button>`}</li>`).join("")}</ul></section>`; }).join("")}</div>`;
   }
@@ -216,10 +213,11 @@ window.Calendar = (() => {
       (left.length ? $("button", left[Math.min(at, left.length - 1)]) : (F.isOpen() && $("#filingPane [data-home]")) || $("#calSide [data-home]") || $("[data-home]", root()))?.focus({ preventScroll: true });
     } catch (e) { $$("button", b.parentElement).forEach((x) => (x.disabled = false)); fail("Not saved.", e); }
   }
+  const stillOf = (e) => { const n = e.filings.length, open = e.filings.filter((f) => !F.isClosed(f)).length; return !open ? `Done for all ${n} clients` : open < n ? `${open} of ${n} clients still open` : `${n} clients`; };
   function dayHtml(list) {
-    const es = list.filter((e) => e.date === sel.date);
+    const all = list.filter((e) => e.date === sel.date), es = [...all.filter((e) => !closed(e)), ...all.filter(closed)];
     return `<div class="fp" data-keep="panel">${dateHead(sel.date, es.every(closed))}<h2 tabindex="-1" data-home>${plural(es.length, "entry", "entries")}</h2>
-      <ul class="cal-day">${es.map((e) => `<li><button class="${closed(e) ? "is-done" : ""}" data-act="pick" data-id="${esc(e.id)}" data-from="${esc(sel.date)}" style="--c:${e.update ? "var(--violet)" : F.color(e.filings[0])}"><b>${esc(nameOf(e))}</b><span>${e.update ? `${esc(e.update.regulator)}, ${e.tip ? "date read from the title" : "from an update"}` : e.filings.length > 1 ? `${e.filings.length} clients` : esc(e.filings[0].clientName)}</span></button></li>`).join("")}</ul></div>`;
+      <ul class="cal-day">${es.map((e) => `<li><button class="${closed(e) ? "is-done" : ""}" data-act="pick" data-id="${esc(e.id)}" data-from="${esc(sel.date)}" style="--c:${e.update ? "var(--violet)" : F.color(e.filings[0])}"><b>${esc(nameOf(e))}</b><span>${e.update ? `${esc(e.update.regulator)}, ${e.tip ? "date read from the title" : "from an update"}` : e.filings.length > 1 ? stillOf(e) : esc(e.filings[0].clientName)}</span></button></li>`).join("")}</ul></div>`;
   }
   function updateHtml(g) {
     const r = g.update;
@@ -242,7 +240,7 @@ window.Calendar = (() => {
       + sec("In the next 7 days", "", mix(ahead_.filter((f) => inWeek(F.days(f))), ups.rows.filter((r) => inWeek(daysUntil(r.due)))))
       + sec("Later", `to ${N.fmtDate(iso(to), "short")}`, mix(ahead_.filter((f) => F.days(f) > 7), ups.rows.filter((r) => daysUntil(r.due) > 7)))
       + sec("Dates read from titles", "check the document first", mix([], ups.suggested, true));
-    return `${html || `<p class="note">Nothing is due up to ${esc(N.fmtDate(iso(to)))}.</p>`}<div class="cal-end"><button class="linkish" data-act="ahead">Show ${STEP} more months</button>${data.hiddenEarlier || earlier ? `<button class="linkish" data-act="earlier" title="Open filings that fell due before the client was added, or more than six months ago">${earlier ? "Hide older filings" : `Show ${plural(data.hiddenEarlier, "older filing")}`}</button>` : ""}${done.length ? `<button class="linkish" data-act="done">${showDone ? "Hide what is done" : `Show ${done.length} done`}</button>` : ""}</div>
+    return `${html || `<p class="note">Nothing is due up to ${esc(N.fmtDate(iso(to)))}.</p>`}<div class="cal-end"><button class="linkish" data-act="ahead">Show ${STEP} more months</button>${data.hiddenEarlier || earlier ? `<button class="linkish" data-act="earlier" title="Open filings that fell due before the client was added, or more than six months ago">${earlier ? "Hide older filings" : Whose.name ? "Show older filings" : `Show ${plural(data.hiddenEarlier, "older filing")}`}</button>` : ""}${done.length ? `<button class="linkish" data-act="done">${showDone ? "Hide what is done" : `Show ${done.length} done`}</button>` : ""}</div>
       ${showDone ? sec("Done", "", mix(done, [])) : ""}`;
   }
   /** The same filing on the same day, for each client it is due for. */
@@ -251,6 +249,8 @@ window.Calendar = (() => {
     fs.forEach((f) => { const k = f.manual || !f.ruleId ? F.idOf(f) : `${groupId(f)}|${F.isClosed(f)}`; if (!by.has(k)) by.set(k, []); by.get(k).push(f); });
     return [...by.values()];
   }
+  /** How many clients have this one behind them. */
+  const doneOf = (f) => data.filings.filter((x) => F.isClosed(x) && x.ruleId && x.ruleId === f.ruleId && x.period === f.period && x.due === f.due).length;
   const foldId = (g) => `${groupId(g[0])}|${F.isClosed(g[0])}`;
   /** One heading for the filing, then a line for each client. Long ones start folded. */
   function bundle(g) {
@@ -259,7 +259,7 @@ window.Calendar = (() => {
     return `<div class="row fl-row has-tick cal-g${shut ? "" : " is-open"}" data-f="g-${esc(id)}" data-g="${esc(id)}" style="--c:${F.color(f)}">${done || ask ? "<span></span>" : `<input type="checkbox" data-act="tick-all"${on ? " checked" : ""}${on && on < g.length ? " data-part" : ""} aria-label="Select ${esc(f.name)} for all ${g.length} clients">`}<i></i>
       <div class="a">${esc(N.fmtDate(f.due, "short"))}<small class="${n < 0 && !done ? "is-bad" : ""}">${done ? "" : esc(N.relDay(n))}</small></div>
       <div><button class="t cal-fold" data-act="fold" aria-expanded="${!shut}"><svg class="ico" viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>${esc(f.name)}</button><div class="s">${what ? `<span>${esc(what)}</span>` : ""}${f.confidence === "check" && !done ? `<span class="fl-ask">Confirm this date</span>` : ""}</div></div>
-      <div class="r"><span class="pill${on ? " is-on" : ask ? " is-warn" : ""}">${on ? `${on} of ${g.length} ticked` : `${g.length} ${done ? (f.task ? "done" : "closed") : ask ? "to check" : "open"}`}</span></div></div>${shut ? "" : g.map((x) => { const id = F.idOf(x);
+      <div class="r"><span class="pill${on ? " is-on" : ask ? " is-warn" : ""}">${on ? `${on} of ${g.length} ticked` : `${g.length} ${done ? (f.task ? "done" : "closed") : ask ? "to check" : `open${doneOf(f) ? `, ${doneOf(f)} done` : ""}`}`}</span></div></div>${shut ? "" : g.map((x) => { const id = F.idOf(x);
         return `<div class="row fl-row has-tick cal-c${F.current() && F.idOf(F.current()) === id ? " is-cur" : ""}" data-f="${esc(id)}" style="--c:${F.color(x)}">${done || ask ? "<span></span>" : `<input type="checkbox" data-act="tick"${picks.has(id) ? " checked" : ""} aria-label="Select ${esc(x.name)}, ${esc(x.clientName)}">`}<i></i><span></span>
       <button class="cl" data-act="open">${N.monogram({ id: x.clientId, name: x.clientName })}<span class="one-line">${esc(x.clientName)}</span>${x.ack ? `<small>${esc(x.ack)}</small>` : ""}</button>
       <div class="r">${done ? F.stampOf(x) : ask ? `<button class="btn btn-quiet btn-small" data-act="open">Check</button>` : x.jobId ? Work.goBtn(x.jobId) : `<button class="btn btn-quiet btn-small" data-act="file">${F.verb(x)}</button>`}</div></div>`; }).join("")}`;
@@ -380,6 +380,8 @@ window.Calendar = (() => {
     else if (act === "pick") { sel = { id: b.dataset.id, date: entries().find((x) => x.id === b.dataset.id)?.date, from: b.dataset.from }; $$(".ev", root()).forEach((x) => x.classList.toggle("sel", x.dataset.id === sel.id)); reveal(!docked() || !!b.dataset.from); }
     else if (act === "day") { sel = { day: true, date: b.dataset.date }; $$(".ev.sel", root()).forEach((x) => x.classList.remove("sel")); reveal(); }
     else if (act === "fact") answer(b, f);
+    else if (act === "ask-many") N.go("clients", { questions: b.dataset.k });
+    else if (act === "who-done") { F.foldDone(); reveal(false); $("[data-act=who-done]", docked() ? $("#calSide") : $("#filingPane"))?.focus({ preventScroll: true }); }
     else if (act === "one") { sel = { ...sel, one: fid }; reveal(); }
     else if (act === "file-one" || act === "file") fileAnd(b, [f]);
     else if (act === "file-all") fileAnd(b, groupOf(entries(), sel).filings.filter((x) => !F.isClosed(x)), { ticked: false });

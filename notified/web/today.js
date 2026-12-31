@@ -22,11 +22,14 @@ window.Today = (() => {
     try { const res = await N.call("home"); if (no !== loadNo) return; home = res; failed = ""; }
     catch (e) { if (no !== loadNo) return; failed = e.message; }
     if (home) {
+      Whose.got({ name: home.whose, owners: home.owners });
+      if (kept.size) LISTS.forEach((n) => list(home[n]).forEach((f) => f.state === "open" && !kept.get(idOf(f))?.now && kept.delete(idOf(f))));  // opened again in its panel
+      kept.forEach((k) => (k.now = false));
       for (const r of home.updates || []) { const had = S.other.get(r.uid); S.other.set(r.uid, had ? Object.assign(had, r) : r); }
       S.todayRows = [...forClients(), ...others()];
     }
     paintNav();
-    const wait = pressedAt + 450 - Date.now(), show = () => S.view === "today" && repaint("today", paint);
+    const wait = pressedAt + 450 - Date.now(), show = () => { if (S.view === "today") repaint("today", () => { paint(); refreshPane(); }); };
     if (paintIt) wait > 0 ? setTimeout(show, wait) : show();
   }
   const loadSoon = debounce(() => load(), 60);
@@ -51,7 +54,7 @@ window.Today = (() => {
   function grouped(filings) {
     const m = new Map();
     for (const f of filings) {
-      const k = [f.manual ? idOf(f) : f.ruleId || f.name, f.period, f.due, unsure(f)].join("|");
+      const k = [f.manual || f.jobId ? idOf(f) : f.ruleId || f.name, f.period, f.due, unsure(f)].join("|");
       if (!m.has(k)) m.set(k, { id: k, filings: [] });
       m.get(k).filings.push(f);
     }
@@ -100,7 +103,19 @@ window.Today = (() => {
     if (open.length === 1 && g.filings.length === 1 && f.jobId) return gold ? `<button class="${cls}" data-work="open" data-id="${esc(f.jobId)}" title="${esc(f.name)}">Continue</button>` : Work.goBtn(f.jobId);
     return `<button class="${cls}" data-act="file"${say}>${Filings.verb(f)}</button>`;
   }
+  /** The open notice whose reply date a filing is. */
+  const noticeOf = (f) => (f.jobId && !isFiled(f) && list(home.work).find((j) => j.id === f.jobId)) || null;
+  const nameOf = (f) => noticeOf(f)?.title || f.name;
+  function noticeRow(g, j) {
+    const f = g.filings[0], n = daysUntil(f.due);
+    return `<div class="row" data-g="${esc(g.id)}" data-job="${esc(j.id)}" style="--c:${Filings.color(f)}"><i></i>
+      <div class="a">${N.fmtDate(f.due, "short")}<small class="${n < 0 ? "is-bad" : ""}">${N.relDay(n)}</small></div>
+      <div class="fr"><div class="fr-h"><button class="t" data-work="open" data-id="${esc(j.id)}">${esc(j.title)}</button></div><div class="s is-notice">${whoBtn(f)}<span class="one-line">${esc(Work.nextOf(j))}</span></div></div>
+      <div class="r">${doBtn(g)}</div></div>`;
+  }
   function filingRow(g) {
+    const job = noticeOf(g.filings[0]);
+    if (job) return noticeRow(g, job);
     const f = g.filings[0], n = daysUntil(f.due), open = g.filings.filter((x) => !isFiled(x)), done = !open.length, all = g.filings.length, got = all - open.length;
     const fresh = g.filings.some((x) => kept.get(idOf(x))?.fresh), more = tags(f), xs = done ? g.filings : open, isWide = !done && wide.has(g.id);
     return `<div class="row${done ? " is-done" : ""}" data-g="${esc(g.id)}" style="--c:${Filings.color(f)}"><i></i>
@@ -126,16 +141,15 @@ window.Today = (() => {
 
   /* ---------- hero ---------- */
   const stillOpen = (name) => section(name).filter((f) => !isFiled(f));
-  const count = (gs) => gs.reduce((n, g) => n + g.filings.length, 0);
-  /** What comes first: {when, n, top, one}: top is the user's own work first, then most clients; one: it is the only one. null when no filing is due this week. */
+  /** What comes first, {when, top}: the first row of the first list. null when no filing is due this week. */
   function lead() {
-    const of = (when, gs) => ({ when, n: count(gs), one: gs.length === 1, top: [...gs].sort((x, y) => areaAt(x.filings[0]) - areaAt(y.filings[0]) || y.filings.length - x.filings.length)[0] });
+    const of = (when, gs) => ({ when, top: gs[0] });
     const late = grouped(stillOpen("overdue")), now = grouped(stillOpen("today")), week = grouped(stillOpen("week"));
     if (late.length) return of("Overdue", late);
     if (now.length) return of("Due today", now);
     if (!week.length) return null;
     const day = week[0].filings[0].due, n = daysUntil(day);
-    return of(n === 1 ? "Due tomorrow" : n === 7 ? "Due in 7 days" : `Due on ${DAYS_LONG[parseISO(day).getDay()]}`, week.filter((g) => g.filings[0].due === day));
+    return of(n === 1 ? "Due tomorrow" : n === 7 ? "Due in 7 days" : `Due on ${DAYS_LONG[parseISO(day).getDay()]}`, week);
   }
   /** Dated today, but whether they apply is not answered yet. */
   const askToday = () => list(home.today).filter((f) => unsure(f) && !isFiled(f));
@@ -148,28 +162,30 @@ window.Today = (() => {
   const clientsOf = (g) => (g.filings.length === 1 ? g.filings[0].clientName : plural(g.filings.length, "client"));
   function headline(top, end) {
     if (end) return "Everything due today is done";
-    if (top) return `${top.when}: ${top.one ? top.top.filings[0].name : plural(top.n, "filing")}`;
+    if (top) return `${top.when}: ${nameOf(top.top.filings[0])}`;
     const ask = grouped(toCheck()).length;
     if (ask) return `${plural(ask, "filing")} to check: ${ask === 1 ? "does it" : "do they"} apply?`;  // not "nothing due": that is not known yet
-    const next = stillOpen("next")[0];
-    if (next) return `Nothing due this week. Next: ${next.name}, ${N.fmtDate(next.due, "short")}`;
+    const next = stillOpen("next")[0], me = Whose.name;
+    if (next) return `Nothing ${me ? `for ${me}` : "due"} this week. Next: ${nameOf(next)}, ${N.fmtDate(next.due, "short")}`;
+    if (me) return `Nothing for ${me}`;
     const fresh = home.counts?.new || 0;
     return home.counts?.clients ? "Nothing is due" : fresh ? `${plural(fresh, "new update")} to look at` : "You are up to date";
   }
-  /** The first filing, what for today still needs an answer, then the day and the new updates, quieter. */
+  /** One line under it: whose, how many clients, the day. What else waits stands in its own section below. */
   function subline(top, end) {
-    const next = end && (top?.top.filings[0] || stillOpen("next")[0]), rel = next && N.relDay(daysUntil(next.due));
-    const first = next ? `Next: ${next.name}, ${rel[0].toLowerCase()}${rel.slice(1)}` : top && !end ? `${top.one ? "" : `${top.top.filings[0].name}, `}${clientsOf(top.top)}` : "";
-    const ask = top && !end ? askToday() : [];
-    return `${first ? `<b>${esc(first)}</b> ` : ""}${ask.length ? `<button class="linkish" data-act="open" data-g="${esc(grouped(ask)[0].id)}">${ask.length === 1 ? "1 more for today: does it apply?" : `${num(ask.length)} more for today: do they apply?`}</button> ` : ""}<span>${esc(news())}</span>`;
+    const next = end && (top?.top.filings[0] || stillOpen("next")[0]), rel = next && N.relDay(daysUntil(next.due)), me = Whose.name;
+    const first = next ? `Next: ${nameOf(next)}, ${rel[0].toLowerCase()}${rel.slice(1)}` : top && !end ? clientsOf(top.top) : "";
+    const d = parseISO(S.boot.today), said = me ? `${me}'s work${first ? `: ${first}` : ""}` : first;
+    return `${said ? `<b>${esc(said)}</b> ` : ""}<span>${DAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}</span>${me && !quiet(top) ? ` ${Whose.allBtn()}` : ""}`;
   }
+  /** Nothing at all is there for the person chosen: showing everyone is the one thing to press. */
+  const quiet = (top) => !!Whose.name && !top && !toCheck().length && !finished() && !home.workCount;
+  /** What the last fetch brought, for the heading of the updates. */
   function news() {
-    const d = parseISO(S.boot.today), c = home.counts || {}, day = `${DAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]}.`;
-    const n = S.hasHistory ? S.newOpen : c.new, mine = S.hasHistory ? Math.min(n, forClients().filter((u) => u.new && isOpen(u)).length) : c.forClients;  // the number in the rail
-    if (!S.boot.lastRun) return `${day} Fetch updates to see what the regulators have published.`;
-    if (!n) return `${day} No new updates${c.new ? " left to look at" : " since the last fetch"}.`;
-    if (!c.clients) return day;  // the headline has the number
-    return `${day} ${plural(n, "new update")}${mine ? `, ${num(mine)} of them may affect your clients` : ", none matched to your clients"}.`;
+    const c = home.counts || {}, n = S.hasHistory ? S.newOpen : c.new, mine = S.hasHistory ? Math.min(n, forClients().filter((u) => u.new && isOpen(u)).length) : c.forClients;  // the number in the rail
+    if (!S.boot.lastRun) return "Fetch updates to see what the regulators have published.";
+    if (!n) return `No new updates${c.new ? " left to look at" : " since the last fetch"}.`;
+    return `${plural(n, "new update")}${!c.clients ? "" : mine ? `, ${num(mine)} may affect your clients` : ", none matched to your clients"}`;
   }
   function strip() {
     const by = new Map((home.strip || []).map((x) => [x.date, list(x.filings)])), t = parseISO(S.boot.today);
@@ -188,8 +204,8 @@ window.Today = (() => {
   const fetchBtn = () => `<button class="btn btn-gold" data-act="fetch"${S.running ? " disabled" : ""}>${S.running ? "Fetching…" : "Fetch updates"}</button>`;
   function hero() {
     const top = lead(), end = finished(), ask = !top && grouped(toCheck())[0];
-    const act = !S.boot.lastRun ? fetchBtn() : end ? N.stamp("done", end.fresh) : top ? doBtn(top.top, true) : ask ? doBtn(ask, true) : fetchBtn();
-    return `<header class="hero"><div class="hero-t"><div><h1>${esc(headline(top, end))}</h1><p>${subline(top, end)}</p></div>${act}</div>${home.counts?.clients ? strip() : ""}</header>`;
+    const act = quiet(top) ? Whose.allBtn("btn btn-gold") : !S.boot.lastRun && !top && !ask ? fetchBtn() : end ? N.stamp("done", end.fresh) : top ? doBtn(top.top, true) : ask ? doBtn(ask, true) : fetchBtn();
+    return `<header class="hero"><div class="hero-t"><div><h1>${esc(headline(top, end))}</h1><p>${subline(top, end)}</p></div><div class="hero-r">${Whose.html("whoseToday")}${act}</div></div>${home.counts?.clients ? strip() : ""}</header>`;
   }
 
   /* ---------- first run ---------- */
@@ -221,25 +237,27 @@ window.Today = (() => {
   }
   function body() {
     const late = grouped(section("overdue")), now = grouped(section("today")), week = grouped(section("week")), check = grouped(toCheck()), fc = forClients(), other = others(), none = !late.length && !now.length && !week.length;
-    const jobs = home.work || [], open = home.workCount || jobs.length, shown = jobs.slice(0, 3);
-    const notices = (jobs.length ? sec("Open notices", open > shown.length ? `<button class="linkish" data-work="list">Show all ${num(open)}</button>` : plural(open, "notice"), shown.map((j) => Work.row(j)).join("")) : "")
+    const next = none ? grouped(section("next")).slice(0, 5) : [], above = new Set([...late, ...now, ...week, ...next].flatMap((g) => g.filings.map((f) => f.jobId)));
+    const jobs = home.work || [], rest = jobs.filter((j) => !above.has(j.id)), shown = rest.slice(0, 3);   // each notice stands on the page once
+    const notices = (rest.length ? sec(rest.length < jobs.length ? "Other open notices" : "Open notices", rest.length > shown.length ? `<button class="linkish" data-work="list">Show all ${num(jobs.length)}</button>` : plural(rest.length, "notice"), shown.map((j) => Work.row(j)).join("")) : "")
       + (jobs.length || home.counts?.clients ? Work.tray(true) : "");  // without either it stands on top, in full
     let html = "";
     if (!home.counts?.clients) {
       html = notices + sec("Filings", "", `<p class="note">Add a client to see what they must file and by when. <button class="linkish" data-act="add">Add a client</button> or <button class="linkish" data-act="import">import a list from Excel</button>.</p>`);
     } else {
       if (late.length) html += sec("Overdue", countOf(late), late.map(filingRow).join(""), true);
-      if (now.length) html += sec("Due today", countOf(now), now.map(filingRow).join(""));
+      const ask = askToday().length;  // dated today, but whether they apply is not answered yet
+      if (now.length) html += sec("Due today", `${countOf(now)}${ask ? ` <button class="linkish" data-act="questions">${num(ask)} more to check</button>` : ""}`, now.map(filingRow).join(""));
       if (week.length) html += sec("This week", countOf(week), week.map(filingRow).join(""));
       if (none) {
-        const next = grouped(section("next")).slice(0, 5);
-        html += sec("Next up", "", next.length ? next.map(filingRow).join("") : `<p class="note">No filings are coming up. Open a client and check that its details are filled in.</p>`);
+        html += sec("Next up", "", next.length ? next.map(filingRow).join("") : `<p class="note">${Whose.name ? `Nothing is coming up for ${esc(Whose.name)}${check.length ? " until the questions below are answered" : ""}. ${Whose.allBtn()}` : `No filings are coming up. ${check.length ? "The answers below may bring some." : "Open a client and check that its details are filled in."}`}</p>`);
       }
       html += `<p class="note is-guide">Dates are a guide. Confirm them on the official site before you file.</p>${notices}`;
-      if (check.length) html += sec("Check if these apply", `<button class="linkish" data-act="clients">Answer in Clients</button>`,
-        check.slice(0, 4).map(filingRow).join("") + (check.length > 4 ? `<p class="note">And ${num(check.length - 4)} more. A few yes or no answers about each client settle them.</p>` : ""));
+      if (check.length) html += sec("Check if these apply", `<button class="linkish" data-act="questions">Answer for all clients</button>`,
+        check.slice(0, 4).map(filingRow).join("") + (check.length > 4 ? `<p class="note">And ${num(check.length - 4)} more. A few yes or no answers settle them for all clients.</p>` : ""));
     }
-    if (fc.length) html += sec(fc.some(isOpen) ? "New for your clients" : "Lately for your clients", plural(fc.length, "update"), fc.map(updateRow).join(""));
+    if (fc.length) html += sec(fc.some(isOpen) ? "New for your clients" : "Lately for your clients", esc(news()), fc.map(updateRow).join(""));
+    else if (!other.length && home.counts?.clients) html += sec("Updates", "", `<p class="note">${esc(news())}${S.boot.lastRun ? "" : ` <button class="linkish" data-act="fetch"${S.running ? " disabled" : ""}>${S.running ? "Fetching…" : "Fetch updates"}</button>`}</p>`);
     if (other.length) html += sec(fc.length ? "Other new updates" : "New updates", `<button class="linkish" data-act="register">Open the register</button>`, other.map(updateRow).join(""));
     return html;
   }
@@ -256,6 +274,9 @@ window.Today = (() => {
     if (failed) N.toast(`Today couldn't be brought up to date. ${failed}`, { bad: true });
     fit();
     $(".scroll", el).scrollTop = top;
+    if (at?.tagName === "H1") $("h1", el)?.focus({ preventScroll: true });
+    else if (at?.id && !mark) document.getElementById(at.id)?.focus({ preventScroll: true });
+    else if (at?.dataset?.whoseAll !== undefined) ($("#whoseToday") || $("h1", el)).focus({ preventScroll: true });
     if (mark) $$("[data-act]", el).find((b) => b.dataset.act === mark[2] && b.dataset.id === mark[3] && b.classList.contains("btn-gold") === mark[4] && b.closest("[data-g]")?.dataset.g === mark[1] && b.closest("[data-uid]")?.id === mark[0])?.focus({ preventScroll: true });
     if (S.sel) $(`[data-uid="${CSS.escape(S.sel)}"]`, el)?.classList.add("is-selected");
     kept.forEach((k) => (k.fresh = false));
@@ -263,14 +284,19 @@ window.Today = (() => {
 
   /** Which: the clients ticked in the row, or null to ask in the sheet. */
   async function fileRow(g, which = null, from = null) {
-    const open = which || g.filings.filter((f) => !isFiled(f)), inHead = from?.classList.contains("btn-gold");
-    const where = LISTS.find((n) => section(n).some((f) => idOf(f) === idOf(open[0])));
-    const res = await markFiled(open, {
-      ticked: !!which,
-      done: (saved) => { pressedAt = Date.now(); saved.forEach((f) => { kept.set(idOf(f), { f, from: where, fresh: true }); wide.get(g.id)?.picks.delete(idOf(f)); }); paint(); },
-      undone: (saved) => saved.forEach((f) => kept.delete(idOf(f))),
+    const open = g.filings.filter((f) => !isFiled(f)), inHead = from?.classList.contains("btn-gold");
+    const res = await markFiled(g.filings.filter((f) => !isFiled(f)), {
+      ticked: which || open.length === 1,
+      done: (saved) => saved.forEach((f) => wide.get(g.id)?.picks.delete(idOf(f))),
     });
     if (S.view === "today") focusAfter(g.id, res, inHead);
+  }
+  /** Marked while Today is open: its row stays where it is, stamped. */
+  function keep(saved) {
+    pressedAt = Date.now();
+    const where = new Map(LISTS.flatMap((n) => section(n).map((f) => [idOf(f), n])));
+    saved.forEach((f) => kept.set(idOf(f), { f, from: where.get(idOf(f)), fresh: true, now: true }));
+    paint();
   }
   /** After saving: the same row while some of its clients are open, then the next open one, then the heading. After Cancel: where it was. */
   function focusAfter(id, saved, inHead) {
@@ -281,6 +307,75 @@ window.Today = (() => {
     to.focus({ preventScroll: true });
     to.scrollIntoView({ block: "nearest" });
   }
+  /* ---------- the panel: a filing opens here, and Today stays ---------- */
+  let shown = null;  // {gid, day, id}: what the panel shows. id: one client's filing of the group
+  const askFor = (g) => N.go("clients", { questions: g.filings[0].maybe[0] });
+  const dayOf = (date) => grouped(list((home.strip || []).find((x) => x.date === date)?.filings).filter((f) => f.key));
+  const inPane = () => shown && (shown.day ? dayOf(shown.day) : [...LISTS.flatMap((n) => grouped(section(n))), ...grouped(toCheck())]).find((g) => g.id === shown.gid);
+  const asKept = (f) => (kept.has(idOf(f)) ? { ...f, ...kept.get(idOf(f)).f } : f);
+  /** After the panel closes: back on the row, or the day, that was pressed. */
+  const paneClosed = (focus) => {
+    const was = shown;
+    shown = null;
+    if (!focus || S.view !== "today" || !was) return;
+    if (was.day) $(`.strip [data-date="${was.day}"]`, box())?.focus({ preventScroll: true });
+    else ($$(".row[data-g]", box()).find((r) => r.dataset.g === was.gid)?.querySelector("button.t") || $("h1", box()))?.focus({ preventScroll: true });
+  };
+  function openGroup(g, day = "") {
+    shown = { gid: g.id, day, id: g.filings.length === 1 ? idOf(g.filings[0]) : "" };
+    drawPane(true);
+  }
+  function openDay(date) {
+    const gs = dayOf(date);
+    if (gs.length === 1) { openGroup(gs[0], date); shown.only = true; return; }
+    shown = { gid: "", day: date, id: "" };
+    drawPane(true);
+  }
+  async function drawPane(focus) {
+    const g = inPane(), one = shown.id && g?.filings.find((f) => idOf(f) === shown.id), day = shown.day, mine = shown;
+    const toDay = day && dayOf(day).length > 1 && { label: N.fmtDate(day, "short"), fn: () => { shown = { gid: "", day, id: "" }; drawPane(true); } };
+    if (one) {
+      try {
+        const { filing } = await N.call("filing", one.clientId, one.key);
+        if (shown !== mine) return;
+        const back = g.filings.length > 1 ? { label: `All ${g.filings.length} clients`, fn: () => { shown = { ...mine, id: "" }; drawPane(true); } } : toDay || null;
+        if (focus) await Filings.open(filing, { back, onClose: paneClosed }); else Filings.refresh([filing]);
+      } catch (e) { if (focus) N.toast(`The filing couldn't be opened. ${e.message}`, { bad: true }); else if (shown === mine) Filings.close(); }
+      return;
+    }
+    if (!g && (shown.gid || !day)) return Filings.close();
+    const bar = `<div class="fp-bar">${g && toDay ? `<button class="linkish" data-act="back">${esc(toDay.label)}</button>` : "<span></span>"}${Filings.closeBtn()}</div>`;
+    const html = g ? Filings.groupHtml(g.id, g.filings.map(asKept)) + "" : dayHtml(day);
+    Filings.custom(bar + html, { focus, onClose: paneClosed, bind: (el) => { el.onsubmit = el.onchange = null; el.onclick = (e) => paneClick(e, toDay); } });
+  }
+  function dayHtml(date) {
+    const gs = dayOf(date);
+    return `<div class="fp" data-keep="panel">${Filings.dateHead(date, gs.every((g) => g.filings.every(isFiled)))}<h2 tabindex="-1" data-home>${plural(gs.length, "filing")}</h2>
+      <ul class="cal-day">${gs.map((g) => { const f = g.filings[0], open = g.filings.filter((x) => !isFiled(x)).length, n = g.filings.length;
+        return `<li><button class="${open ? "" : "is-done"}" data-act="group" data-gid="${esc(g.id)}" style="--c:${Filings.color(f)}"><b>${esc(f.name)}</b><span>${n > 1 ? (open ? (open < n ? `${num(open)} of ${num(n)} clients still open` : `${num(n)} clients`) : `All ${num(n)} ${f.task ? "done" : "filed"}`) : esc(f.clientName)}</span></button></li>`; }).join("")}</ul>
+      <button class="linkish fp-cal" data-act="calendar">Show in Calendar</button></div>`;
+  }
+  async function paneClick(e, toDay) {
+    const b = e.target.closest("[data-act]"), g = inPane();
+    if (!b) return;
+    const act = b.dataset.act, fid = b.closest("li[data-f]")?.dataset.f, f = g?.filings.find((x) => Filings.idOf(x) === fid);
+    if (act === "close") Filings.close();
+    else if (act === "back") toDay.fn();
+    else if (act === "group") openGroup(dayOf(shown.day).find((x) => x.id === b.dataset.gid), shown.day);
+    else if (act === "one") { shown = { ...shown, id: idOf(f) }; drawPane(true); }
+    else if (act === "who-done") { Filings.foldDone(); drawPane(false); }
+    else if (act === "calendar") N.go("calendar", { date: shown.day });
+    else if (act === "file-one" || act === "file-all") {
+      const marks = () => $$("[data-act=file-one]", $("#filingPane")), at = marks().indexOf(b);
+      const res = await markFiled(act === "file-one" ? [f] : g.filings.filter((x) => !isFiled(x)), { ticked: act === "file-one" });
+      if (!res) return;
+      drawPane(false);
+      const left = marks();
+      (left[Math.min(Math.max(at, 0), left.length - 1)] || $("#filingPane [data-home]"))?.focus({ preventScroll: true });
+    }
+  }
+  /** Today has been read again: the panel shows what is so now. */
+  function refreshPane() { if (shown && Filings.isOpen()) drawPane(false); else shown = null; }
   const findGroup = (id) => [...LISTS.flatMap((n) => grouped(section(n))), ...grouped(toCheck())].find((x) => x.id === id);
   async function onClick(e) {
     const b = e.target.closest("[data-act]");
@@ -289,9 +384,10 @@ window.Today = (() => {
     const g = gid && findGroup(gid);
     if (act === "update") select(uid, { open: true });
     else if (act === "client") N.go("clients", { id: S.other.get(uid)?.clients?.find((c) => String(c.id) === b.dataset.id)?.id ?? g?.filings.find((f) => String(f.clientId) === b.dataset.id)?.clientId });
-    else if (act === "open" && unsure(g.filings[0]) && g.filings.length > 1) { const f = g.filings[0]; N.go("calendar", { date: f.due, group: `${f.ruleId}|${f.period}|${f.due}|true` }); }  // answer for all of them in one place
-    else if (act === "open") N.go("calendar", { key: g.filings[0].key, clientId: g.filings[0].clientId, date: g.filings[0].due });
-    else if (act === "day") { const f = (home.strip.find((x) => x.date === b.dataset.date)?.filings || [])[0]; N.go("calendar", { date: b.dataset.date, key: f?.key, clientId: f?.clientId }); }
+    else if (act === "open" && unsure(g.filings[0]) && (g.filings.length > 1 || b.classList.contains("btn-gold"))) askFor(g);
+    else if (act === "open") openGroup(g);
+    else if (act === "day") openDay(b.dataset.date);
+    else if (act === "questions") N.go("clients", { questions: toCheck()[0]?.maybe[0] || true });
     else if (act === "file") fileRow(g, null, b);
     else if (act === "file-ticked") fileRow(g, g.filings.filter((f) => !isFiled(f) && wide.get(gid).picks.has(idOf(f))), b);
     else if (act === "more") { wide.set(gid || uid, { q: "", picks: new Set() }); paint(); $("[data-act=find], .who-grid input, .who-grid button", $$("[data-g]", box()).find((r) => r.dataset.g === gid && r.classList.contains("row")) || document.createElement("p"))?.focus({ preventScroll: true }); }
@@ -304,7 +400,6 @@ window.Today = (() => {
     else if (act === "retry") load();
     else if (act === "sources") N.go("sources", { failing: true });
     else if (act === "register") N.go("register");
-    else if (act === "clients") N.go("clients");
     else if (act === "review" || act === "action") N.go("register", { tab: act === "review" ? "open" : ACTION });
   }
 
@@ -330,7 +425,7 @@ window.Today = (() => {
       top = document.createElement("div");
       top.id = "filedTop"; top.className = "filed-top";
       $("#filedSub").after(top);
-      top.innerHTML = `<label class="field" id="filedFindBox"><span>Find a client</span><input type="search" id="filedFind" autocomplete="off" spellcheck="false" placeholder="Type a name, Enter ticks it"></label>`;
+      top.innerHTML = `<label class="field" id="filedFindBox"><span>Find a client</span><input type="search" id="filedFind" autocomplete="off" spellcheck="false" placeholder="Type a name, press Enter"></label>`;
       top.append($("#filedOn").closest("label"));
       const said = document.createElement("span");
       said.id = "filedCount"; said.className = "filed-count"; said.setAttribute("role", "status");
@@ -339,33 +434,62 @@ window.Today = (() => {
     return $("#filedFind");
   }
   /** Ask when it was filed and under what number, then save. Resolves to {filings, undo}, or null if cancelled.
-      ticked: the user has already picked these. Otherwise nothing is ticked: filed for one client is not filed for all. */
+      ticked: true, all are picked; false, none: filed for one client is not filed for all; or a list of those picked.
+      The user can also turn it round and tick only those that stay open. */
   function markFiled(filings, { done, undone, ticked = true } = {}) {
     const dlg = $("#filed"), many = filings.length > 1, f0 = filings[0], names = [...new Set(filings.map((f) => f.name))];
-    const who = [...new Set(filings.map((f) => f.clientId))], tasks = filings.every((f) => f.task), word = tasks ? "done" : "filed";
-    const mark = (n) => `Mark ${n ? `${num(n)} ` : ""}${word}`;
+    const who = [...new Set(filings.map((f) => f.clientId))], tasks = filings.every((f) => f.task), word = tasks ? "done" : "filed", seg = $("#filedSeg");
+    const picks = Array.isArray(ticked) ? new Set(ticked.map(idOf)) : null, preset = (f) => (picks ? picks.has(idOf(f)) : !!ticked);
+    let mode = "only", said = "";  // except: the ticked ones stay open
+    const people = who.length > 1, home_ = S.view === "today";
+    seg.hidden = filings.length < 3;
+    $("[data-mode=except]", seg).textContent = people ? "Everyone except those I tick" : "All except those I tick";
     const find = sheetTop(), long = many && filings.length > FIND_FROM;
+    $("#filedSub").after(seg);  // which way round comes before the names
     find.value = ""; $("#filedFindBox").hidden = !long; $("#filedTop").classList.toggle("has-find", long); dlg.classList.toggle("is-many", many);
     $("#filedOnLabel").textContent = tasks ? "Done on" : "Filed on";
     $("#filedHead").textContent = names.length === 1 ? names[0] : plural(filings.length, "filing");
-    $("#filedSub").textContent = many ? (names.length === 1 && who.length > 1 ? `Tick the clients it has been ${word} for.` : `${who.length === 1 ? `${f0.clientName}. ` : ""}Tick what has been ${word}.`) : `${f0.clientName}. Due ${N.fmtDate(f0.due)}.`;
+    $("#filedSub").textContent = many ? (names.length === 1 && who.length > 1 ? "" : `${who.length === 1 ? `${f0.clientName}. ` : ""}Say what has been ${word}.`) : `${f0.clientName}. Due ${N.fmtDate(f0.due)}.`;
     const same = (k) => filings.every((f) => f[k] === f0[k]);  // which month's return this is, when it is one return
-    if (many && names.length === 1 && same("period")) $("#filedSub").prepend(`${[...N.unsaid(f0, f0.form, f0.period), same("due") && `due ${N.fmtDate(f0.due, "short")}`].filter(Boolean).join(", ")}. `);
+    if (many && names.length === 1 && people && !same("period")) $("#filedSub").textContent = plural(who.length, "client");
+    if (many && names.length === 1 && same("period")) $("#filedSub").prepend(`${[...N.unsaid(f0, f0.form, f0.period), same("due") && `due ${N.fmtDate(f0.due, "short")}`].filter(Boolean).join(", ")}${people ? `, ${num(filings.length)} clients still open` : ""}. `);
     $("#filedOn").value = $("#filedOn").max = S.boot.today;
     $("#filedList").innerHTML = (many ? `<div class="fl is-all"><label><input type="checkbox" id="filedAll"><span id="filedAllSay">All ${num(filings.length)}</span></label></div>` : "") + filings.map((f, i) => (many
-      ? `<div class="fl"><label><input type="checkbox" data-i="${i}"${ticked ? " checked" : ""}>${who.length > 1 ? `${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}${names.length > 1 ? `<small>${esc(N.withPeriod(f))}</small>` : ""}</span>` : `<span>${esc(N.withPeriod(f))}<small>Due ${esc(N.fmtDate(f.due, "short"))}</small></span>`}</label>
-          ${f.task ? "" : `<input data-ack="${i}" aria-label="${esc(ackName(f))} for ${esc(f.clientName)}" placeholder="${esc(ackName(f))}" autocomplete="off" spellcheck="false">`}</div>`
+      ? `<div class="fl"><label><input type="checkbox" data-i="${i}"${preset(f) ? " checked" : ""}>${who.length > 1 ? `${N.monogram({ id: f.clientId, name: f.clientName })}<span>${esc(f.clientName)}${names.length > 1 ? `<small>${esc(N.withPeriod(f))}</small>` : ""}</span>` : `<span>${esc(N.withPeriod(f))}<small>Due ${esc(N.fmtDate(f.due, "short"))}</small></span>`}</label>
+          ${f.task ? "" : `<input data-ack="${i}" aria-label="${esc(ackName(f))} for ${esc(f.clientName)}" placeholder="${esc(ackName(f))}" autocomplete="off" spellcheck="false">`}<span class="fl-open">Stays open</span></div>`
       : f.task ? "" : `<label class="field"><span>${esc(ackName(f))} <em>optional, you can add it later</em></span><input data-ack="0" autocomplete="off" spellcheck="false"></label>`)).join("");
     const err = $("#filedError"), go = $("#filedGo");
-    const picked = () => (many ? filings.filter((_, i) => $(`#filedList [data-i="${i}"]`).checked) : filings);
+    const boxAt = (i) => $(`#filedList [data-i="${i}"]`);
+    const picked = () => (many ? filings.filter((_, i) => boxAt(i).checked === (mode === "only")) : filings);
     const ticks = () => $$("#filedList [data-i]"), lines = () => $$("#filedList .fl:not(.is-all)"), seen = () => ticks().filter((b) => !b.closest(".fl").hidden);
+    /** The fewer ones by name, above the button: a wrong tick is seen before it is saved. */
+    const naming = (list) => {
+      const rest = filings.filter((f) => !list.includes(f)), few = rest.length && rest.length <= list.length ? rest : list, of = [...new Set(few.map((f) => (people ? f.clientName : N.withPeriod(f))))];
+      return !rest.length ? "" : `${few === rest ? "Staying open" : `To be marked ${word}`}: <b>${esc(of.slice(0, 6).join(", "))}</b>${of.length > 6 ? ` and ${num(of.length - 6)} more` : ""}`;
+    };
+    /** The button always says what will happen. */
+    const mark = (n) => { const rest = filings.length - n; return !many || !n ? `Mark ${word}` : !rest ? `Mark all ${num(n)} ${word}` : `Mark ${num(n)} ${word}, leave ${num(rest)} open`; };
     const sync = (e) => {
       if (e?.target.id === "filedAll") seen().forEach((b) => (b.checked = e.target.checked));
+      if (e && e.target !== find) said = "";
       const n = picked().length, all = $("#filedAll"), here = seen(), on = here.filter((b) => b.checked).length;
       if (all) { all.checked = !!here.length && on === here.length; all.indeterminate = on > 0 && on < here.length; }
-      $("#filedCount").textContent = many ? `${num(n)} of ${num(filings.length)} ticked` : "";
-      go.disabled = !n; go.textContent = mark(many ? n : 0);
+      $("#filedCount").textContent = said;
+      $("#filedNames").innerHTML = many && n ? naming(picked()) : "";
+      go.disabled = !n; go.textContent = mark(n);
+      dlg.classList.toggle("is-except", mode === "except");
     };
+    /** Turned round, the same ones are filed as before: what was ticked is now not, and the other way. With nothing ticked yet, nothing is. */
+    const turn = (to) => {
+      if (to === mode) return;
+      if (ticks().some((b) => b.checked)) ticks().forEach((b) => (b.checked = !b.checked));
+      mode = to; said = "";
+      paintMode(); sync();
+    };
+    const paintMode = () => $$("button", seg).forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));
+    const onSeg = (e) => { const b = e.target.closest("#filedSeg button"); if (b) turn(b.dataset.mode); };
+    const onArrows = (e) => { if (/^Arrow(Left|Right)$/.test(e.key) && e.target.closest("#filedSeg")) { e.preventDefault(); turn(mode === "only" ? "except" : "only"); $("[aria-checked=true]", seg).focus(); } };
+    paintMode();
     /** Typing hides the others and keeps every tick. */
     const filter = () => {
       const q = find.value.trim().toLowerCase();
@@ -376,11 +500,19 @@ window.Today = (() => {
       sync();
     };
     let last = null;  // where a range started
+    const labelAt = (b) => { const f = filings[Number(b.dataset.i)]; return people ? f.clientName : N.withPeriod(f); };
     const onKeys = (e) => {
       if (e.target === find && e.key === "Enter") {
         e.preventDefault();
-        const b = find.value.trim() && seen()[0];
-        if (b) { b.checked = true; last = b; find.value = ""; filter(); b.closest(".fl").scrollIntoView({ block: "nearest" }); }
+        const q = find.value.trim().toLowerCase(), here = q ? seen() : [], same_ = here.filter((x) => labelAt(x).toLowerCase() === q), b = here.length === 1 ? here[0] : same_.length === 1 ? same_[0] : null;
+        if (b) {   // it only ever adds a tick: a name typed twice doesn't take it off again
+          said = b.checked ? `${labelAt(b)} is ticked already` : mode === "only" ? `${labelAt(b)} will be marked ${word}` : `${labelAt(b)} stays open`;
+          b.checked = true; last = b; find.value = "";
+          filter(); b.closest(".fl").scrollIntoView({ block: "nearest" });
+        } else if (here.length) {
+          said = `${plural(here.length, people ? "client matches" : "filing matches", people ? "clients match" : "filings match")}. Pick one.`;
+          sync(); here[0].focus();
+        }
       } else if (many && (e.key === "ArrowDown" || e.key === "ArrowUp") && (e.target === find || e.target.type === "checkbox")) {
         const bs = [...($("#filedAll") ? [$("#filedAll")] : []), ...seen()], i = bs.indexOf(e.target), to = i < 0 ? (e.key === "ArrowDown" ? bs[1] : null) : bs[i + (e.key === "ArrowDown" ? 1 : -1)] || (long && i === 0 ? find : null);
         e.preventDefault(); to?.focus();
@@ -396,13 +528,13 @@ window.Today = (() => {
     /** A number typed for a client says that one has been filed. */
     const typed = (e) => {
       const b = many && e.target.dataset.ack && e.target.value.trim() && $(`#filedList [data-i="${e.target.dataset.ack}"]`);
-      if (b && !b.checked) { b.checked = true; sync(); }
+      if (b && b.checked !== (mode === "only")) { b.checked = mode === "only"; sync(); }
     };
     const onType = (e) => (e.target === find ? filter() : typed(e));
     N.valid($("#filedOn"));
     err.hidden = true; sync();
     dlg.showModal();
-    (!many ? $("[data-ack]", dlg) || go : long ? find : ticked ? go : $("#filedAll")).focus();
+    (!many ? $("[data-ack]", dlg) || go : long ? find : ticked === true ? go : $("#filedAll")).focus();
     return new Promise((resolve) => {
       let answer = null, saving = false;
       const submit = async (e) => {
@@ -423,11 +555,12 @@ window.Today = (() => {
           }
           const saved = list.map((f, i) => ({ ...f, state: "filed", filedOn: on, ack: acks[i] || f.ack }));
           answer = { filings: saved, undo: res.undo };
+          if (home_) keep(saved);
           done?.(saved);
           dlg.close();
           if (lost.length) N.toast(`Marked filed, but these numbers were not saved: ${lost.join(", ")}. Add them in the calendar.`, { bad: true, ms: 20000 });
-          else N.toast(many ? `${plural(list.length, tasks ? "item" : "filing")} marked ${word}.` : `${tasks ? "Done" : "Filed"} for ${f0.clientName}.`, { undo: res.undo && (async () => {
-            try { await N.call("undo", res.undo); undone?.(saved); N.toast("Undone.", { ms: 2500 }); }
+          else N.toast(many ? `${plural(list.length, tasks ? "item" : "filing")} marked ${word}${list.length < filings.length ? `, ${num(filings.length - list.length)} left open` : ""}.` : `${tasks ? "Done" : "Filed"} for ${f0.clientName}.`, { undo: res.undo && (async () => {
+            try { await N.call("undo", res.undo); saved.forEach((f) => kept.delete(idOf(f))); undone?.(saved); N.toast("Undone.", { ms: 2500 }); }
             catch (x) { N.toast(`Not undone. ${x.message}`, { bad: true }); }
             N.changed();
           }), keep: true });
@@ -436,10 +569,10 @@ window.Today = (() => {
         saving = false; go.disabled = false;
       };
       const form = $("#filedForm"), closed = () => {
-        form.removeEventListener("submit", submit); dlg.removeEventListener("change", sync); dlg.removeEventListener("input", onType); dlg.removeEventListener("keydown", onKeys); dlg.removeEventListener("click", onRange); dlg.removeEventListener("close", closed);
+        form.removeEventListener("submit", submit); dlg.removeEventListener("change", sync); dlg.removeEventListener("input", onType); dlg.removeEventListener("keydown", onKeys); dlg.removeEventListener("click", onRange); dlg.removeEventListener("click", onSeg); dlg.removeEventListener("keydown", onArrows); dlg.removeEventListener("close", closed);
         resolve(answer);
       };
-      form.addEventListener("submit", submit); dlg.addEventListener("change", sync); dlg.addEventListener("input", onType); dlg.addEventListener("keydown", onKeys); dlg.addEventListener("click", onRange); dlg.addEventListener("close", closed);
+      form.addEventListener("submit", submit); dlg.addEventListener("change", sync); dlg.addEventListener("input", onType); dlg.addEventListener("keydown", onKeys); dlg.addEventListener("click", onRange); dlg.addEventListener("click", onSeg); dlg.addEventListener("keydown", onArrows); dlg.addEventListener("close", closed);
     });
   }
 

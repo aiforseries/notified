@@ -24,7 +24,9 @@ STEPS = [("read", "Read"), ("papers", "Papers"), ("figures", "Figures"), ("reply
 STATES = ("open", "replied", "closed")
 SOURCES = ("client", "office", "notice")
 PAPER_STATES = ("want", "in", "na")
-CHANGES = ("title", "ref", "dated", "period", "to", "asked", "points", "figures", "handler", "notes", "step", "checks", "outcome")
+CHANGES = ("title", "ref", "dated", "period", "to", "asked", "points", "figures", "handler", "notes", "step", "checks", "outcome", "drafts")
+# typed in the page and not sent off yet: who should read the reply and why, the reader's remarks, how it was filed
+DRAFTS = {"to": 80, "note": 2000, "say": 4000, "ack": 80, "on": 10}
 _LIMITS = {"title": 200, "ref": 80, "period": 80, "handler": 120}   # on one line
 _LONG = {"to": 600, "asked": 2000, "notes": 40000, "outcome": 4000}
 _BLANK = {"name": "Notice", "short": "Notice", "area": "Other", "event": "", "extra": {}, "forms": [], "reply_form": "", "portal": "", "reply_days": None, "reply_unit": "days",
@@ -171,8 +173,29 @@ def clean_figures(new: dict, old: dict | None = None) -> dict:
     if "use_interest" in new:
         got["use_interest"] = bool(new["use_interest"])
     if "explained" in new:
-        got["explained"] = [{"id": x["id"], "label": squash(x.get("label"))[:200], "amount": number(x.get("amount"))} for x in _items(new["explained"] or [], "explained items")]
+        # point: the point of the notice the amount belongs to, where the notice asks for several amounts
+        got["explained"] = [{"id": x["id"], "label": squash(x.get("label"))[:200], "amount": number(x.get("amount")), **({"point": x["point"][:40]} if isinstance(x.get("point"), str) and x["point"] else {})}
+                            for x in _items(new["explained"] or [], "explained items")]
     return got
+
+
+def clean_hearing(v) -> dict | None:
+    """{on, time}, or None for none. The day can be over: a notice is also set up late."""
+    if not v or not isinstance(v, dict) or not v.get("on"):
+        return None
+    return {"on": _day(v["on"], "date of the hearing"), "time": squash(v.get("time"))[:40]}
+
+
+def guess_paper(stem: str, wanted: list[dict]) -> int | None:
+    """Which of the papers still wanted a file is, going by its name. None when it is not plain, or fits two alike."""
+    def words(s: str) -> set[str]:
+        s = re.sub(r"gstr[\s_-]*(\d)[\s_-]*([a-c]?)(?![a-z])", r" gstr\1\2 ", s.casefold())
+        got = {w[:-1] if len(w) > 4 and w.endswith("s") else w for w in re.findall(r"[a-z0-9]+", s)}
+        return got - {"the", "for", "and", "of", "to", "from", "with", "in", "on", "any", "if", "all", "copy", "scan", "pdf", "file", "final", "new", "whatsapp", "image", "doc",
+                      "paper", "year", "month", "period", "notice", *re.findall(r"(?<![a-z0-9])(?:\d{1,4}|jan\w*|feb\w*|mar\w*|apr\w*|may|jun\w*|jul\w*|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*)(?![a-z0-9])", s)}
+    mine = words(stem)
+    fits = sorted(((len(mine & words(p["name"])), p["id"]) for p in wanted), reverse=True)
+    return fits[0][1] if fits and fits[0][0] and (len(fits) < 2 or fits[1][0] < fits[0][0]) else None
 
 
 def clean(change: dict, old: dict, kind: dict, today: date) -> dict:
@@ -197,7 +220,25 @@ def clean(change: dict, old: dict, kind: dict, today: date) -> dict:
         if not isinstance(change["checks"], dict):
             raise Problem("There is nothing to save.")
         out["checks"] = {**(old.get("checks") or {}), "read": bool(change["checks"].get("read"))}
+    if "drafts" in change:
+        if not isinstance(change["drafts"], dict):
+            raise Problem("There is nothing to save.")
+        out["drafts"] = {k: t for k, limit in DRAFTS.items() if (t := _long(change["drafts"].get(k), limit))}
     return out
+
+
+def without_drafts(d: dict, *done: str) -> dict:
+    """The job's data once these drafts have been sent off."""
+    return {**d, "drafts": {k: v for k, v in (d.get("drafts") or {}).items() if k not in done}}
+
+
+def reached(step: str, d: dict, papers: list[dict], names: list[str]) -> str:
+    """The step the work is at: the one gone on to, or a later one that has been worked on already."""
+    done = {"papers": bool(d.get("asked_for")) or any(p["source"] != "notice" and p["state"] == "in" for p in papers),
+            "figures": bool((d.get("figures") or {}).get("explained")),
+            "reply": any(p.get("answer") for p in d.get("points") or []),
+            "check": bool(d.get("review")) or bool((d.get("checks") or {}).get("read"))}
+    return max([step, *(k for k, v in done.items() if v and k in names)], key=names.index)
 
 
 def same_ref(ref: str) -> str:
@@ -366,9 +407,12 @@ class Desk:
         d, kind, f = j["data"], kind_of(j["kind"]), filing_of(self.eng, j)
         state, steps = state_of(j, f), steps_of(kind)
         names = [s[0] for s in steps]
-        step = j["step"] if j["step"] in names else "reply" if j["step"] == "figures" else "read"
+        step = reached(j["step"] if j["step"] in names else "reply" if j["step"] == "figures" else "read", d, self.papers[j["id"]], names)
         papers = [p for p in self.papers[j["id"]] if p["source"] != "notice" and p["state"] != "na"]
         want = sum(p["state"] == "want" for p in papers)
+        asks, hearing = self._asks(d, papers), self._hearing(j, d)
+        points = d.get("points") or []
+        unsaid = sum(not p.get("answer") for p in points)
         more, due = d.get("moreTime") or {}, f["due"] if f else ""
         note = ""
         if more and more.get("to") == due:
@@ -382,9 +426,70 @@ class Desk:
                "ack": f["ack"] if f and f["state"] == FILED else "" if f else d.get("ack") or "",
                "sentOn": f["filedOn"] if f and f["state"] == FILED else "" if f else d.get("sent_on") or "",
                "updated": max(j["updated"] or "", self.touched.get(j["id"], "")), "created": j["created"] or "",
-               "missingPapers": want, "papersIn": len(papers) - want, "papersWanted": len(papers)}
+               "missingPapers": want, "papersIn": len(papers) - want, "papersWanted": len(papers), "pointsLeft": unsaid, "pointCount": len(points),
+               "asks": asks, "hearing": hearing, "review": d.get("review"), "dueWas": more["was"] if note else "",
+               "timeAsked": d.get("timeAsked") if state == "open" else None}
         out["next"] = self._next(out, d)
+        out["turn"] = self._turn(out)
+        for s in out["steps"]:   # what is still open in a step, whether or not it has been passed
+            s["open"], s["say"] = self._open_in(s["key"], out)
         return out
+
+    @staticmethod
+    def _asks(d: dict, papers: list[dict]) -> dict | None:
+        """What the client was asked for and has not sent: {n, on (first asked), by, late}."""
+        got = [a for p in papers if p["state"] == "want" and (a := (d.get("asked_for") or {}).get(str(p["id"])))]
+        if not got:
+            return None
+        by = min((a["by"] for a in got if a.get("by")), default="")
+        return {"n": len(got), "on": min(a.get("first") or a["on"] for a in got), "last": max(a["on"] for a in got), "by": by, "late": bool(by) and by < date.today().isoformat()}
+
+    def _hearing(self, j: dict, d: dict) -> dict | None:
+        """The hearing as the calendar has it now: it can be moved or deleted there."""
+        h = d.get("hearing")
+        if not h:
+            return None
+        try:
+            f = self.eng.one(j["client_id"], h.get("key") or "")
+        except Problem:
+            return None
+        return {"on": f["due"], "time": h.get("time") or "", "key": f["key"], "done": f["state"] != OPEN}
+
+    @staticmethod
+    def _open_in(key: str, o: dict) -> tuple[int, str]:
+        if o["state"] != "open":
+            return 0, ""
+        if key == "read" and not o["pointCount"]:
+            return 1, "No points yet"
+        if key == "papers" and o["missingPapers"]:
+            return o["missingPapers"], f"{o['missingPapers']} missing"
+        if key == "reply" and o["pointsLeft"]:
+            return o["pointsLeft"], f"{o['pointsLeft']} to answer"
+        return 0, ""
+
+    @staticmethod
+    def _turn(o: dict) -> dict:
+        """Who has to do something now, and what: {who: office | client | reader | "", name, text, since, late}."""
+        def say(who: str, text: str, name: str = "", since: str = "", late: bool = False) -> dict:
+            return {"who": who, "name": name, "text": text, "since": since, "late": late}
+        if o["state"] != "open":
+            return say("", o["next"])
+        r, asks = o["review"] or {}, o["asks"]
+        if not o["due"]:
+            return say("office", "Enter the reply date.")
+        if r.get("state") == "asked":
+            return say("reader", "Read the reply.", r.get("to") or "", r.get("asked") or "")
+        if r.get("state") == "back":
+            return say("office", f"Look at {r.get('to') or 'the reader'}'s remarks.", since=r.get("on") or "")
+        if o["step"] in ("papers", "figures", "reply") and asks and asks["late"]:
+            return say("office", f"Remind the client about {_s(asks['n'], 'paper')}.", since=asks["on"], late=True)
+        if o["step"] == "papers" and asks and asks["n"] == o["missingPapers"]:
+            return say("client", f"{_s(asks['n'], 'paper')}.", since=asks["on"])
+        if o["step"] == "papers" and asks and asks["n"] < o["missingPapers"]:   # the rest is with the client already
+            return say("office", f"Collect {_s(o['missingPapers'] - asks['n'], 'paper')}.")
+        if o["step"] == "reply" and o["pointCount"] > 1 and 0 < o["pointsLeft"] < o["pointCount"]:
+            return say("office", f"Answer {o['pointsLeft']} of {o['pointCount']} points.")
+        return say("office", o["next"])
 
     @staticmethod
     def _next(o: dict, d: dict) -> str:

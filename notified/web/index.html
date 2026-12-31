@@ -91,7 +91,7 @@
     <section class="view" id="view-calendar" tabindex="-1" aria-label="Calendar"></section>
 
     <!-- Register -->
-    <section class="view" id="view-register" aria-label="Register">
+    <section class="view" id="view-register" tabindex="-1" aria-label="Register">
       <header class="head">
         <div>
           <h1>Register</h1>
@@ -144,7 +144,7 @@
     </section>
 
     <!-- Due dates of register entries: opened from the register -->
-    <section class="view" id="view-deadlines" aria-label="Deadlines">
+    <section class="view" id="view-deadlines" tabindex="-1" aria-label="Deadlines">
       <button class="linkish back" id="dlBack">Back to the register</button>
       <header class="head">
         <div>
@@ -237,6 +237,7 @@
               <label class="field"><span>To</span><input type="date" id="cdTo" required></label>
             </div>
             <label class="field"><span>Message to the client <em>optional</em></span><textarea id="cdMsg" rows="3"></textarea></label>
+            <label class="cd-sure"><input type="checkbox" id="cdSure"><span>Leave out updates nobody has confirmed</span></label>
             <p class="hint">Only this client's own updates and dates are printed. Team notes never are. <button type="button" class="linkish" id="cdFirm">Set your firm's name and logo</button></p>
           </form>
           <p class="form-status" id="cdStatus" role="status"></p>
@@ -447,7 +448,7 @@
         <ul class="d-clients" id="dClientRows" aria-labelledby="dClientsLabel"></ul>
         <button class="linkish" id="dClientMore" hidden></button>
         <p class="hint" id="dClientNone">No client was matched. Add one if this affects them.</p>
-        <select id="dClientAdd" aria-label="Add another client this affects"></select>
+        <div class="d-cl-b"><button type="button" class="btn btn-quiet btn-small" id="dClientWrite" hidden></button><span id="dClientTold"></span><button type="button" class="linkish" id="dClientAdd"></button></div>
       </div>
 
       <div class="d-block d-pair">
@@ -522,8 +523,13 @@
   <form id="filedForm" novalidate>
     <h2 id="filedHead"></h2>
     <p id="filedSub"></p>
+    <div class="seg is-wide" role="radiogroup" aria-label="Which ones" id="filedSeg" hidden>
+      <button type="button" role="radio" data-mode="except" aria-checked="false">Everyone except those I tick</button>
+      <button type="button" role="radio" data-mode="only" aria-checked="true">Only those I tick</button>
+    </div>
     <label class="field"><span id="filedOnLabel">Filed on</span><input type="date" id="filedOn" required></label>
     <div id="filedList"></div>
+    <p id="filedNames" role="status"></p>
     <p class="form-error" id="filedError" role="alert" hidden></p>
     <div class="sheet-actions"><button type="button" class="btn btn-quiet" id="filedCancel">Cancel</button><button class="btn" id="filedGo">Mark filed</button></div>
   </form>

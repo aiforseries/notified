@@ -124,10 +124,46 @@ function applyTheme(choice) {
 }
 mq.addEventListener("change", () => S.boot && S.boot.settings.theme === "system" && applyTheme("system"));
 
+/* ---------------- whose work is shown ---------------- */
+/* Today, Calendar and Clients show everyone's work or one person's. Python remembers the choice (set_whose), and home() is
+   narrowed there; the other two compare owners here, without regard to case. "" is everyone's. */
+const Whose = {
+  name: "", owners: [],
+  same: (a, b) => sameText(String(a || "").trim().replace(/\s+/g, " "), String(b || "").trim().replace(/\s+/g, " ")),
+  is(owner) { return !this.name || this.same(owner, this.name); },
+  got({ name, owners }) { this.name = name || ""; this.owners = owners || []; },
+  async load() { try { this.got(await N.call("whose")); } catch { /* everyone's, as before */ } },
+  /** The choice, where there are at least two people to choose from. */
+  html(id) {
+    return this.owners.length < 2 && !this.name ? "" : `<select id="${id}" class="whose" data-whose aria-label="Whose work"><option value="">Everyone</option>${this.owners.map((o) => `<option value="${esc(o)}"${o === this.name ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  },
+  allBtn: (cls = "linkish") => `<button class="${cls}" data-whose-all>Show everyone</button>`,
+  async set(name) {
+    const was = this.name;
+    this.name = name;
+    try { await N.call("set_whose", name); } catch (e) { this.name = was; N.toast(`Not changed. ${e.message}`, { bad: true }); }
+    N.changed();
+  },
+};
+document.addEventListener("change", (e) => { if (e.target.matches?.("[data-whose]")) Whose.set(e.target.value); });
+document.addEventListener("click", (e) => { if (e.target.closest?.("[data-whose-all]")) Whose.set(""); });
+
 /* ---------------- views ---------------- */
+/** After a jump the keyboard goes on from the page's title, or from what the page has put the focus on; never from nowhere. */
+async function settleFocus(painted) {
+  await Promise.resolve(painted).catch(() => {});
+  await new Promise((done) => setTimeout(done, 60));
+  const at = document.activeElement, view = $(`#view-${S.view}`);
+  if ($("dialog[open]") || (at && at !== document.body && at.checkVisibility?.() !== false)) return;
+  const el = $("[data-home], h1", view) || view;
+  if (!el.hasAttribute("tabindex")) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
 function showView(name, opts) {
+  if (window.Questions?.stay?.(() => showView(name, opts))) return;  // answers that are not saved: asked about once
   window.Work?.flush?.();
   if (name !== S.view) {
+    window.Filings?.close?.({ focus: false });
     closeDrawer(); select(null);
     if (!$("#toastAct")) hideToastIn(1500);  // what it says was about the page just left
   }
@@ -140,16 +176,18 @@ function showView(name, opts) {
   $$(".view").forEach((v) => v.classList.toggle("is-active", v.id === `view-${name}`));
   if (name === "register" && opts) {  // {q} searches everything, {tab} shows every entry with that status
     for (const id of ["q", "fReg", "fTopic", "fOwner"]) $(`#${id}`).value = "";
-    $("#q").value = opts.q || ""; S.scope = "all"; S.tab = opts.tab || "";
+    $("#q").value = opts.q || ""; S.scope = "all"; found.only = false; S.tab = opts.tab || "";
     syncScope(); loadRegister();
   }
   else if (name === "register") { if (S.stale) loadRegister(); }
   else if (name === "deadlines") loadDeadlines();
-  else if (name === "today") window.Today?.show?.(opts);
-  else if (name === "clients") window.Clients?.show?.(opts);
-  else if (name === "calendar") window.Calendar?.show?.(opts);
-  else if (name === "work") window.Work?.show?.(opts);
-  else window.Panels?.show?.(name, opts);
+  let painted;
+  if (name === "today") painted = window.Today?.show?.(opts);
+  else if (name === "clients") painted = window.Clients?.show?.(opts);
+  else if (name === "calendar") painted = window.Calendar?.show?.(opts);
+  else if (name === "work") painted = window.Work?.show?.(opts);
+  else if (name !== "register" && name !== "deadlines") painted = window.Panels?.show?.(name, opts);
+  settleFocus(painted);
 }
 
 /* ---------------- period & fetch ---------------- */
@@ -405,6 +443,7 @@ async function undoSaid(step) {
   try { await step.run(); if (no === toastNo) N.toast("Undone.", { ms: 4000 }); }
   catch (e) { N.toast(`Not undone. ${e.message}`, { bad: true }); }
   finally { undoing = ""; }
+  [400, 1500].forEach((ms) => settleFocus(new Promise((done) => setTimeout(done, ms))));  // the page is painted again first, and that can take a moment
 }
 /** Put changes on every copy of these rows (list, deadlines, pane) and repaint just what they touch. */
 function applyLocal(uids, changes) {
@@ -437,7 +476,12 @@ function repaintEntry({ uid }) {
 }
 
 /* ---------------- register ---------------- */
-function syncScope() { $$("#scopeSeg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.scope === S.scope))); }
+/* Words are looked for in everything, whatever the two buttons say. `only`: while searching, the user asked for the latest
+   fetch alone. Once the box is empty, the buttons' own choice is back. */
+const found = { only: false, all: 0, run: 0 };
+const words = () => $("#q").value.trim();
+const scopeNow = () => (!words() ? S.scope : found.only ? "run" : "all");
+function syncScope() { $$("#scopeSeg button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.scope === scopeNow()))); }
 const hasFilters = () => !!($("#q").value.trim() || $("#fReg").value || $("#fTopic").value || $("#fOwner").value);
 
 let loadNo = 0, listed = false;  // listed: the register has been shown once
@@ -446,8 +490,13 @@ async function askResults(no, status, watch) {
   for (;;) {
     const w = writes;
     await queue;  // read our own writes
-    const res = await S.api.results($("#q").value.trim(), $("#fReg").value, $("#fTopic").value, S.scope, S.showNoise,
+    const res = await S.api.results($("#q").value.trim(), $("#fReg").value, $("#fTopic").value, scopeNow(), S.showNoise,
       status, $("#fOwner").value, watch);
+    if (words() && no === loadNo) {  // how many of them the other half of the choice holds
+      const other = await S.api.results(words(), $("#fReg").value, $("#fTopic").value, found.only ? "all" : "run", S.showNoise, status, $("#fOwner").value, watch);
+      const n = other.rows.length;
+      Object.assign(found, found.only ? { all: n, run: res.rows.length } : { all: res.rows.length, run: n });
+    }
     await released();
     if (no !== loadNo) return null;
     if (w === writes) return res;
@@ -456,6 +505,8 @@ async function askResults(no, status, watch) {
 async function loadRegister() {
   const no = ++loadNo;
   flushDraft();
+  if (!words()) found.only = false;
+  syncScope();
   if (S.tab === "watch" && !S.boot.settings.watchTerms?.length) S.tab = "open";
   const watch = S.tab === "watch", asked = ["fReg", "fTopic", "fOwner"].map((id) => [id, $(`#${id}`).value]);
   let res;
@@ -510,7 +561,7 @@ async function syncFromTracker() {
   if (!S.rows.length) { loadRegister(); return; }
   const no = loadNo, w = writes;
   let res;
-  try { await queue; res = await S.api.results($("#q").value.trim(), $("#fReg").value, $("#fTopic").value, S.scope, S.showNoise, "", $("#fOwner").value, false); }
+  try { await queue; res = await S.api.results($("#q").value.trim(), $("#fReg").value, $("#fTopic").value, scopeNow(), S.showNoise, "", $("#fOwner").value, false); }
   catch { return; }
   await released();
   if (no !== loadNo || S.view !== "register") { S.stale ||= S.view !== "register"; return; }  // a full load has seen to it, or will
@@ -558,7 +609,12 @@ function paintCounts() {
 }
 /** How much is marked, as a bar that grows with every stamp. It is changed in place, or it could not move. */
 function paintProgress(all, open) {
-  const box = $("#regSub"), where = S.scope === "run" ? "in the latest fetch" : "fetched so far";
+  const box = $("#regSub"), where = scopeNow() === "run" ? "in the latest fetch" : "fetched so far";
+  if (S.hasHistory && words()) {  // a search says what it found, and where
+    box.innerHTML = found.only ? `<b>${found.run.toLocaleString("en-IN")} found in the latest fetch</b>${found.all > found.run ? `, ${found.all.toLocaleString("en-IN")} in everything. <button class="linkish" data-found="all">Show all ${found.all.toLocaleString("en-IN")}</button>` : "."}`
+      : `<b>${found.all.toLocaleString("en-IN")} found</b>${found.all ? found.run === found.all ? ", all in the latest fetch." : found.run ? `, ${found.run.toLocaleString("en-IN")} of them in the latest fetch. <button class="linkish" data-found="run">Show only ${found.run === 1 ? "that one" : `those ${found.run.toLocaleString("en-IN")}`}</button>` : ", none of them in the latest fetch." : ""}`;
+    return;
+  }
   if (!S.hasHistory || !all) { box.textContent = S.hasHistory ? `No entries ${where}` : "Nothing fetched yet."; return; }
   if (!$(".meter", box)) box.innerHTML = `<span class="meter"><i><b style="width:0"></b></i><span></span></span>`;
   const done = all - open;
@@ -630,10 +686,10 @@ function renderList() {
 }
 
 function renderEmpty(box) {
-  const tab = TABS.find((t) => t.value === S.tab), n = S.counts.all || 0, run = S.scope === "run";
+  const tab = TABS.find((t) => t.value === S.tab), n = S.counts.all || 0, run = scopeNow() === "run";
   const clear = () => { for (const id of ["q", "fReg", "fTopic", "fOwner"]) $(`#${id}`).value = ""; loadRegister(); };
   const goTab = (t) => { S.tab = t; loadRegister(); };
-  const goAll = () => { S.scope = "all"; syncScope(); loadRegister(); };
+  const goAll = () => { if (words()) found.only = false; else S.scope = "all"; syncScope(); loadRegister(); };
   const c = S.counts, done = [c.action && `${c.action.toLocaleString("en-IN")} Action`, c.noted && `${c.noted.toLocaleString("en-IN")} Noted`, c.irrelevant && `${c.irrelevant.toLocaleString("en-IN")} Not relevant`].filter(Boolean).join(", ");
   let head, text, act = null, also = null;
   if (!S.hasHistory) {
@@ -1000,7 +1056,6 @@ function closeDrawer() {
 const FEW = 5;  // up to here every client is listed at once
 let matchNo = 0, answers = 0;  // answers: bumped by each one, so that a list asked for before it is not put in its place
 let clUi = { open: false, all: false, order: [] };  // how the list of clients is left while the same entry is open
-let matchRun = null;  // {uid, done, of} while one answer is given for many
 async function loadMatches(r) {
   const box = $("#dClients"), no = ++matchNo;
   box.hidden = true;
@@ -1037,19 +1092,22 @@ function paintMatches() {
   const m = S.match, box = $("#dClients"), n = m.clients.length, many = n > FEW, open = m.clients.filter((c) => !c.state).length;
   const at = document.activeElement, back = box.contains(at) && at.tagName === "BUTTON" ? ["m", "id", "sum", "open"].filter((k) => at.dataset[k] !== undefined).map((k) => `[data-${k}="${CSS.escape(at.dataset[k])}"]`).join("") : "";
   box.hidden = !n && !m.others.length;
-  const mine = matchRun?.uid === m.uid, off = matchRun ? " disabled" : "", rest = open < n;
+  const rest = open < n, hand = m.clients.every((c) => c.byHand), yes = m.clients.filter((c) => c.state === "yes"), told = yes.filter((c) => c.told).length;
   const sum = (act, label, more = "") => `<button type="button" class="btn btn-quiet btn-small" data-sum="${act}"${more}>${label}</button>`;
-  $("#dClientSum").innerHTML = !n ? "" : !many ? `<p class="d-sum">${esc(reasons(m.clients))}. Does it affect them?</p>`
+  $("#dClientSum").innerHTML = !n ? "" : !many ? `<p class="d-sum">${esc(reasons(m.clients))}${hand ? "" : ". Does it affect them?"}</p>`
     : `<p class="d-sum"><b>${matchHead(m.clients)}</b>${esc(reasons(m.clients))}${clUi.open ? ". Does it affect them?" : ""}</p>
-       <div class="d-sum-b">${open ? sum("yes", rest ? `Other ${open.toLocaleString("en-IN")} affected` : "All affected", off) + sum("no", rest ? "Others not" : "None", off) : ""}${sum("list", clUi.open ? "Hide the list" : open ? "Choose" : "Show the list", ` aria-expanded="${clUi.open}" aria-controls="dClientRows"`)}<span id="dRun" role="status">${mine ? `${matchRun.done} of ${matchRun.of}` : ""}</span></div>`;
-  paintClientRows(off);
+       <div class="d-sum-b">${open ? sum("yes", rest ? (open === 1 ? "The other one too" : `Other ${open.toLocaleString("en-IN")} affected`) : "All affected") + sum("no", rest ? (open === 1 ? "Not that one" : "Others not") : "None") : ""}${sum("list", clUi.open ? "Hide the list" : open ? "Choose" : "Show the list", ` aria-expanded="${clUi.open}" aria-controls="dClientRows"`)}</div>`;
+  paintClientRows();
   $("#dClientNone").hidden = n > 0;
-  const add = $("#dClientAdd");
-  add.hidden = !m.others.length;
-  if (add !== document.activeElement) add.innerHTML = `<option value="">Add another client</option>${m.others.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}`;
+  $("#dClientAdd").hidden = !m.others.length;
+  $("#dClientAdd").textContent = n ? "Add more clients" : "Add clients";
+  const write = $("#dClientWrite");
+  write.hidden = !yes.length;
+  write.textContent = yes.length === 1 ? `Write to ${yes[0].name}` : `Write to these ${yes.length.toLocaleString("en-IN")} clients`;
+  $("#dClientTold").textContent = !told ? "" : yes.length === 1 ? `Written to on ${N.fmtDate(yes[0].told, "short")}` : `${told.toLocaleString("en-IN")} of ${yes.length.toLocaleString("en-IN")} written to`;
   if (back) ($(back, box) || $("#dClientSum button:not(:disabled)"))?.focus({ preventScroll: true });
 }
-function paintClientRows(off = matchRun ? " disabled" : "") {
+function paintClientRows() {
   const m = S.match, n = m.clients.length, many = n > FEW, listed = !many || clUi.open, at = new Map(m.clients.map((c) => [c.id, c]));
   const find = $("#dClientFindBox"), more = $("#dClientMore");
   find.hidden = !listed || n <= 8;
@@ -1059,19 +1117,14 @@ function paintClientRows(off = matchRun ? " disabled" : "") {
   $("#dClientRows").innerHTML = shown.map((c) => `<li class="${c.state === "no" ? "is-no" : ""}">
       ${N.monogram(c)}
       <button type="button" class="cl-name one-line" data-open="${esc(c.id)}" title="${esc(c.name)}${c.why ? `. ${esc(c.why)}` : ""}">${esc(c.name)}</button>
-      <div class="seg is-small" role="radiogroup" aria-label="Does it affect ${esc(c.name)}?">${[["yes", "Yes"], ["no", "No"]].map(([k, label]) => `<button type="button" role="radio" data-m="${k}" data-id="${esc(c.id)}" aria-checked="${c.state === k}"${off}>${label}</button>`).join("")}</div>
+      <div class="seg is-small" role="radiogroup" aria-label="Does it affect ${esc(c.name)}?">${[["yes", "Yes"], ["no", "No"]].map(([k, label]) => `<button type="button" role="radio" data-m="${k}" data-id="${esc(c.id)}" aria-checked="${c.state === k}">${label}</button>`).join("")}</div>
     </li>`).join("") || (listed && q ? `<li class="hint">No client here is called that.</li>` : "");
   more.hidden = !listed || !many || !!q;
   more.textContent = clUi.all ? `Show the first ${FEW}` : `Show all ${n.toLocaleString("en-IN")}`;
 }
 async function setMatch(id, state) {
-  const m = S.match, uid = m.uid;
-  if (matchRun) return;
-  let c = m.clients.find((x) => String(x.id) === String(id));
-  const other = !c && m.others.find((x) => String(x.id) === String(id));
-  const was = c?.state || "";
-  if (other) { c = { ...other, why: "Added by you", state: "" }; m.clients.push(c); clUi.order.unshift(c.id); m.others = m.others.filter((x) => x !== other); }
-  else if (state === was) state = "";  // pressed again: no answer
+  const m = S.match, uid = m.uid, c = m.clients.find((x) => String(x.id) === String(id)), was = c.state || "";
+  if (state === was) state = "";  // pressed again: no answer
   c.state = state;
   answers++;
   paintMatches();
@@ -1081,44 +1134,84 @@ async function setMatch(id, state) {
     N.changed();
   } catch (e) {
     c.state = was;
-    if (other) { m.clients = m.clients.filter((x) => x !== c); m.others.push(other); }
     if (S.match === m) paintMatches();
     N.toast(`Not saved. ${e.message}`, { bad: true });
   }
 }
-/** One answer for every client that has none yet. Nothing is asked first: one Undo takes all of them back. */
-async function matchAll(state) {
-  const { uid, clients } = S.match, ask = clients.filter((c) => !c.state), done = [];
-  if (matchRun || !ask.length) return;
-  matchRun = { uid, done: 0, of: ask.length };
-  paintMatches();
-  let bad = null;
-  for (const c of ask) {
-    try { done.push([c.id, (await N.call("match", c.id, uid, state)).undo]); }
-    catch (e) { bad = e; break; }
-    answers++; matchRun.done++;
-    const live = S.match.uid === uid && S.match.clients.find((x) => x.id === c.id);
-    if (live) { live.state = state; if ($("#dRun")) $("#dRun").textContent = `${matchRun.done} of ${matchRun.of}`; }
-  }
-  matchRun = null;
-  if (S.match) paintMatches();
-  const n = done.length, back = async () => {
-    if (n > 8) toast(`Taking back ${plural(done.length, "answer")}…`, 60000);
-    try {
-      while (done.length) {
-        const [id, token] = done.at(-1);
-        try { await N.call("undo", token); }
-        catch (e) { if (!/no longer be undone/.test(e.message)) throw e; await N.call("match", id, uid, ""); }  // more than the app keeps tokens for
-        done.pop();
-      }
-      N.toast("Undone.", { ms: 2500 });
-    } catch (e) { N.toast(`${plural(done.length, "answer")} not taken back. ${e.message}`, { bad: true, undo: back, keep: true }); }
-    N.changed();
-  };
-  const said = `${state === "yes" ? "Affects" : "Doesn't affect"} ${plural(n, "client")}.`;
-  if (bad) N.toast(`${n ? `Saved for ${n} of ${ask.length} clients, then stopped.` : "Not saved."} ${bad.message}`, { bad: true, undo: n ? back : null, keep: true });
-  else N.toast(said, { undo: back, keep: true });
+/** One answer for several clients, saved together, with one Undo. */
+async function saveMatches(ids, state, said) {
+  const { undo } = await N.call("match_many", ids.map((clientId) => ({ clientId, uid: S.match.uid, state })));
+  answers++;
+  N.toast(said, { undo, keep: true });
   N.changed();
+}
+async function matchAll(state) {
+  const ask = S.match.clients.filter((c) => !c.state);
+  $$("#dClientSum [data-sum=yes], #dClientSum [data-sum=no]").forEach((b) => (b.disabled = true));
+  try { await saveMatches(ask.map((c) => c.id), state, `${state === "yes" ? "Affects" : "Doesn't affect"} ${plural(ask.length, "client")}.`); }
+  catch (e) { N.toast(`Not saved. ${e.message}`, { bad: true }); paintMatches(); }
+}
+/** The clients the update was not matched to: tick as many as it affects. */
+function addClients() {
+  const others = S.match.others, picks = new Set(), uid = S.match.uid;
+  const dlg = N.sheet(`<h2 id="shHead">Which clients does it affect?</h2><p>Those already listed are not shown again.</p>
+    <input type="search" class="pk-q" placeholder="Find a client" aria-label="Find a client" autocomplete="off"><ul class="pk-list">${others.map((c) => `<li><label><input type="checkbox" value="${esc(c.id)}">${N.monogram(c)}<span class="one-line">${esc(c.name)}</span></label></li>`).join("")}</ul>
+    <p class="note" hidden>No client is called that.</p><p class="form-error" role="alert" hidden></p><div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn" disabled></button></div>`, {
+    cls: "pk-sheet",
+    submit: async () => { if (S.match.uid !== uid) return dlg.close(); await saveMatches([...picks], "yes", picks.size === 1 ? `Affects ${others.find((c) => picks.has(c.id)).name}.` : `Affects ${plural(picks.size, "more client")}.`); dlg.close(); },
+  });
+  const find = $(".pk-q", dlg), go = $(".btn:not(.btn-quiet)", dlg), rows = $$("li", dlg);
+  const sync = () => { go.disabled = !picks.size; go.textContent = picks.size ? `Add ${plural(picks.size, "client")}` : "Add"; };
+  const narrow = () => { const q = find.value.trim().toLowerCase(); rows.forEach((li, i) => (li.hidden = !others[i].name.toLowerCase().includes(q))); $(".note", dlg).hidden = rows.some((li) => !li.hidden); };
+  $(".pk-list", dlg).addEventListener("change", (e) => { const id = others[rows.indexOf(e.target.closest("li"))].id; e.target.checked ? picks.add(id) : picks.delete(id); sync(); });
+  find.addEventListener("input", narrow);
+  find.addEventListener("keydown", (e) => {   // a name typed and Enter ticks it, when only one is left
+    if (e.key !== "Enter" || !find.value.trim()) return;
+    e.preventDefault();
+    const left = rows.filter((li) => !li.hidden), box = left[0] && $("input", left[0]);
+    if (left.length === 1 && !box.checked) { box.click(); find.value = ""; narrow(); } else box?.focus();
+  });
+  sync(); find.focus();
+}
+const letters = new Map();  // texts changed by hand, by update and client, as long as the app is open
+let writing = null;  // brings the open "Write to" sheet up to date
+/** A short text for each client the update affects, to copy. Nothing is sent from here; the user notes what was. */
+async function writeTo() {
+  const uid = S.match.uid, ids = S.match.clients.filter((c) => c.state === "yes").map((c) => c.id);
+  let texts;
+  try { ({ texts } = await N.call("update_text", uid, ids)); } catch (e) { return N.toast(`The texts couldn't be written. ${e.message}`, { bad: true }); }
+  let at = 0;
+  const key = (t) => `${uid}|${t.clientId}`, told = (t) => S.match.clients.find((c) => c.id === t.clientId)?.told || "", one = texts.length === 1;
+  const dlg = N.sheet(`<h2 id="shHead">Write to ${one ? esc(texts[0].name) : `${texts.length} clients`}</h2><p>Nothing is sent from here. Copy ${one ? "the text" : "each text"} into your own mail or message, then tick Sent.</p>
+    <ul class="wr-list">${texts.map((t, i) => `<li><button type="button" class="wr-who" data-i="${i}">${N.monogram({ id: t.clientId, name: t.name })}<span class="one-line">${esc(t.name)}</span></button><label><input type="checkbox" data-sent="${i}"><span></span></label></li>`).join("")}</ul>
+    <textarea id="wrText" rows="11" aria-label="The text" spellcheck="true"></textarea><p class="form-error" role="alert" hidden></p>
+    <div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Close</button><button class="btn" id="wrCopy">Copy</button></div>`, {
+    cls: "wr-sheet",
+    submit: async () => {
+      if (!(await copyText(box.value))) { box.select(); throw new Error("It couldn't be copied. The text is selected: press Ctrl+C."); }
+      $("#wrCopy", dlg).textContent = "Copied";
+      $(`[data-sent="${at}"]`, dlg).focus();
+    },
+  });
+  const box = $("#wrText", dlg);
+  const pick = (i) => { at = i; box.value = letters.get(key(texts[i])) ?? texts[i].text; box.scrollTop = 0; $("#wrCopy", dlg).textContent = "Copy"; $$(".wr-who", dlg).forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.i) === i))); };
+  const paint = () => $$("[data-sent]", dlg).forEach((b) => { const day = told(texts[b.dataset.sent]); b.checked = !!day; b.nextElementSibling.textContent = day ? `Sent ${N.fmtDate(day, "short")}` : "Sent"; });
+  box.addEventListener("input", () => { letters.set(key(texts[at]), box.value); $("#wrCopy", dlg).textContent = "Copy"; });
+  dlg.addEventListener("click", (e) => { const b = e.target.closest(".wr-who"); if (b) pick(Number(b.dataset.i)); });
+  dlg.addEventListener("change", async (e) => {
+    if (e.target.dataset.sent === undefined) return;
+    const i = Number(e.target.dataset.sent), on = e.target.checked, c = S.match.clients.find((x) => x.id === texts[i].clientId);
+    try {
+      const { day, undo } = await N.call("set_told", [c.id], uid, on);
+      c.told = day; paint(); paintMatches();
+      N.toast(on ? `${c.name}: sent today.` : `${c.name}: not sent.`, { undo });
+      N.changed();
+      if (on && texts[i + 1] && !told(texts[i + 1])) { pick(i + 1); $("#wrCopy", dlg).focus(); }
+    } catch (x) { paint(); const p = $(".form-error", dlg); p.textContent = `Not saved. ${x.message}`; p.hidden = false; }
+  });
+  dlg.addEventListener("close", () => (writing = null));
+  writing = paint;
+  paint(); pick(0); $("#wrCopy", dlg).focus();
 }
 /** Moving filing dates is never automatic: the person picks the filings and confirms the date. */
 function openMove() {
@@ -1177,7 +1270,8 @@ function bindMatches() {
   });
   $("#dClientMore").onclick = () => { clUi.all = !clUi.all; paintClientRows(); };
   $("#dClientFind").addEventListener("input", () => paintClientRows());
-  $("#dClientAdd").onchange = (e) => { if (e.target.value) setMatch(e.target.value, "yes"); };
+  $("#dClientAdd").onclick = addClients;
+  $("#dClientWrite").onclick = writeTo;
   $("#dMoveBtn").onclick = openMove;
   $("#mvList").addEventListener("change", (e) => {
     if (e.target.dataset.g) $$(`#mvList [data-of="${e.target.dataset.g}"]`).forEach((b) => (b.checked = e.target.checked));
@@ -1191,12 +1285,11 @@ function bindMatches() {
 /** Another client was added, or an undo ran, while the pane is open. */
 async function refreshMatches() {
   const uid = S.cur.uid, no = matchNo, was = answers;
-  if (matchRun) return;
   try {
     const res = await N.call("update_clients", uid);
-    if (no !== matchNo || S.cur?.uid !== uid || was !== answers || matchRun) return;
+    if (no !== matchNo || S.cur?.uid !== uid || was !== answers) return;
     S.match = { uid, clients: res.clients || [], others: res.others || [] };
-    paintMatches();
+    paintMatches(); writing?.();
   } catch (e) { console.warn(e); }
 }
 
@@ -1476,7 +1569,14 @@ function bindRegister() {
     else if (e.key === "ArrowDown") { e.preventDefault(); list.focus(); moveSel(S.byUid.has(S.sel) ? 0 : 1); }
   });
   for (const id of ["fReg", "fTopic", "fOwner"]) $(`#${id}`).onchange = () => loadRegister();
-  $$("#scopeSeg button").forEach((b) => (b.onclick = () => { S.scope = b.dataset.scope; syncScope(); list.scrollTop = 0; loadRegister(); }));
+  $$("#scopeSeg button").forEach((b) => (b.onclick = () => { if (words()) found.only = b.dataset.scope === "run"; else S.scope = b.dataset.scope; syncScope(); list.scrollTop = 0; loadRegister(); }));
+  $("#regSub").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-found]");
+    if (!b) return;
+    found.only = b.dataset.found === "run"; list.scrollTop = 0;
+    await loadRegister();
+    ($("[data-found]") || list).focus({ preventScroll: true });
+  });
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b) { S.tab = b.dataset.tab; list.scrollTop = 0; paintCounts(); loadRegister(); }
@@ -1603,12 +1703,14 @@ async function init() {
                     answer is {ok: false} or the call fails, so one catch covers both.
    N.go(view, opts) "today" "work" "register" "clients" "calendar" "deadlines" "digest" "sources" "settings".
                     work:     Work.show({id, step, add, from})   from: a notice filing without a job yet
-                    clients:  Clients.show({id, add, import, event})   event: open "Record an event"
+                    clients:  Clients.show({id, add, import, event, questions, ids})   event: open "Record an event"
+                              questions: true or the key of one: what applies, one question for all clients (or for ids)
                     calendar: Calendar.show({key, clientId, date, list, group})  key: a filing to select; group: one filing of several clients
-                    digest:   {clientId}   register: {q, tab}   sources: {failing}
+                    digest:   {clientId} or {clientIds}   register: {q, tab}   sources: {failing}
    N.toast(text, {undo, ms, bad, keep})  text is plain and gets escaped. undo is a token from the API or a function; it also
                     goes on the list for Ctrl+Z. A function leaves that list with the message, unless keep is true.
-   N.invalid(form, [[el, text]]), N.ghost(n), N.undo()   see below.
+   N.invalid(form, [[el, text]]), N.ghost(n), N.undo(), N.sheet(html, {submit, bind})   see below.
+   Whose.name, Whose.is(owner), Whose.html(id)   whose work is shown; every filing and client has an owner.
    N.fmtDate(iso, "long" | "short" | "")  "30 December 2026", "30 Dec" (year only if it is not this one), "30 Dec 2026".
    N.relDay(days)   "Tomorrow", "In 5 days", "3 days late".
    N.withPeriod(filing)            "GSTR-3B, December 2026", without saying a period twice.
@@ -1686,6 +1788,26 @@ window.N = {
   /** n ruled lines where rows are on their way. Show them only if the answer takes longer than some 150 ms. */
   ghost: (n = 6) => `<div class="card ghost" aria-hidden="true">${"<i></i>".repeat(n)}</div>`,
   undo: () => undo(),
+  /** A small sheet over the page. submit runs for its one main button and throws what is wrong; it closes the sheet itself. */
+  sheet(html, { submit, bind, cls = "" } = {}) {
+    const dlg = document.createElement("dialog");
+    dlg.className = `sheet ${cls}`; dlg.setAttribute("aria-labelledby", "shHead");
+    dlg.innerHTML = `<form novalidate>${html}</form>`;
+    document.body.append(dlg);
+    dlg.addEventListener("click", (e) => { if (e.target.closest("[data-close]")) dlg.close(); });
+    dlg.addEventListener("close", () => setTimeout(() => dlg.remove(), 200));
+    dlg.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const go = $("button.btn:not(.btn-quiet, [type=button])", dlg), err = $(".form-error", dlg);
+      if (go.disabled) return;
+      err.hidden = true; go.disabled = true;
+      try { await submit(dlg); } catch (x) { err.textContent = x.message; err.hidden = false; }
+      go.disabled = false;
+    });
+    bind?.(dlg);
+    dlg.showModal();
+    return dlg;
+  },
   clientForm: (client) => showView("clients", client?.id ? { id: client.id, edit: true } : { add: true }),
   openUpdate: (uid) => openUpdate(uid),
   markFiled: (filings, opts) => window.Today.markFiled(filings, opts),

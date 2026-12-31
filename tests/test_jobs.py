@@ -540,7 +540,7 @@ def test_notice_to_job():
     try:
         r = ok(api.notice_drop(f"{GSTIN}.pdf", "data:application/pdf;base64," + b64(raw)))
         g = r["guess"]
-        assert g == {"clientId": cid, "type": "", "kind": "scrutiny", "ref": "ZD5", "dated": D(-2), "replyBy": D(28), "period": "April 2024", "to": "Officer", "asked": "Explain.", "amounts": {"shown": 500, "paid": 200}}
+        assert g == {"clientId": cid, "type": "", "kind": "scrutiny", "ref": "ZD5", "dated": D(-2), "replyBy": D(28), "period": "April 2024", "to": "Officer", "asked": "Explain.", "amounts": {"shown": 500, "paid": 200}, "points": [], "hearing": None, "amountChoices": []}
         was = everything(api)
         s = ok(api.start_job({**g, "token": r["token"], "rememberId": True}))
         j = s["job"]
@@ -1053,6 +1053,209 @@ def test_1_0_on_the_same_data():
     assert r["job"]["due"] == D(7) and r["job"]["state"] == "open" and any(f["jobId"] == b["id"] for f in ok(api.client(cid))["filings"])
     ok(api.delete_job(b["id"]))
     shutil.rmtree(old, ignore_errors=True)
+
+
+# ---------------------------------------------------------------- whose turn, papers asked for, a hearing, a second reader
+
+def test_whose_turn_it_is():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    get = lambda: ok(api.job(i))["job"]  # noqa: E731
+    step = lambda j, k: next(s for s in j["steps"] if s["key"] == k)  # noqa: E731
+    j = ok(api.save_job(i, {"step": "papers"}))["job"]
+    assert j["turn"]["who"] == "office" and step(j, "papers")["open"] == j["missingPapers"] == 2 and step(j, "papers")["say"] == "2 missing" and step(j, "check")["open"]
+    was = everything(api)
+    r = ok(api.papers_asked(i, None, D(3)))
+    j = r["job"]
+    p = next(x for x in j["papers"] if x["asked"])
+    assert p["source"] == "client" and p["asked"] == {"on": D(0), "by": D(3), "first": D(0)} and j["asks"] == {"n": 1, "on": D(0), "last": D(0), "by": D(3), "late": False}
+    assert j["turn"]["who"] == "office" and j["turn"]["text"] == "Collect 1 paper."   # one more is awaited from the office
+    ok(api.undo(r["undo"]))
+    assert everything(api) == was
+    ok(api.set_paper(next(x["id"] for x in j["papers"] if x["source"] == "office"), {"state": "na"}))
+    ok(api.papers_asked(i))   # by the day in the letter
+    assert get()["turn"]["who"] == "client" and get()["asks"]["by"]
+    # wanted by yesterday: remind them
+    st = api._data()
+    d = json.loads(st.rows("jobs", id=i)[0]["data"])
+    d["asked_for"][str(p["id"])] = {"on": D(-9), "by": D(-1), "first": D(-9)}
+    st.write_rows([("jobs", {"id": i}, {"data": json.dumps(d)})])
+    st.close()
+    j = get()
+    assert j["turn"]["who"] == "office" and j["turn"]["late"] and "Remind" in j["turn"]["text"]
+    assert "we asked you" in ok(api.request_text(i))["text"]
+    ok(api.papers_asked(i, None, D(2)))
+    assert next(x for x in get()["papers"] if x["asked"])["asked"] == {"on": D(0), "by": D(2), "first": D(-9)}
+    bad(api.papers_asked(i, []), "awaited")
+    # a paper that is in has not been asked for any more
+    drop(api, i, p["id"])
+    assert get()["asks"] is None and step(get(), "papers")["open"] == 0
+    assert step(ok(api.save_job(i, {"points": [{"ask": "a", "answer": "x"}, {"ask": "b"}], "step": "reply"}))["job"], "reply")["open"]
+    assert get()["turn"]["text"] == "Answer 1 of 2 points."
+
+
+def test_the_step_follows_the_work():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    get = lambda: ok(api.job(i))["job"]  # noqa: E731
+    assert get()["step"] == "read"
+    r = ok(api.papers_asked(i))
+    assert r["job"]["step"] == "papers" and r["job"]["steps"][0]["done"]
+    ok(api.undo(r["undo"]))
+    assert get()["step"] == "read"
+    points = get()["points"]
+    j = ok(api.save_job(i, {"points": [{**p, "answer": "x"} for p in points]}))["job"]
+    assert j["step"] == "reply" and j["next"] == "Finish the reply."
+    assert next(s for s in j["steps"] if s["key"] == "papers")["say"] == "2 missing"   # passed, not forgotten
+    assert ok(api.review(i, "ask", {"to": "Mehta"}))["job"]["step"] == "check"
+    assert ok(api.save_job(i, {"step": "send"}))["job"]["step"] == "send"
+
+
+def test_what_is_typed_and_not_sent_off_is_kept():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    ok(api.save_job(i, {"drafts": {"to": "Mehta", "note": "The dates", "say": "", "ack": "AA1", "on": D(0), "other": "x"}}))
+    assert ok(api.job(i))["job"]["drafts"] == {"to": "Mehta", "note": "The dates", "ack": "AA1", "on": D(0)}
+    bad(api.save_job(i, {"drafts": "x"}), "nothing")
+    r = ok(api.review(i, "ask", {"to": "Mehta", "note": "The dates"}))
+    assert r["job"]["drafts"] == {"ack": "AA1", "on": D(0)}
+    ok(api.save_job(i, {"drafts": {"say": "Add the challan", "ack": "AA1"}}))
+    j = ok(api.review(i, "back", {"note": "Add the challan"}))["job"]
+    assert j["drafts"] == {"ack": "AA1"} and j["review"]["note"] == "Add the challan"
+    assert ok(api.job_state(i, "replied", {"ack": "AA1", "sentOn": D(0)}))["job"]["drafts"] == {}
+
+
+def test_what_explains_an_amount_belongs_to_its_point():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    j = ok(api.save_job(i, {"figures": {"explained": [{"label": "Credit notes", "amount": 5, "point": "p1"}, {"label": "Rounding", "amount": 1, "point": None}]}}))["job"]
+    assert [x.get("point") for x in j["figures"]["explained"]] == ["p1", None]
+
+
+def test_papers_asked_for_together_with_one_added_later():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    for x in ok(api.job(i))["job"]["papers"]:
+        if x["source"] == "office":
+            ok(api.set_paper(x["id"], {"state": "na"}))
+    ok(api.papers_asked(i, None, D(3)))
+    ok(api.save_job(i, {"step": "papers"}))
+    assert ok(api.job(i))["job"]["turn"]["who"] == "client"
+    ok(api.add_paper(i, {"name": "Bank statement", "source": "client"}))
+    j = ok(api.job(i))["job"]
+    assert j["asks"]["n"] == 1 and j["missingPapers"] == 2 and j["turn"]["who"] == "office"
+    st = api._data()   # asked for some days ago: the letter doesn't say so of the paper that came on the list later
+    d = json.loads(st.rows("jobs", id=i)[0]["data"])
+    for a in d["asked_for"].values():
+        a.update(on=D(-4), first=D(-4))
+    st.write_rows([("jobs", {"id": i}, {"data": json.dumps(d)})])
+    st.close()
+    text = ok(api.request_text(i))["text"]
+    assert "we asked you for papers" in text and "Bank statement" in text and "not reached us" not in text
+
+
+def test_a_hearing_is_in_the_calendar():
+    api, cid = an_api()
+    was = everything(api)
+    s = a_job(api, cid, hearing={"on": D(9), "time": "11:30 AM"})
+    i, h = s["job"]["id"], s["job"]["hearing"]
+    dates = lambda: [f for f in ok(api.client(cid))["filings"] if f["manual"]]  # noqa: E731
+    assert h["on"] == D(9) and h["time"] == "11:30 AM" and [(f["key"], f["due"]) for f in dates()] == [(h["key"], D(9))] and "Personal hearing at 11:30 AM" in dates()[0]["name"]
+    ok(api.undo(s["undo"]))
+    assert {**everything(api), "clients": 0} == {**was, "clients": 0}
+    i = a_job(api, cid)["job"]["id"]
+    assert ok(api.job(i))["job"]["hearing"] is None
+    a = ok(api.set_hearing(i, D(9), "10:00"))
+    b = ok(api.set_hearing(i, D(12), ""))
+    assert b["job"]["hearing"]["on"] == D(12) and len(dates()) == 1 and dates()[0]["due"] == D(12)
+    ok(api.undo(b["undo"]))
+    assert ok(api.job(i))["job"]["hearing"]["on"] == D(9)
+    off = ok(api.set_hearing(i, ""))
+    assert off["job"]["hearing"] is None and dates() == []
+    ok(api.undo(off["undo"]))
+    ok(api.delete_manual(cid, ok(api.job(i))["job"]["hearing"]["key"]))   # deleted in the calendar
+    assert ok(api.job(i))["job"]["hearing"] is None
+    ok(api.set_hearing(i, D(5)))
+    gone = ok(api.delete_job(i))
+    assert dates() == []
+    ok(api.undo(gone["undo"]))
+    assert len(dates()) == 1 and a
+    bad(api.set_hearing(i, "soon"), "hearing")
+
+
+def test_a_second_reader():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    bad(api.review(i, "ask", {}), "who")
+    bad(api.review(i, "seen"))
+    r = ok(api.review(i, "ask", {"to": "Mehta"}))
+    assert (lambda t: (t["who"], t["name"]))(r["job"]["turn"]) == ("reader", "Mehta")
+    bad(api.review(i, "back", {"note": " "}), "changed")
+    b = ok(api.review(i, "back", {"note": "Add the dates."}))["job"]
+    assert b["turn"]["who"] == "office" and b["review"]["note"] == "Add the dates." and "Mehta" in b["turn"]["text"]
+    assert ok(api.review(i, "seen"))["job"]["review"] is None
+    ok(api.review(i, "ask", {"to": "Mehta"}))
+    j = ok(api.review(i, "ok"))["job"]
+    assert j["review"]["state"] == "ok" and not j["review"]["changed"] and next(c for c in j["checks"] if c["key"] == "read")["ok"]
+    j = ok(api.save_job(i, {"points": [{"ask": "a", "answer": "changed since"}]}))["job"]
+    assert j["review"]["changed"] and not next(c for c in j["checks"] if c["key"] == "read")["ok"]
+
+
+def test_more_time_letter():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    m = ok(api.letter(i, "time"))["letter"]
+    text = ok(api.request_text(i, "time"))
+    assert "more_time" in m["missing"] and "still collecting" in text["text"] and not any(w in text["text"].lower() for w in ("accept", "admit", "liab"))
+    ok(api.save_letter(i, "time", {"fields": {"more_time": D(40)}}))
+    assert "[More time until]" not in ok(api.request_text(i, "time"))["text"]
+    bad(api.time_asked(i, D(1)), "after")
+    r = ok(api.time_asked(i, D(40)))
+    assert r["job"]["timeAsked"] == {"until": D(40), "on": D(0)} and r["job"]["due"] == D(20)   # asked for, not given
+    ok(api.undo(r["undo"]))
+    assert ok(api.job(i))["job"]["timeAsked"] is None
+    bad(api.letter(i, "nope"))
+
+
+def test_several_papers_at_once():
+    api, cid = an_api()
+    i = a_job(api, cid)["job"]["id"]
+    was = everything(api)
+    r = ok(api.papers_drop(i, [{"name": "GSTR3B May.pdf", "b64": b64(b"%PDF a")}, {"name": "scan0001.pdf", "b64": b64(b"%PDF b")}]))
+    by = {a["name"]: a for a in r["added"]}
+    want = {p["name"]: p["id"] for p in r["job"]["papers"] if p["state"] == "want"}
+    assert by["GSTR3B May"]["guess"] == next(v for k, v in want.items() if k.startswith("GSTR-3B")) and by["scan0001"]["guess"] is None
+    before = everything(api)
+    put = ok(api.place_papers(i, [{"file": by["GSTR3B May"]["id"], "paper": by["GSTR3B May"]["guess"]}, {"file": by["scan0001"]["id"], "paper": want["Reconciliation"]}]))
+    assert put["job"]["missingPapers"] == 0 and len(put["job"]["papers"]) == 2 and all(p["state"] == "in" and p["status"] == "ok" for p in put["job"]["papers"])
+    ok(api.undo(put["undo"]))
+    assert everything(api) == before
+    bad(api.place_papers(i, [{"file": by["scan0001"]["id"], "paper": 999}]), "no longer")
+    bad(api.place_papers(i, []))
+    ok(api.undo(r["undo"]))
+    assert everything(api) == was
+    bad(api.papers_drop(i, []))
+
+
+def test_a_notice_dropped_on_the_papers():
+    api, cid = an_api()
+    i = a_job(api, cid, ref="ZD1")["job"]["id"]
+    real, noticeread.like_a_notice = noticeread.like_a_notice, lambda raw: True
+    reading(kind="scrutiny", clientId=cid, ref="ZD9", reply_by=D(9))
+    try:
+        r = ok(api.paper_peek(i, "n.pdf", b64(b"%PDF-1.4 x")))
+        assert r["other"] and r["kindName"] == "GST scrutiny notice" and r["clientName"] == "Alpha Tools Pvt Ltd" and r["token"] in api._notices
+        assert ok(api.start_job({**r["guess"], "token": r["token"]}))["job"]["ref"] == "ZD9"
+        assert not ok(api.paper_peek(i, "n.pdf", b64(b"%PDF-1.4 x")))["other"]   # that one is in Work already
+        assert not ok(api.paper_peek(i, "a.xlsx", b64(b"PK")))["other"] and len(ok(api.job(i))["job"]["papers"]) == 2
+    finally:
+        noticeread.read, noticeread.like_a_notice = READ, real
+
+
+def test_points_from_the_notice():
+    api, cid = an_api()
+    j = a_job(api, cid, points=[{"ask": "Excess credit", "amount": 245600}, {"ask": " "}, {"ask": "Cancelled supplier"}])["job"]
+    assert [(p["ask"], p["amount"]) for p in j["points"]] == [("Excess credit", 245600), ("Cancelled supplier", None)]
 
 
 if __name__ == "__main__":

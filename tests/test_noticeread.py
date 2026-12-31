@@ -475,6 +475,48 @@ def test_real_kinds():
         assert read(income(s, "You are requested to furnish your reply on or before 08/01/2027."), kinds=kinds)["found"]["kind"] == by_section(s.replace("(b)", "")), s
 
 
+def test_points_one_by_one():
+    p = Page().text("FORM GST DRC-01", "C").text("Summary of Show Cause Notice", "C").text("Reference No.: ZD271226099999X          Date: 26/12/2026")
+    p.text("The grounds are as follows: (a) Excess credit of Rs. 2,45,600 over GSTR-2B for the year; (b) Credit of Rs. 90,000 on invoices of a supplier whose registration "
+           "stands cancelled; and (c) Credit on motor vehicle insurance.")
+    p.text("You are to reply on or before 25/01/2027. A personal hearing is fixed on 01/02/2027 at 11:30 AM.")
+    p.text("Tax 3,71,600.00 Interest 1,33,776.00 Penalty 37,160.00 Total 5,42,536.00")
+    r = nr.read(bytes(p.pdf.output()), CLIENTS, KINDS, TODAY)
+    f = r["found"]
+    assert [(x["ask"][:14], x["amount"]) for x in f["points"]] == [("Excess credit ", 245600), ("Credit of Rs. ", 90000), ("Credit on moto", None)], f["points"]
+    assert f["points"][1]["ask"].endswith("cancelled") and f["hearing"] == {"on": "2027-02-01", "time": "11:30 AM"}, (f["points"], f["hearing"])
+    assert f["amounts"]["claimed"] == 371600 and {"label": "Total", "amount": 542536} in f["amountChoices"]
+    for s in r["spans"]:
+        assert 0 <= s["start"] < s["end"] <= len(r["text"])
+    assert r["text"][next(s for s in r["spans"] if s["field"] == "point:2")["start"]:].startswith("Credit of Rs.")
+
+
+def test_no_points_when_it_is_not_plain():
+    p = Page().text("NOTICE under section 143(2). Dated 26/12/2026.").text("The following issue has been found: 1. Large cash deposits.")
+    p.text("Please see rule 2 and the reasons stated in para (a) of the earlier letter. No hearing was granted on 01/01/2026.")
+    f = nr.read(bytes(p.pdf.output()), CLIENTS, KINDS, TODAY)["found"]
+    assert f["points"] == [] and f["hearing"] is None and f["amountChoices"] == []
+
+
+def test_a_page_as_a_picture():
+    import io
+
+    from PIL import Image
+    pdf = FPDF(format="A4")
+    pdf.add_page()
+    pdf.image(Image.new("RGB", (1200, 1700), "white"), 0, 0, 210)
+    raw = bytes(pdf.output())
+    jpeg, pages = nr.page_picture(raw, 1)
+    assert pages == 1 and Image.open(io.BytesIO(jpeg)).size == (1200, 1700)
+    for bad_one in (b"%PDF-1.4 nothing", bytes(Page().text("words only").pdf.output())):
+        try:
+            nr.page_picture(bad_one, 1)
+            raise AssertionError("no picture there")
+        except Problem as e:
+            assert "Open the PDF" in str(e)
+    assert nr.like_a_notice(bytes(Page().text(f"Show cause notice to {MEERA}").pdf.output())) and not nr.like_a_notice(raw) and not nr.like_a_notice(b"x")
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for t in tests:

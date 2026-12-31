@@ -231,17 +231,18 @@ window.Panels = (() => {
     $("#cdOwner").hidden = !owners.length;
     $("#cdAll").textContent = `All ${clients.length.toLocaleString("en-IN")}`;
     $("#cdWho").parentElement.hidden = clients.length < 2;
-    setWho(opts?.clientId !== undefined || clients.length < 2 ? "one" : who);
+    if (opts?.clientIds?.length) { ticked.clear(); opts.clientIds.forEach((id) => there.has(id) && ticked.add(id)); }
+    setWho(opts?.clientId !== undefined || clients.length < 2 ? "one" : opts?.clientIds?.length ? "several" : who);
     said("");
     $("#cdEmpty").innerHTML = `<h3>Add a client first</h3><p>A client digest lists only the updates and dates that affect one client.</p><div><button class="btn">Add a client</button></div>`;
     $("#cdEmpty button").onclick = () => N.clientForm();
-    setMode(opts?.clientId !== undefined ? "client" : mode || (clients.length ? "client" : "all"));
+    setMode(opts?.clientId !== undefined || opts?.clientIds?.length ? "client" : mode || (clients.length ? "client" : "all"));
   }
   /** The tick list, narrowed by the find box and the owner. What is ticked stays ticked when it is not shown. */
   const listed = () => { const q = $("#cdFind").value.trim().toLowerCase(), o = $("#cdOwner").value; return clients.filter((c) => c.name.toLowerCase().includes(q) && (!o || (c.owner && sameText(c.owner, o)))); };
   function paintTicks() {
     const rows = listed();
-    $("#cdList").innerHTML = rows.map((c) => `<li><label><input type="checkbox" data-c="${esc(c.id)}" ${ticked.has(c.id) ? "checked" : ""}>${N.monogram(c)}<span class="one-line" title="${esc(c.name)}">${esc(c.name)}</span></label></li>`).join("") || `<li class="hint">No client matches.</li>`;
+    $("#cdList").innerHTML = rows.map((c) => `<li><label><input type="checkbox" data-c="${esc(c.id)}" ${ticked.has(c.id) ? "checked" : ""}>${N.monogram(c)}<span class="one-line" title="${esc(c.name)}">${esc(c.name)}</span>${c.digestSent ? `<small>Sent ${N.fmtDate(c.digestSent, "short")}</small>` : ""}</label></li>`).join("") || `<li class="hint">No client matches.</li>`;
     paintTickCount();
   }
   function paintTickCount() {
@@ -265,7 +266,7 @@ window.Panels = (() => {
     if (cdBad.length) { stop("Check the period", cdBad.map((x) => x[1]).join(" ")); return; }
     if (!client) { stop("No client chosen", "Tick the clients that should get a PDF."); return; }
     let p;
-    try { p = await N.call("client_digest_preview", client.id, from, to, $("#cdMsg").value); }
+    try { p = await N.call("client_digest_preview", client.id, from, to, $("#cdMsg").value, $("#cdSure").checked); }
     catch (e) { if (no === cdNo) stop("No preview", e.message); return; }
     if (no !== cdNo) return;
     cdReady = true; syncCd();
@@ -285,20 +286,51 @@ window.Panels = (() => {
       ${p.filings?.length ? `<h4>What is due next</h4>${ul(p.filings.map((f) => `${N.fmtDate(f.due)}: ${esc(N.withPeriod(f))}${f.estimated ? " <small>Estimated</small>" : ""}`))}` : ""}`;
     /* what to settle before it goes out, one line for each matter */
     const ask = every ? on.filter((x) => x.toAsk?.length) : p.toAsk?.length ? [client] : [], asks = every ? ask.reduce((n, x) => n + x.toAsk.length, 0) : p.toAsk?.length || 0;
+    const open = on.filter((x) => x.toConfirm), sure = $("#cdSure").checked;
     const line = (head, text, id, label) => `<div><p><b>${head}</b><span>${esc(text)}</span></p><button type="button" class="btn btn-quiet btn-small" id="${id}">${label}</button></div>`;
     note.innerHTML = (asks ? line(`${plural(asks, "question")} open`, every ? `About ${some(ask.map((x) => x.name))}. Due dates may be missing.` : "Some due dates are left out.", "cdAsks", asks === 1 ? "Answer it" : "Answer them") : "")
-      + (c.mayAffect ? line(`${plural(c.mayAffect, "update")} to confirm`, every ? `For ${client.name}.` : `Printed as "May affect you".`, "cdCheck", `Check ${c.mayAffect === 1 ? "it" : "them"}`) : "");
+      + (every && open.length ? line(`Updates to confirm for ${plural(open.length, "client")}`, sure ? "Left out until someone confirms them." : `Printed as "May affect you".`, "cdCheck", "Check them")
+        : !every && (c.mayAffect || sure && client.toConfirm) ? line(sure ? "Updates to confirm" : `${plural(c.mayAffect, "update")} to confirm`, sure ? "Left out until someone confirms them." : `Printed as "May affect you".`, "cdCheck", c.mayAffect === 1 ? "Check it" : "Check them") : "");
     note.hidden = !note.innerHTML;
-    if (asks) $("#cdAsks").onclick = () => N.go("clients", ask.length > 1 ? {} : { id: ask[0].id });
-    if (c.mayAffect) $("#cdCheck").onclick = () => N.go("clients", { id: client.id });
+    if (asks) $("#cdAsks").onclick = () => N.go("clients", ask.length > 1 ? { questions: true, ids: ask.map((x) => x.id) } : { id: ask[0].id });
+    if ($("#cdCheck")) $("#cdCheck").onclick = () => (every ? confirmSheet(open.map((x) => x.id)) : N.go("clients", { id: client.id }));
     $("#cdLeft").textContent = [every && `The page shows ${client.name}. Each client gets a PDF of their own.`,
       p.leftOut && `${plural(p.leftOut, "update")} left out because ${p.leftOut === 1 ? "it names" : "they name"} another client.`,
       p.overdueLeftOut && `${plural(p.overdueLeftOut, "overdue filing")} not printed.`,
       p.ownLeftOut && `${plural(p.ownLeftOut, "date")} you added yourself not printed.`].filter(Boolean).join(" ");
   }
+  /** The updates that wait for a yes or no, each once for all the clients it was matched to. Saved together, with one Undo. */
+  async function confirmSheet(ids) {
+    let updates;
+    try { ({ updates } = await N.call("to_confirm", ids)); } catch (e) { return N.toast(`The updates couldn't be read. ${e.message}`, { bad: true }); }
+    const picks = new Map();
+    const dlg = N.sheet(`<h2 id="shHead">Which updates affect them?</h2><p>One answer counts for every client named under the update. Leave out what you are not sure of.</p>
+      <ul class="cf-list">${updates.map((u, i) => `<li><div><b>${esc(u.title)}</b><p>${esc(u.regulator)}${u.date ? `, ${N.fmtDate(u.date, "short")}` : ""}. <span title="${esc(u.clients.map((x) => x.name).join(", "))}">${u.clients.length > 2 ? plural(u.clients.length, "client") : esc(some(u.clients.map((x) => x.name)))}</span></p><button type="button" class="linkish" data-one="${i}">${u.clients.length > 1 ? "Answer client by client" : "Open it"}</button></div>
+        <div class="seg is-small" role="radiogroup" aria-label="${esc(u.title)}">${[["yes", "Yes"], ["no", "No"]].map(([v, l]) => `<button type="button" role="radio" data-i="${i}" data-v="${v}" aria-checked="false">${l}</button>`).join("")}</div></li>`).join("") || `<li class="note">Everything is confirmed.</li>`}</ul>
+      <p class="form-error" role="alert" hidden></p><div class="sheet-actions"><button type="button" class="btn btn-quiet" data-close>Cancel</button><button class="btn" disabled></button></div>`, { cls: "cf-sheet", submit: async () => { await save(); dlg.close(); } });
+    const go = $(".sheet-actions .btn:not(.btn-quiet)", dlg), sync = () => { go.disabled = !picks.size; go.textContent = picks.size ? `Save ${plural(picks.size, "answer")}` : "Save answers"; };
+    const save = async () => {
+      const { undo } = await N.call("match_many", [...picks].flatMap(([i, state]) => updates[i].clients.map((x) => ({ clientId: x.id, uid: updates[i].uid, state }))));
+      N.toast(`${plural(picks.size, "update")} answered.`, { undo, keep: true });
+      N.changed();
+    };
+    dlg.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-v], [data-one]");
+      if (!b) return;
+      if (b.dataset.v) {
+        const i = Number(b.dataset.i), on = b.getAttribute("aria-checked") === "true";
+        on ? picks.delete(i) : picks.set(i, b.dataset.v);
+        $$("[data-v]", b.parentElement).forEach((x) => x.setAttribute("aria-checked", String(!on && x === b)));
+        return sync();
+      }
+      try { if (picks.size) await save(); } catch (x) { const p = $(".form-error", dlg); p.textContent = `Not saved. ${x.message}`; p.hidden = false; return; }
+      dlg.close(); N.openUpdate(updates[Number(b.dataset.one)].uid);
+    });
+    sync(); ($("[data-v]", dlg) || $("[data-close]", dlg)).focus();
+  }
   function said(text, bad = false) { $("#cdStatus").textContent = text; $("#cdStatus").classList.toggle("is-bad", bad); $("#cdDone").innerHTML = ""; if (text) $("#cdStatus").scrollIntoView({ block: "nearest" }); }
   /** What was saved and where. The folder can only be opened from here when it is the output folder. */
-  function paintSaved(files) {
+  function paintSaved(files, made, what) {
     said("");
     const cut = Math.max(files[0].lastIndexOf("/"), files[0].lastIndexOf("\\")), folder = files[0].slice(0, cut), plain = (s) => s.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
     const i = clients.indexOf(oneClient()), next = who === "one" && clients[i + 1], here = plain(folder) === plain(S.boot.settings.outputDir || "");
@@ -306,6 +338,23 @@ window.Panels = (() => {
       ${next || here ? `<div>${next ? `<button type="button" class="btn btn-quiet btn-small" id="cdNext" title="${esc(next.name)}">Next client</button>` : ""}${here ? `<button type="button" class="btn btn-quiet btn-small" id="cdOpen">Open the folder</button>` : ""}</div>` : ""}`;
     if (next) $("#cdNext").onclick = () => { $("#cdClient").value = String(next.id); said(""); cdPreview(); $("#cdClient").focus(); };
     if (here) $("#cdOpen").onclick = () => S.api.open_folder();
+    const sent = new Set(), box = $("#cdDone");
+    box.insertAdjacentHTML("beforeend", `<h4>${made.length > 1 ? "Tick each one you have sent" : "Have you sent it?"}</h4><ul class="cd-list">${made.map((m, i) => `<li><label><input type="checkbox" data-made="${i}">${N.monogram(m)}<span class="one-line" title="${esc(m.name)}">${esc(m.name)}</span></label></li>`).join("")}</ul>${made.length > 1 ? `<button type="button" class="linkish" id="cdSentAll">All sent</button>` : ""}`);
+    const paint = () => { $$("[data-made]", box).forEach((b) => (b.checked = sent.has(made[b.dataset.made].id))); if ($("#cdSentAll")) $("#cdSentAll").hidden = sent.size === made.length; };
+    const mark = async (list, on) => {
+      const put = (yes) => {
+        list.forEach((m) => { yes ? sent.add(m.id) : sent.delete(m.id); const c = clients.find((x) => x.id === m.id); if (c) c.digestSent = yes ? iso(today()) : ""; });
+        paint(); paintTicks();
+      };
+      try {
+        const { undo } = await N.call("set_told", list.map((m) => m.id), what, on);
+        put(on);
+        N.toast(`${list.length === 1 ? list[0].name : plural(list.length, "client")}: ${on ? "sent today" : "not sent"}.`, { undo: async () => { await N.call("undo", undo); put(!on); N.toast("Undone."); N.changed(); } });
+        N.changed();
+      } catch (e) { paint(); N.toast(`Not saved. ${e.message}`, { bad: true }); }
+    };
+    $(".cd-list", box).onchange = (e) => mark([made[Number(e.target.dataset.made)]], e.target.checked);
+    if ($("#cdSentAll")) $("#cdSentAll").onclick = () => mark(made.filter((m) => !sent.has(m.id)), true);
     $("#cdDone").scrollIntoView({ block: "nearest" });
   }
   function bindClientDigest() {
@@ -326,6 +375,7 @@ window.Panels = (() => {
       $(id).addEventListener("blur", (e) => { const was = e.target.value; fixYear(e.target); if (e.target.value !== was) later(); });
     }
     $("#cdMsg").addEventListener("input", later);
+    $("#cdSure").onchange = () => { said(""); cdPreview(); };
     $("#cdFirm").onclick = () => { showView("settings"); $("#firmName").focus(); };
     $("#cdForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -337,8 +387,8 @@ window.Panels = (() => {
       cdBusy = true; syncCd();
       said(ids.length > 1 ? `Creating ${ids.length} PDFs…` : "Creating the PDF…");
       try {
-        const files = ((await N.call("make_client_digest", ids, $("#cdFrom").value, $("#cdTo").value, $("#cdMsg").value.trim())).files || []).map(String);
-        if (files.length) paintSaved(files); else said("");
+        const what = `digest:${$("#cdFrom").value}:${$("#cdTo").value}`, res = await N.call("make_client_digest", ids, $("#cdFrom").value, $("#cdTo").value, $("#cdMsg").value.trim(), $("#cdSure").checked);
+        if (res.files?.length) paintSaved(res.files.map(String), res.made, what); else said("");
       } catch (x) { said(`Not created. ${x.message}`, true); }
       cdBusy = false; syncCd();
     });

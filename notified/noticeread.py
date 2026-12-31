@@ -153,6 +153,50 @@ def _readable(s: str) -> bool:
     return len(re.findall(r"\w", s)) >= 60 and known >= 3
 
 
+def like_a_notice(raw: bytes) -> bool:
+    """A quick look at the first page: whether reading all of it is worth the wait."""
+    from pypdf import PdfReader
+    try:
+        r = PdfReader(io.BytesIO(raw), strict=False)
+        if r.is_encrypted and not r.decrypt(""):
+            return False
+        text = r.pages[0].extract_text() or ""
+    except Exception:  # noqa: BLE001 - whatever it is, it is no notice we can read
+        return False
+    return bool(re.search(r"\b(?:notice|show\s+cause|intimation)\b", text, re.I) and (GSTIN.search(text) or PAN.search(text) or re.search(r"\bDIN\b|\bARN\b|\bForm\s+GST\b", text, re.I)))
+
+
+def page_picture(raw: bytes, n: int, width: int = 1600) -> tuple[bytes, int]:
+    """(JPEG of page n of a scan, number of pages). A scanned page is one large picture; Problem if there is none."""
+    from PIL import Image, ImageOps
+    from pypdf import PdfReader
+    try:
+        r = PdfReader(io.BytesIO(raw), strict=False)
+        if r.is_encrypted and not r.decrypt(""):
+            raise Problem("This PDF has a password.")
+        pages = len(r.pages)
+        page = r.pages[min(max(int(n), 1), pages) - 1]
+        big = None
+        for i, x in enumerate(page.images):
+            if i > 20:
+                break
+            img = x.image
+            if img and (big is None or img.width * img.height > big.width * big.height):
+                big = img
+        if big is None or min(big.size) < 300:
+            raise Problem("The page can't be shown here. Open the PDF beside this window.")
+        big = ImageOps.exif_transpose(big).convert("RGB").rotate(-int(page.get("/Rotate") or 0) % 360, expand=True)
+        big.thumbnail((width, width * 2), Image.LANCZOS)
+        out = io.BytesIO()
+        big.save(out, "JPEG", quality=80)
+        return out.getvalue(), pages
+    except Problem:
+        raise
+    except Exception as e:  # noqa: BLE001 - a picture format nobody here can open
+        log.info("notice: no picture of the page (%s)", type(e).__name__)
+        raise Problem("The page can't be shown here. Open the PDF beside this window.") from None
+
+
 def read(path_or_bytes, clients: list[dict], kinds: list[dict], today: date) -> dict:
     """What the notice says, for the user to confirm. A damaged, locked or scanned PDF gives an answer without finds."""
     if isinstance(path_or_bytes, (bytes, bytearray, memoryview)):
@@ -169,13 +213,13 @@ def read(path_or_bytes, clients: list[dict], kinds: list[dict], today: date) -> 
     text = "\n\n".join(head)[:MAX_TEXT].rstrip()
     out = {"text": text, "pages": pdf["pages"], "scanned": False, "locked": pdf["locked"], "days": None,
            "found": {"kind": "", "clientId": None, "ref": "", "dated": "", "reply_by": "", "period": "", "to": "", "asked": "",
-                     "amounts": {"shown": None, "paid": None, "claimed": None}, "gstin": "", "pan": "", "tan": "", "din": "", "name": ""},
+                     "amounts": {"shown": None, "paid": None, "claimed": None}, "gstin": "", "pan": "", "tan": "", "din": "", "name": "", "points": [], "hearing": None, "amountChoices": []},
            "spans": [], "because": {"client": "", "reply_by": ""}}
     if pdf["locked"] or not _readable("\n".join(pdf["texts"])):
         out.update(text="", scanned=not pdf["locked"])
         return out
     n = _Notice(text, "\n\n".join(tail), "\n".join(pdf["rows"]), today)
-    for step in (n.kind, n.client, n.reference, n.dates, n.period, n.officer, n.asked, n.amounts):
+    for step in (n.kind, n.client, n.reference, n.dates, n.period, n.officer, n.asked, n.points, n.amounts, n.settle, n.hearing):
         try:
             step(out, clients, kinds)
         except Exception as e:  # noqa: BLE001 - one field that trips over an odd notice must not cost the others
@@ -758,6 +802,8 @@ class _Notice:
         got = []
         for m in re.finditer(rx, self.text, re.I):
             lo, hi = self.sentence(*m.span())
+            if len(re.findall(r"\d,\d{3}\b", self.all[lo:m.start()])) > 1:   # the last row of a table above it
+                lo = m.start()
             s = squash(re.sub(r"^\s*\(?[a-z0-9]{1,3}[.)]\s+", "", self.all[lo:hi]))
             if 25 <= len(s) <= 320 and hi <= len(self.text) and not re.search(r"(?i)\b(?:appear|log ?in|visit|quote|ignore|website|help ?desk)\b", s):
                 part = self.all[lo:hi]
@@ -765,6 +811,85 @@ class _Notice:
         if got:   # the sentence with the time limit is the one that asks
             _, start, end, out["found"]["asked"] = min(got)
             self.mark("asked", start, end)
+
+    # ---------- the points one by one ----------
+    def points(self, out, clients, kinds):
+        """"Grounds: (a) ... (b) ...", or the lines numbered 1, 2, 3 under "the following issues": each in the notice's own
+        words, with its amount if it has just one. Nothing for a single one, or where the numbers don't follow on."""
+        best: list[tuple[int, int]] = []
+        rx = r"\b(?:grounds?|issue\(?s?\)?|discrepanc(?:y|ies)|defects?|points|observations|queries|questions|reasons|additions)(?!\w)[^.:;]{0,90}:[ \t]*(?=\s*(\(?)([a-z]|[ivx]{1,4}|\d{1,2})([.)])\s)"
+        for m in re.finditer(rx, self.text, re.I):
+            (a, first, z), styles = m.groups(), []
+            for run in ([str(n) for n in range(1, 31)], ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x", "xi", "xii"], list("abcdefghijklmnopqrst")):
+                if first.lower() == run[0]:
+                    styles.append(run)
+            for run in styles[:1]:
+                at, marks = m.end(), []
+                for n in run:
+                    # within a line only "(b)" is a number for sure; "2." has to stand at the start of one
+                    lead = r"(?<=\s)" if a else r"(?m:^)[ \t]*" if marks else r"\s*"
+                    hit = re.compile(lead + re.escape(a) + n + re.escape(z) + r"\s+", re.I).search(self.text, at)
+                    if not hit or hit.start() - at > 1500 or not marks and self.text[at:hit.start()].strip():
+                        break
+                    marks.append((hit.start(), hit.end()))
+                    at = hit.end()
+                items = [(e, marks[i + 1][0] if i + 1 < len(marks) else self._last(e)) for i, (_, e) in enumerate(marks)]
+                if len(items) > max(1, len(best)):
+                    best = items
+        for start, end in best[:20]:
+            raw = self.text[start:end]
+            end = start + len(raw.rstrip(" \t\n;,"))
+            words = re.sub(r"(?i)[;,]?\s+and$", "", squash(self.text[start:end]))
+            sums = {_amount(x[1], x[2]) for x in re.finditer(_SUM, raw, re.I)}
+            if len(words) < 6:
+                continue
+            out["found"]["points"].append({"ask": words[:600], "amount": _out(next(iter(sums))) if len(sums) == 1 else None})
+            self.mark(f"point:{len(out['found']['points'])}", start, end)
+        if len(out["found"]["points"]) < 2:
+            out["found"]["points"] = []
+            self.spans = [s for s in self.spans if not s["field"].startswith("point:")]
+
+    def _last(self, start: int) -> int:
+        """Where the last item stops: with its sentence, before a blank line, or before the next numbered paragraph."""
+        return min(self.sentence(start, start + 1, 600)[1], len(self.text))
+
+    # ---------- a hearing ----------
+    def hearing(self, out, clients, kinds):
+        """The day a personal hearing is set for, when it stands in the same sentence."""
+        for m in re.finditer(rf"(?i)\b(?:personal\s+hearing|hearing\s+(?:is\s+)?(?:fixed|scheduled)|opportunity\s+of\s+(?:being\s+heard|hearing))\b[^;]{{0,120}}?({DATE})(?:[^.;\d]{{0,20}}(\d{{1,2}}[:.]\d{{2}}\s*(?:[ap]\.?\s?m\b\.?|hrs|hours)?))?", self.text):
+            on, between = to_day(m[1]), self.text[m.start():m.start(1)]
+            if not on or self.dated and on < self.dated or re.search(r"[.]\s+[A-Z]|(?i:\b(?:held|attended|granted|earlier|failed)\b)", between):
+                continue
+            out["found"]["hearing"] = {"on": on.isoformat(), "time": squash(m[2] or "").upper().replace(".M", "M").rstrip(".")}
+            self.mark("hearing", m.start(1), m.end(2) if m[2] else m.end(1))
+            return
+
+    # ---------- several amounts ----------
+    def settle(self, out, clients, kinds):
+        """One line can hold it all: "Tax 3,71,600  Interest 1,33,776  Total 5,42,536". And the amount of one point is not
+        what the whole notice asks for. The choices are for the user where nothing is sure."""
+        found, kind = out["found"], next((k for k in kinds if k["id"] == out["found"]["kind"]), {})
+        if kind.get("figures") != "demand":
+            return
+        rows = []
+        for m in re.finditer(rf"(?i)^[ \t]*((?:(?:tax|interest|penalty|late fee|fee|total)\s*:?\s*(?:{_CUR}\s*)?(?:{_NUM})\s*(?:/-)?\s*){{2,}})$", self.text, re.M):
+            rows.append([(x[1].capitalize(), _amount(x[2]), x[2]) for x in re.finditer(rf"(?i)(tax|interest|penalty|late fee|fee|total)\s*:?\s*(?:{_CUR}\s*)?({_NUM})", m[1])])
+        parts = [p["amount"] for p in found["points"] if p["amount"]]
+        now = found["amounts"]["claimed"]
+        if len(rows) == 1 and (one := {k: (v, s) for k, v, s in rows[0]}):
+            pick = one.get("Tax") if kind.get("interest") else one.get("Total")
+            if pick:
+                found["amounts"]["claimed"], now = _out(pick[0]), _out(pick[0])
+                self.spans = [s for s in self.spans if s["field"] != "claimed"]
+                self.mark_words("claimed", pick[1])
+        elif len(parts) > 1 and now in parts and now != sum(parts):
+            found["amounts"]["claimed"] = None
+            self.spans = [s for s in self.spans if s["field"] != "claimed"]
+        seen, choices = set(), [(k, _out(v)) for r in rows for k, v, _ in r]
+        if len(parts) > 1:
+            choices.append(("All points", _out(sum(Decimal(str(p)) for p in parts))))
+            choices += [(f"Point {n}", p["amount"]) for n, p in enumerate(found["points"], 1) if p["amount"]]
+        found["amountChoices"] = [{"label": k, "amount": v} for k, v in choices if v and not (v in seen or seen.add(v))][:8]
 
     # ---------- amounts ----------
     def amounts(self, out, clients, kinds):

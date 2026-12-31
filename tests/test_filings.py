@@ -251,7 +251,7 @@ def test_shipped_rules():
         assert all(o.due > o.end or compliance.kind_of(r["due"]) == "instalments" or r["due"].get("after_months") == 0 for o in got), r["id"]
     for e in b.events.values():
         for f in e["forms"]:
-            assert event_due(f, T) >= T, (e["id"], f["id"])
+            assert event_due(f, T) < T if f.get("before") else event_due(f, T) >= T, (e["id"], f["id"])
 
 
 # ---------------------------------------------------------------- what is recorded
@@ -567,6 +567,37 @@ def shipped_api():
 def on_list(api, cid) -> dict[str, dict]:
     """{rule id: filing} for the year ahead."""
     return {f["ruleId"]: f for f in Engine(Store(api._out() / "history.db"), compliance.book()).window(T, T + timedelta(days=500), {cid}) if f["ruleId"]}
+
+
+def test_a_board_meeting_that_is_planned():
+    api = shipped_api()
+    c = client(api, "Alpha Pvt Ltd")
+    on, plan = (T + timedelta(days=20)).isoformat(), lambda: ok(api.client(c))["events"][0]  # noqa: E731
+    r = ok(api.preview_event(c, "board_meeting", on, {}))
+    f = r["filings"][0]
+    assert f["key"].endswith("|notice") and f["due"] == (T + timedelta(days=13)).isoformat() and f["why"].startswith("Board meeting planned for") and f["who"] == "The Board will meet." and not f["notBefore"]
+    r = ok(api.add_event(c, "board_meeting", on, {}))
+    e = plan()
+    assert e["name"] == "Board meeting planned" and e["planned"] and not e["askHeld"]
+    notice = next(f["key"] for f in e["filings"] if f["key"].endswith("|notice"))
+    ok(api.set_filing(c, notice, {"state": "filed", "filedOn": T.isoformat()}))
+    # its day has come and gone, and nobody has said that it was held
+    st = Store(api._out() / "history.db")
+    gone = (T - timedelta(days=2)).isoformat()
+    st.write_rows([("client_events", {"id": e["id"]}, {"date": gone, "created": (T - timedelta(days=30)).isoformat()})])
+    e = plan()
+    assert e["name"] == "Board meeting held" and e["askHeld"] and next(f for f in e["filings"] if f["key"] == notice)["state"] == "filed"
+    r = ok(api.edit_event(e["id"], gone, e["extra"]))
+    assert not plan()["askHeld"]
+    ok(api.undo(r["undo"]))
+    assert plan()["askHeld"]
+    ok(api.edit_event(e["id"], on, e["extra"]))
+    assert plan()["planned"] and not plan()["askHeld"]
+    # recorded after it took place: no notice to send, and nothing to ask
+    b = client(api, "Beta Pvt Ltd")
+    ok(api.add_event(b, "board_meeting", T.isoformat(), {}))
+    e = ok(api.client(b))["events"][0]
+    assert e["name"] == "Board meeting held" and not e["askHeld"] and not any(f["key"].endswith("|notice") for f in e["filings"])
 
 
 def test_month_end_events():
